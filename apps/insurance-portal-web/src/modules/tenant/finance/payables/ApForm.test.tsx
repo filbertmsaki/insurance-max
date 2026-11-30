@@ -130,7 +130,7 @@ it('submits each opening invoice with its original dates, currency and carrying 
   choose('Reference', 'CUTOVER');
   choose('Cutover date', '2026-10-31');
   const csv =
-    'supplierCode,reference,invoiceDate,dueDate,currency,amount,functionalAmount\r\nSUP-0001,"ABC,01",2026-08-01,2026-08-30,USD,5,13000';
+    'supplierCode,reference,invoiceDate,dueDate,currency,amount,functionalAmount,branchCode\r\nSUP-0001,"ABC,01",2026-08-01,2026-08-30,USD,5,13000,HQ';
   const file = new File([csv], 'opening.csv', { type: 'text/csv' });
   Object.defineProperty(file, 'text', { value: async () => csv });
   fireEvent.change(screen.getByLabelText('Opening invoice CSV'), {
@@ -153,6 +153,7 @@ it('submits each opening invoice with its original dates, currency and carrying 
               currency: 'USD',
               amount: '5',
               functionalAmount: '13000',
+              branchCode: 'HQ',
             },
           ],
         }),

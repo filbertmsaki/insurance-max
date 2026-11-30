@@ -17,6 +17,7 @@ const columns = [
   'documentType',
   'creditableAmount',
   'functionalAmount',
+  'branchCode',
   'withholding',
   'discountBps',
   'discountUntil',
@@ -93,7 +94,8 @@ export function OpeningInvoiceImport({
       <p>
         Enter outstanding amounts as positive numbers. Use CREDIT in the
         documentType column for an unused supplier credit. Invoices less credits
-        must match the unallocated GL balance in {currency}.
+        must match the unallocated GL balance in {currency}. Enter the branch
+        code for foreign invoices to identify their revaluation position.
       </p>
       <Button
         type="button"
@@ -123,6 +125,7 @@ export function OpeningInvoiceImport({
               <tr>
                 {[
                   'Supplier',
+                  'Branch',
                   'Type',
                   'Invoice',
                   'Due date',
@@ -137,6 +140,7 @@ export function OpeningInvoiceImport({
               {lines.slice(0, 20).map((l, i) => (
                 <tr key={i}>
                   <td>{l.supplierCode}</td>
+                  <td>{l.branchCode || '—'}</td>
                   <td>{l.documentType || 'BILL'}</td>
                   <td>{l.reference}</td>
                   <td>{l.dueDate}</td>

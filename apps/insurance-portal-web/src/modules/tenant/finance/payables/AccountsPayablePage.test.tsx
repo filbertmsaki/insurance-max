@@ -80,6 +80,53 @@ it('submits an independently reviewed bill to the book selected in the portal', 
     ),
   );
 });
+it('shows the supplier carrying amount and revaluation in the book currency', async () => {
+  useAuthStore.setState({
+    user,
+    authorizationContext: {
+      ...context,
+      permissions: ['finance-foundation:read'],
+    },
+  });
+  vi.spyOn(foundationReadApi, 'scopes').mockResolvedValue([scope]);
+  vi.spyOn(apiClient, 'get').mockImplementation(async (url) => ({
+    data: url.endsWith('/reports')
+      ? {
+          functionalCurrency: 'TZS',
+          entries: [],
+          aging: [],
+          agingTotals: [],
+          opening: '0',
+          closing: '10',
+          advanceOpening: '0',
+          advanceClosing: '0',
+          controls: [
+            {
+              account: '211001',
+              supplierAtPostingRates: '26000',
+              exchangeRevaluation: '1000',
+              supplierLedger: '27000',
+              generalLedger: '27000',
+              difference: '0',
+            },
+          ],
+        }
+      : { ...common, records: [] },
+  }));
+  mount();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Statements and aging' }),
+  );
+  expect(
+    await screen.findByRole('heading', { name: 'Control accounts · TZS' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('columnheader', { name: 'AP carrying amount' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('row', { name: '211001 26,000 1,000 27,000 27,000 0' }),
+  ).toBeInTheDocument();
+});
 it('opens the employee register without fetching company-wide finance records', async () => {
   useAuthStore.setState({
     user,

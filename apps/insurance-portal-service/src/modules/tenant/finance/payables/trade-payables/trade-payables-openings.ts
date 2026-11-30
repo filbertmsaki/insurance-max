@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DecimalUtil } from '../../../../shared/finance/decimal.util';
 import { financeConfigurationHash as hash } from '../../foundation/finance-configuration/finance-configuration.types';
 import { certifiedOpening } from '../../accounting/general-ledger/finance-gl-balances';
+import { documentDimensionFields } from '../../foundation/finance-setup/finance-operating-dimensions';
 import {
   fromMinor,
   moneyMinor,
@@ -31,6 +32,8 @@ interface OpeningLine {
   supplierCode: string;
   supplierId: string;
   supplierVersion: string;
+  branchCode?: string;
+  branchId?: string;
   reference: string;
   invoiceDate: string;
   dueDate: string;
@@ -75,9 +78,18 @@ export async function openingImport(c: Context) {
     );
   const suppliers = new Map<string, ApRecord>();
   const lines: OpeningLine[] = [];
+  const entries = list(c.input.details.lines, 'opening invoices', 5000);
+  const branches = entries.some((entry) => entry.branchCode)
+    ? ((await documentDimensionFields(c.m, c.b.company_id, c.b.book_id)).find(
+        (field) => field.code === 'BRANCH',
+      )?.options ?? [])
+    : [];
+  const branchIds = new Map<string, string>(
+    branches.map((branch) => [branch.label.toUpperCase(), branch.value]),
+  );
   let invoices = 0n,
     credits = 0n;
-  for (const entry of list(c.input.details.lines, 'opening invoices', 5000)) {
+  for (const entry of entries) {
     const code = text(entry.supplierCode, 'supplier code', 100).toUpperCase();
     let supplier = suppliers.get(code);
     if (!supplier) {
@@ -96,6 +108,12 @@ export async function openingImport(c: Context) {
       suppliers.set(code, supplier);
     }
     const reference = text(entry.reference, 'supplier invoice number', 100);
+    const branchCode = entry.branchCode
+      ? text(entry.branchCode, 'branch code', 100).toUpperCase()
+      : undefined;
+    const branchId = branchCode && branchIds.get(branchCode);
+    if (branchCode && !branchId)
+      fail('Choose a reviewed branch code for ' + reference + '.');
     const documentType = entry.documentType || 'BILL';
     if (documentType !== 'BILL' && documentType !== 'CREDIT')
       fail('Select BILL or CREDIT for ' + reference + '.');
@@ -158,6 +176,7 @@ export async function openingImport(c: Context) {
       supplierCode: supplier.reference,
       supplierId: rootId(supplier),
       supplierVersion: supplier.id,
+      ...(branchId ? { branchCode, branchId } : {}),
       reference,
       invoiceDate,
       dueDate,
@@ -250,6 +269,8 @@ export async function approveOpening(
       discountUntil: l.discountUntil,
     });
     data.accounts = { [d.controlRole]: d.controlAccount };
+    if (l.branchId)
+      data.dimensions = { ...data.dimensions, BRANCH: l.branchId };
     data.amount = l.amount;
     data.due = l.dueDate;
     const movement = l.documentType === 'CREDIT' ? '-' + l.amount : l.amount;

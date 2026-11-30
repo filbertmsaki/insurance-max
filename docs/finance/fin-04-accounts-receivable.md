@@ -18,6 +18,8 @@ Open **Finance → Accounts receivable** and select the company’s active prima
 4. Review the existing refund reservations and current balance exceptions. Finance can cancel outstanding refund requests, reconcile historical source records and certify opening currency allocations where needed. The migration rebuilds unapplied cash after historical paid refunds and preserves native transaction history.
 5. For outgoing funds, configure the book’s existing bank observation verifier for the approved settlement account. The signed observation identifies the actual payee, document, amount, currency and bank reference.
 
+The company receivables control compares customer activity with the GL in the selected transaction currency. **FX revaluation excluded** shows the book-currency adjustments on foreign receivables and their dated reversals. The foreign invoice balance and aging keep their original units.
+
 ## Bring forward unpaid external invoices
 
 In **New document**, select **Import opening customer invoices**, the billing currency and the certified opening date. Use the CSV template with a customer code, external invoice reference, original invoice date, due date and unpaid amount on each row. The currency policy must be effective at cutover. In a multi-currency book, first certify the currency split of any nonzero AR control opening.

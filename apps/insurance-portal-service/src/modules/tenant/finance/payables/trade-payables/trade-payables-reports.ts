@@ -1,7 +1,10 @@
 import type { EntityManager } from 'typeorm';
 import { DecimalUtil } from '../../../../shared/finance/decimal.util';
 import { financeConfigurationHash } from '../../foundation/finance-configuration/finance-configuration.types';
-import { certifiedOpening } from '../../accounting/general-ledger/finance-gl-balances';
+import {
+  certifiedOpening,
+  postedMonetaryRevaluations,
+} from '../../accounting/general-ledger/finance-gl-balances';
 import {
   basePlan,
   date,
@@ -12,6 +15,7 @@ import {
   type Fields,
 } from './trade-payables.types';
 import { moneyMinor } from '../../accounting/general-ledger/finance-gl-program';
+import { supplierOpeningPositions } from './trade-payables-opening-positions';
 
 export async function availableCredits(
   m: EntityManager,
@@ -123,20 +127,55 @@ export async function tieOut(
     ledger AS (SELECT l.account_code, sum(l.functional_credit-l.functional_debit) balance
       FROM finance_foundation_lines l JOIN finance_foundation_journals j ON j.id=l.journal_id
       WHERE j.book_id=$1 AND j.mode='LIVE' AND j.accounting_date BETWEEN $3 AND $2 GROUP BY l.account_code),
-    movements AS (SELECT j.id,j.transaction_currency,j.functional_currency,i.data->'details'->>'controlAccount' account,sum(v.amount) amount
+    movements AS (SELECT j.id,j.sequence,j.accounting_date,j.transaction_currency,j.functional_currency,
+      d.data->'dimensions'->>'BRANCH' branch,i.data->'details'->>'controlAccount' account,sum(v.amount) amount
       FROM finance_ap_movements v JOIN finance_ap_records d ON d.id=v.document_id JOIN finance_ap_records i ON i.id=v.item_id
       JOIN finance_foundation_journals j ON j.candidate_id=d.candidate_id AND j.mode='LIVE'
-      WHERE v.book_id=$1 AND j.accounting_date<=$2 AND i.kind IN ('BILL','EXPENSE','RETIREMENT','CREDIT') GROUP BY j.id,i.data->'details'->>'controlAccount'),
-    functional AS (SELECT v.account,sum(CASE WHEN v.transaction_currency=v.functional_currency THEN v.amount
-      ELSE coalesce(v.amount*f.functional/nullif(f.foreign_amount,0),0) END) amount,
-      bool_or(v.transaction_currency<>v.functional_currency AND coalesce(f.foreign_amount,0)=0 AND v.amount<>0) unresolved
-      FROM movements v LEFT JOIN LATERAL(SELECT sum(l.functional_credit-l.functional_debit) functional,
-        sum(l.transaction_credit-l.transaction_debit) foreign_amount FROM finance_foundation_lines l WHERE l.journal_id=v.id AND l.account_code=v.account) f ON true GROUP BY v.account),
-    imported AS (SELECT i.data->'details'->>'controlAccount' account,sum(o.functional_amount) amount FROM finance_ap_opening_items o
-      JOIN finance_ap_status i ON i.id=o.item_id WHERE o.book_id=$1 AND i.posted_date<=$2 GROUP BY i.data->'details'->>'controlAccount'),
+      WHERE v.book_id=$1 AND j.accounting_date<=$2 AND i.kind IN ('BILL','EXPENSE','RETIREMENT','CREDIT')
+      GROUP BY j.id,d.data->'dimensions'->>'BRANCH',i.data->'details'->>'controlAccount'),
+    revaluations AS (SELECT * FROM (${postedMonetaryRevaluations}) fx WHERE fx.book_id=$1 AND fx.accounting_date<=$2),
+    revaluation_rates AS (
+      SELECT fx.*,(r.payload->>'rate')::numeric rate,(r.payload->>'rateDate')::date rate_date,
+        (ctx.payload->'currencyScales'->>fx.functional_currency)::int currency_scale
+      FROM revaluations fx JOIN finance_foundation_documents r ON r.id=fx.rate_id
+      JOIN finance_foundation_documents ctx ON ctx.id=fx.context_id),
+    ${supplierOpeningPositions},
+    supplier_entries AS (
+      SELECT v.account,coalesce(f.branch,v.branch) branch,v.transaction_currency currency,v.accounting_date AS posted_on,
+        v.sequence,NULL::timestamptz imported_at,v.amount,
+        CASE WHEN v.transaction_currency=v.functional_currency THEN v.amount
+          ELSE coalesce(v.amount*f.functional/nullif(f.foreign_amount,0),0) END carrying,
+        v.transaction_currency<>v.functional_currency AND coalesce(f.foreign_amount,0)=0 AND v.amount<>0 unresolved
+      FROM movements v LEFT JOIN LATERAL (
+        SELECT min(l.dimensions->>'BRANCH') branch,sum(l.functional_credit-l.functional_debit) functional,
+          sum(l.transaction_credit-l.transaction_debit) foreign_amount
+        FROM finance_foundation_lines l WHERE l.journal_id=v.id AND l.account_code=v.account) f ON true
+      UNION ALL
+      SELECT account,branch,currency,posted_on,NULL::bigint,imported_at,amount,carrying,false FROM opening_entries),
+    closing_rates AS (
+      SELECT DISTINCT ON (fx.account_code,fx.branch,fx.currency) fx.* FROM revaluation_rates fx WHERE NOT EXISTS (
+        SELECT 1 FROM finance_foundation_journals rev WHERE rev.book_id=fx.book_id AND rev.reversal_of=fx.journal_id AND rev.mode='LIVE' AND rev.accounting_date<=$2)
+      ORDER BY fx.account_code,fx.branch,fx.currency,fx.accounting_date DESC,fx.sequence DESC),
+    -- Reprice only supplier units held at that close. Other GL activity on the same account must still reconcile independently.
+    positions AS (
+      SELECT e.account,sum(e.carrying) historical,bool_or(e.unresolved) unresolved,
+        bool_or(e.branch IS NULL AND e.imported_at IS NOT NULL AND EXISTS (
+          SELECT 1 FROM closing_rates cr WHERE cr.account_code=e.account AND cr.currency=e.currency
+            AND e.posted_on<=cr.rate_date AND e.imported_at<=cr.created_at)) missing_branch,
+        CASE WHEN fx.journal_id IS NULL THEN 0 ELSE round(sum(e.amount)*fx.rate,fx.currency_scale)-sum(e.carrying) END revaluation
+      FROM supplier_entries e LEFT JOIN closing_rates fx ON fx.account_code=e.account AND fx.branch=e.branch AND fx.currency=e.currency
+        AND e.posted_on<=fx.rate_date AND (e.sequence<fx.sequence OR e.imported_at<=fx.created_at)
+      GROUP BY e.account,fx.journal_id,fx.rate,fx.currency_scale),
+    supplier AS (SELECT account,sum(historical) historical,sum(revaluation) revaluation,bool_or(unresolved) unresolved,
+      bool_or(missing_branch) missing_branch FROM positions GROUP BY account),
     balances AS (SELECT c.account,coalesce((SELECT -(x->>'signedBalance')::numeric FROM jsonb_array_elements($4::jsonb) x WHERE x->>'accountCode'=c.account),0)
-      +coalesce(l.balance,0) gl,coalesce(f.amount,0)+coalesce(o.amount,0) ap,coalesce(f.unresolved,false) unresolved FROM controls c LEFT JOIN ledger l ON l.account_code=c.account LEFT JOIN functional f ON f.account=c.account LEFT JOIN imported o ON o.account=c.account)
-    SELECT account,gl::text AS "generalLedger",ap::text AS "supplierLedger",(gl-ap)::text AS difference,unresolved AS "unresolvedConversion" FROM balances ORDER BY account`,
+      +coalesce(l.balance,0) gl,coalesce(s.historical,0) historical,coalesce(s.revaluation,0) revaluation,
+      coalesce(s.unresolved,false) unresolved,coalesce(s.missing_branch,false) missing_branch
+      FROM controls c LEFT JOIN ledger l ON l.account_code=c.account LEFT JOIN supplier s ON s.account=c.account)
+    SELECT account,gl::text AS "generalLedger",historical::text AS "supplierAtPostingRates",revaluation::text AS "exchangeRevaluation",
+      (historical+revaluation)::text AS "supplierLedger",(gl-historical-revaluation)::text AS difference,
+      missing_branch AS "openingBranchRequired",(unresolved OR missing_branch) AS "unresolvedConversion"
+    FROM balances ORDER BY account`,
     [
       book,
       date(to),

@@ -897,13 +897,14 @@ function Reports({
               l.running,
             ])}
           />
-          <h2>Company receivables control</h2>
+          <h2>Company receivables control · {currency}</h2>
           <p>{r.control.status}</p>
           {r.control.account && (
             <Table
               head={[
                 'GL account',
-                'GL balance',
+                'GL in transaction currency',
+                'FX revaluation excluded',
                 'Customer net',
                 'Premium memoranda',
                 'Advance liability',
@@ -912,11 +913,12 @@ function Reports({
               rows={[
                 [
                   r.control.account,
-                  r.control.ledger,
-                  r.control.customer_net,
-                  r.control.premium_memorandum,
-                  r.control.advance_liability,
-                  r.control.difference,
+                  amountLabel(r.control.ledger),
+                  amountLabel(r.control.fx_revaluation ?? '—'),
+                  amountLabel(r.control.customer_net),
+                  amountLabel(r.control.premium_memorandum),
+                  amountLabel(r.control.advance_liability),
+                  amountLabel(r.control.difference),
                 ],
               ]}
             />

@@ -105,7 +105,16 @@ it('shows the five aging buckets for the selected currency and reporting date', 
       },
       totals: [],
       lines: [],
-      control: { status: 'MATCHED' },
+      control: {
+        status: 'MATCHED',
+        account: '113001',
+        ledger: '0',
+        fx_revaluation: '1000.0000',
+        customer_net: '0',
+        premium_memorandum: '0',
+        advance_liability: '0',
+        difference: '0',
+      },
       to: '2026-11-26',
       balanceExceptions: [
         { invoice_no: 'INV-012', native: '29', reconstructed: '30' },
@@ -120,6 +129,12 @@ it('shows the five aging buckets for the selected currency and reporting date', 
   expect(chart.getAllByRole('listitem')).toHaveLength(5);
   expect(chart.getByText('40,000,000')).toBeTruthy();
   expect(chart.getByText('Over 90 days')).toBeTruthy();
+  expect(
+    screen.getByRole('columnheader', { name: 'FX revaluation excluded' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('row', { name: '113001 0 1,000 0 0 0 0' }),
+  ).toBeInTheDocument();
   expect(
     screen.getByRole('heading', {
       name: 'Balance exceptions as of 2026-11-26',

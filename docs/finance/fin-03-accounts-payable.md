@@ -48,7 +48,11 @@ The signer uses the existing `FINANCE_BANK_OBSERVATION_KEYS` deployment configur
 
 A supplier debit note increases the amount that can be credited once it posts. A pending reversal reserves that amount immediately. Withdraw the reversal or correct the dependent credit before submitting an adjustment that exceeds the original bill and remaining debit notes.
 
+The control report shows AP at posting rates, its exchange revaluation and the resulting carrying amount in the book currency. It applies each posted closing rate to supplier balances held in that branch and currency at the close. A reversal takes effect on its posting date. The supplier statement keeps the amounts owed in the invoice currency.
+
 ## Bring existing supplier balances into AP
+
+For foreign opening invoices, the CSV accepts the reviewed company branch code in the optional `branchCode` column. For earlier imports, the report checks the certified opening and dated GL entries to recover the branch split. **Review opening branch allocation** identifies a split that the available evidence cannot establish. Review the certified branch and currency opening or correct an unused import with the original branch codes.
 
 1. Select **Import outstanding supplier invoices**. Choose the cutover date, payable control account and supporting evidence. Use the accounting book's functional currency for the import total.
 2. Download the CSV template and enter each original supplier invoice number, supplier code, invoice date, due date, currency and outstanding amount. Use positive amounts and set `documentType` to `CREDIT` for outstanding supplier credits. Provide the historical functional carrying amount for foreign items. For a partly settled invoice, `creditableAmount` can preserve the original invoice value adjusted for pre-cutover debit and credit notes. It defaults to the outstanding amount. Remaining withholding and an agreed early-payment discount can also be imported.

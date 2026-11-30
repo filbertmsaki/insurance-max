@@ -987,14 +987,25 @@ function Reports({
           />
           <h2>Control accounts · {r.functionalCurrency}</h2>
           <Grid
-            headers={['Account', 'AP ledger', 'General ledger', 'Difference']}
+            headers={[
+              'Account',
+              'AP at posting rates',
+              'FX revaluation',
+              'AP carrying amount',
+              'General ledger',
+              'Difference',
+            ]}
             rows={r.controls.map((e: Info) => [
               e.account,
-              e.supplierLedger,
-              e.generalLedger,
-              e.unresolvedConversion
-                ? 'Unresolved FX conversion'
-                : e.difference,
+              amountLabel(e.supplierAtPostingRates ?? '—'),
+              amountLabel(e.exchangeRevaluation ?? '—'),
+              amountLabel(e.supplierLedger),
+              amountLabel(e.generalLedger),
+              e.openingBranchRequired
+                ? 'Review opening branch allocation'
+                : e.unresolvedConversion
+                  ? 'Unresolved FX conversion'
+                  : amountLabel(e.difference),
             ])}
           />
           {!!r.reconciliations?.length && (

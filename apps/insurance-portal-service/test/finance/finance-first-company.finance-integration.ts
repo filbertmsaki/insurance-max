@@ -14,6 +14,7 @@ import { exerciseCashBank } from '../support/finance-cash-bank-workflow';
 import { exerciseFixedAssets } from '../support/finance-fixed-assets-workflow';
 import { exerciseCustomerAccounts } from '../support/finance-customer-accounts-workflow';
 import { exerciseTradePayables } from '../support/finance-trade-payables-workflow';
+import { exerciseRevaluationControls } from '../support/finance-revaluation-controls-workflow';
 import { exerciseInsurerPremium } from '../support/finance-insurer-premium-workflow';
 import { randomUUID } from 'node:crypto';
 import { FINANCE_DOCUMENT_TYPES } from '@insurance-max/contracts';
@@ -47,12 +48,19 @@ describe('FIN-01 first company through first live journals', () => {
       profile: 'BROKER',
       assetsOnly: false,
       scenario:
+        'FIN-03/04 reconciles foreign supplier and customer balances through revaluation and reversal',
+    },
+    {
+      profile: 'BROKER',
+      assetsOnly: false,
+      scenario:
         'FIN-06 operates the cash desk, bank statements, payment channels and treasury',
     },
   ])(
     '$scenario',
     async ({ profile, assetsOnly, scenario }) => {
       const cashOnly = scenario.startsWith('FIN-06');
+      const revaluationControls = scenario.startsWith('FIN-03/04');
       const insurer = profile === 'INSURER',
         basis = insurer ? 'IFRS' : 'STATUTORY';
       await withNewCompany(
@@ -1379,7 +1387,7 @@ describe('FIN-01 first company through first live journals', () => {
               }),
             ).rejects.toThrow('matching effective source record');
           }
-          if (assetsOnly || cashOnly) {
+          if (assetsOnly || cashOnly || revaluationControls) {
             const readiness = (await call(checker, 'foundation/gl?' + query))
               .readiness;
             expect(readiness.blockers).toEqual([]);
@@ -1397,6 +1405,25 @@ describe('FIN-01 first company through first live journals', () => {
                 ),
               },
             });
+            if (revaluationControls) {
+              await exerciseRevaluationControls({
+                call,
+                post,
+                maker,
+                checker,
+                deputy,
+                db,
+                query,
+                today,
+                tomorrow,
+                until,
+                document,
+                contextPin,
+                feeInput,
+                branches,
+              });
+              return;
+            }
             if (cashOnly) {
               await exerciseCashBank({
                 call,

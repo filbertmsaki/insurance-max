@@ -11,6 +11,18 @@ import type { FinanceChartProposal } from '../../foundation/chart-of-accounts/fi
 import { candidateAmount } from '../journal-entries/finance-journal-candidate.types';
 import { entry, type ProgramDefinition } from './finance-gl-program';
 
+// Identify the monetary line from the approved program and the posted chart mapping.
+// Linked reversals use the original journal ID even when they post in a later period.
+export const postedMonetaryRevaluations = `
+  SELECT j.id AS journal_id,j.book_id,j.accounting_date,j.sequence,j.created_at,j.context_id,j.functional_currency,
+    l.account_code,l.dimensions->>'BRANCH' AS branch,g.definition->>'currency' AS currency,
+    (p.snapshot->>'rateId')::uuid AS rate_id,(p.snapshot->>'openingId')::uuid AS opening_id,p.snapshot->>'positionKey' AS position_key
+  FROM finance_foundation_journals j
+  JOIN finance_operating_postings p ON p.candidate_id=j.candidate_id AND p.book_id=j.book_id
+  JOIN finance_gl_programs g ON g.id=(p.snapshot->>'programId')::uuid AND g.book_id=j.book_id AND g.kind='REVALUATION'
+  JOIN finance_foundation_lines l ON l.journal_id=j.id AND l.role_code=g.definition->>'monetaryRole'
+  WHERE j.mode='LIVE' AND j.kind='ORIGINAL' AND p.source_type='GL_VOUCHER' AND p.snapshot->>'component'='REVALUATION'`;
+
 export async function certifiedOpening(
   m: EntityManager,
   book: string,

@@ -4,7 +4,10 @@ import {
   bookChart,
   type ActivePostingBook,
 } from '../../accounting/general-ledger/finance-book-request';
-import { certifiedOpening } from '../../accounting/general-ledger/finance-gl-balances';
+import {
+  certifiedOpening,
+  postedMonetaryRevaluations,
+} from '../../accounting/general-ledger/finance-gl-balances';
 import { financeConfigurationHash as hash } from '../../foundation/finance-configuration/finance-configuration.types';
 import { day, invalid, uuid, type ArInput } from './customer-accounts.types';
 
@@ -180,8 +183,11 @@ export async function controlReport(
       ? certified
       : '0';
   const [result] = await m.query(
-    `WITH ledger AS (SELECT coalesce(sum(l.transaction_debit-l.transaction_credit),0)+$7::numeric amt
+    `WITH revaluations AS (${postedMonetaryRevaluations}),
+    ledger AS (SELECT coalesce(sum(l.transaction_debit-l.transaction_credit) FILTER (WHERE fx.journal_id IS NULL),0)+$7::numeric amt,
+      coalesce(sum(l.transaction_debit-l.transaction_credit) FILTER (WHERE fx.journal_id IS NOT NULL),0) revaluation
     FROM finance_foundation_journals j JOIN finance_foundation_lines l ON l.journal_id=j.id AND l.account_code=$3
+    LEFT JOIN revaluations fx ON fx.book_id=j.book_id AND fx.journal_id=coalesce(j.reversal_of,j.id) AND fx.account_code=l.account_code
     WHERE j.book_id=$1 AND j.mode='LIVE' AND j.transaction_currency=$4 AND j.accounting_date BETWEEN $6 AND $5),
     activity AS (SELECT a.* FROM finance_ar_activity($2,$8) a WHERE a.day<=$5 AND a.currency=$4),
     balances AS (SELECT coalesce(sum(net),0) amt FROM activity),
@@ -198,7 +204,7 @@ export async function controlReport(
         AND EXISTS (SELECT 1 FROM finance_gl_premium_memos pm WHERE pm.book_id=$1 AND pm.event_type='ISSUED'
           AND pm.invoice_id=coalesce(a.invoice_id,(SELECT r.invoice_id FROM receipts r WHERE r.id=a.source)))),
     advances AS (SELECT coalesce(sum(amount),0) amt FROM finance_ar_advance_movements WHERE book_id=$1 AND state='POSTED' AND currency=$4 AND effective_date<=$5)
-    SELECT ledger.amt::text ledger,balances.amt::text customer_net,memoranda.amt::text premium_memorandum,advances.amt::text advance_liability,
+    SELECT ledger.amt::text ledger,ledger.revaluation::text fx_revaluation,balances.amt::text customer_net,memoranda.amt::text premium_memorandum,advances.amt::text advance_liability,
      (balances.amt-memoranda.amt+advances.amt)::text control_expected,(ledger.amt-balances.amt+memoranda.amt-advances.amt)::text difference
     FROM ledger,balances,memoranda,advances`,
     [
