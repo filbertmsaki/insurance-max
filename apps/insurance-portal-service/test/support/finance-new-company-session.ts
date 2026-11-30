@@ -27,6 +27,8 @@ import { TradePayablesController } from '../../src/modules/tenant/finance/payabl
 import { FixedAssetsController } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-assets.controller';
 import { FixedAssetsService } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-assets.service';
 import { CashBankService } from '../../src/modules/tenant/finance/cash-bank/cash-bank.service';
+import { PlanningController } from '../../src/modules/tenant/finance/planning/planning.controller';
+import { PlanningService } from '../../src/modules/tenant/finance/planning/planning.service';
 import { FinancialReportingController } from '../../src/modules/tenant/finance/financial-reporting/financial-reporting.controller';
 import { FinancialReportingService } from '../../src/modules/tenant/finance/financial-reporting/financial-reporting.service';
 import { CashBankController } from '../../src/modules/tenant/finance/cash-bank/cash-bank.controller';
@@ -65,6 +67,7 @@ import { installFinanceBaseline } from './finance-baseline';
 export async function withNewCompany(
   work: (f: Awaited<ReturnType<typeof financeSession>>) => Promise<void>,
   insurer = false,
+  assuranceReviewer = false,
 ) {
   await withFinanceTestDatabase(
     async ({ dataSource: empty }) => {
@@ -104,7 +107,7 @@ export async function withNewCompany(
       });
       await db.initialize();
       try {
-        const session = await financeSession(db, insurer);
+        const session = await financeSession(db, insurer, assuranceReviewer);
         try {
           await work(session);
         } finally {
@@ -148,6 +151,7 @@ async function startFinancePortal(db: DataSource) {
       FixedAssetsController,
       CashBankController,
       FinancialReportingController,
+      PlanningController,
       FinanceController,
     ],
     providers: [
@@ -181,6 +185,7 @@ async function startFinancePortal(db: DataSource) {
       FixedAssetsService,
       CashBankService,
       FinancialReportingService,
+      PlanningService,
       { provide: 'FIN06_POSTING', useExisting: CashBankService },
       { provide: 'FIN05_POSTING', useExisting: FixedAssetsService },
       { provide: 'FIN04_POSTING', useExisting: CustomerAccountsService },
@@ -287,10 +292,14 @@ async function grantFixturePermissions(
   );
 }
 
-async function financeSession(db: DataSource, insurer = false) {
+async function financeSession(
+  db: DataSource,
+  insurer = false,
+  assuranceReviewer = false,
+) {
   const portal = await startFinancePortal(db);
   try {
-    return await provisionCompany(db, portal, insurer);
+    return await provisionCompany(db, portal, insurer, assuranceReviewer);
   } catch (error) {
     await portal.app.close();
     throw error;
@@ -301,6 +310,7 @@ async function provisionCompany(
   db: DataSource,
   { app, signIn, request }: Awaited<ReturnType<typeof startFinancePortal>>,
   insurer: boolean,
+  assuranceReviewer: boolean,
 ) {
   const companyType = insurer ? 'INSURANCE_COMPANY' : 'BROKER';
   const adminRoleName = insurer ? 'INSURANCE_ADMIN' : 'BROKER_ADMIN';
@@ -311,6 +321,7 @@ async function provisionCompany(
   const owner = randomUUID(),
     maker = randomUUID(),
     deputy = randomUUID(),
+    poster = randomUUID(),
     customer = randomUUID();
   await db.query(
     "INSERT INTO users(id,first_name,last_name,email,phone,user_type) VALUES($1,'Platform','Owner','owner@example.invalid','0700000005','OWNER')",
@@ -364,6 +375,7 @@ async function provisionCompany(
   );
   expect(verified.verification_status).toBe('VERIFIED');
   const tokens = new Map<string, string>();
+  const sessionRoles = new Map<string, string>([[checker, adminRoleName]]);
   const companySession = async (
     id: string,
     role: string,
@@ -390,13 +402,14 @@ async function provisionCompany(
         ? {
             assignedBranchIds: [restrictedBranch],
             permissionDataScopes: [
-              {
-                permission: FinancePermissions.FOUNDATION_READ,
-                dataScope: 'BRANCH' as const,
-                source: 'DIRECT' as const,
-                explicit: true,
-              },
-            ],
+              FinancePermissions.FOUNDATION_READ,
+              FinancePermissions.FOUNDATION_REVIEW,
+            ].map((permission) => ({
+              permission,
+              dataScope: 'BRANCH' as const,
+              source: 'DIRECT' as const,
+              explicit: true,
+            })),
           }
         : {}),
     });
@@ -445,6 +458,9 @@ async function provisionCompany(
   for (const [user, roleName, phone] of [
     [maker, 'FINANCE_PREPARER', '0700000000'],
     [deputy, 'JOURNAL_REVIEWER', '0700000002'],
+    ...(assuranceReviewer
+      ? [[poster, 'INDEPENDENT_POSTER', '0700000003']]
+      : []),
   ]) {
     await db.query(
       "INSERT INTO users(id,first_name,last_name,email,phone,user_type) VALUES($1,$2,'Finance',$3,$4,'COMPANY_USER')",
@@ -465,13 +481,22 @@ async function provisionCompany(
     await grantFixturePermissions(
       db,
       role.id,
-      user === deputy
+      user === deputy || user === poster
         ? [
             FinancePermissions.FOUNDATION_READ,
             FinancePermissions.FOUNDATION_ACCEPT_JOURNAL,
+            ...(assuranceReviewer
+              ? [
+                  'data-scope:company-all',
+                  ...(user === deputy
+                    ? [FinancePermissions.FOUNDATION_REVIEW]
+                    : [FinancePermissions.FOUNDATION_PREPARE]),
+                ]
+              : []),
           ]
         : [...permissions, 'data-scope:company-all'],
     );
+    sessionRoles.set(user, roleName);
     tokens.set(user, await companySession(user, roleName));
   }
   const document = await companyEvidence(db, company, 'a'.repeat(64));
@@ -487,6 +512,20 @@ async function provisionCompany(
     app,
     db,
     call,
+    branchPost: async (
+      branch: string,
+      path: string,
+      body: unknown,
+      status?: number,
+      reviewer = checker,
+    ) =>
+      request(
+        await companySession(reviewer, sessionRoles.get(reviewer)!, branch),
+        'POST',
+        '/tenant/finance/' + path,
+        body,
+        status,
+      ),
     branchRead: async (branch: string, path: string, status?: number) =>
       request(
         await companySession(checker, adminRoleName, branch),
@@ -500,6 +539,7 @@ async function provisionCompany(
     maker,
     checker,
     deputy,
+    poster,
     today,
     until,
     document,

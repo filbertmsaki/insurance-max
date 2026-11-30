@@ -15,6 +15,7 @@ import {
   exerciseFinancialReporting,
   verifySubledgerStatements,
 } from '../support/finance-financial-reporting-workflow';
+import { exercisePlanning } from '../support/finance-planning-workflow';
 import { exerciseFixedAssets } from '../support/finance-fixed-assets-workflow';
 import { exerciseCustomerAccounts } from '../support/finance-customer-accounts-workflow';
 import { exerciseTradePayables } from '../support/finance-trade-payables-workflow';
@@ -52,6 +53,12 @@ describe('FIN-01 first company through first live journals', () => {
       profile: 'INSURER',
       assetsOnly: false,
       scenario:
+        'FIN-08/09 budgets, spending controls and assurance across a live book',
+    },
+    {
+      profile: 'INSURER',
+      assetsOnly: false,
+      scenario:
         'FIN-07 generates, approves and distributes exact posted financial statements',
     },
     {
@@ -69,7 +76,8 @@ describe('FIN-01 first company through first live journals', () => {
   ])(
     '$scenario',
     async ({ profile, assetsOnly, scenario }) => {
-      const reportingOnly = scenario.startsWith('FIN-07');
+      const planningOnly = scenario.startsWith('FIN-08/09');
+      const reportingOnly = scenario.startsWith('FIN-07') || planningOnly;
       const cashOnly = scenario.startsWith('FIN-06');
       const revaluationControls = scenario.startsWith('FIN-03/04');
       const insurer = profile === 'INSURER',
@@ -80,11 +88,13 @@ describe('FIN-01 first company through first live journals', () => {
           app,
           call,
           branchRead,
+          branchPost,
           company,
           customer,
           maker,
           checker,
           deputy,
+          poster,
           today,
           until,
           document,
@@ -109,7 +119,9 @@ describe('FIN-01 first company through first live journals', () => {
             },
             validUntil: until,
             authorityReference: 'Board appointment 4',
-            additionalCheckerUserIds: [deputy],
+            additionalCheckerUserIds: planningOnly
+              ? [deputy, poster]
+              : [deputy],
           };
           await call(maker, 'setup/onboarding', onboarding, 403);
           const book = await call(checker, 'setup/onboarding', onboarding);
@@ -1441,6 +1453,29 @@ describe('FIN-01 first company through first live journals', () => {
                 ),
               },
             });
+            if (planningOnly) {
+              await exercisePlanning({
+                otherBranch: branches[1].id,
+                branchRead,
+                branchPost,
+                post,
+                call,
+                db,
+                app,
+                company,
+                scope,
+                query,
+                maker,
+                checker,
+                deputy,
+                poster,
+                today,
+                document,
+                branch: branches[0].id,
+                department: itDepartment.id,
+              });
+              return;
+            }
             if (reportingOnly) {
               await exerciseFinancialReporting({
                 contextPin,
@@ -1645,6 +1680,7 @@ describe('FIN-01 first company through first live journals', () => {
           }
         },
         insurer,
+        planningOnly,
       );
     },
     720000,

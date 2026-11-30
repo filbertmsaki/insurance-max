@@ -1,6 +1,7 @@
 import {
   Column,
   CreateDateColumn,
+  DeleteDateColumn,
   Entity,
   Index,
   JoinColumn,
@@ -131,7 +132,7 @@ export class Document {
   @Column({ type: 'timestamptz', nullable: true })
   archived_at: Date | null;
 
-  @Column({ type: 'timestamptz', nullable: true })
+  @DeleteDateColumn({ type: 'timestamptz', nullable: true })
   deleted_at: Date | null;
 
   @OneToMany(() => DocumentVersion, (version) => version.document)

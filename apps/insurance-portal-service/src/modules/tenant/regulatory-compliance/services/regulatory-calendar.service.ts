@@ -1,5 +1,5 @@
+import { companyRegulatoryAuthority } from './company-regulatory-authority';
 import {
-  RegulatoryAuthorityType,
   RegulatoryFrequency as ContractRegulatoryFrequency,
   RegulatoryObligationStatus as ContractRegulatoryObligationStatus,
   RegulatoryObligationType,
@@ -12,7 +12,13 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CompanyType } from '@insurance-max/portal-shared/enums/company-type.enum';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
+import {
+  compareRegulatoryBasis,
+  regulatoryLedgerBasis,
+  reportingPeriods,
+} from './regulatory-ledger-basis';
+import { FINANCE_UUID } from '../../finance/foundation/finance-configuration/finance-configuration.types';
 import { DateTime } from 'luxon';
 import { In, Repository } from 'typeorm';
 import { isPagedRequest } from '@insurance-max/portal-shared/dto/table-query.dto';
@@ -63,6 +69,34 @@ export class RegulatoryCalendarService {
     private readonly dueDateService: RegulatoryDueDateService,
     private readonly configService: ConfigService,
   ) {}
+
+  private async atomic<T>(
+    companyId: string,
+    work: (s: RegulatoryCalendarService) => Promise<T>,
+  ): Promise<T> {
+    return this.returnRepository.manager.transaction(async (m) => {
+      await m.query(
+        "SELECT b.id FROM finance_operating_setups s JOIN finance_accounting_books b ON b.id=s.book_id WHERE s.company_id=$1 AND s.book_role='PRIMARY' AND s.withdrawn_at IS NULL FOR SHARE OF b",
+        [companyId],
+      );
+      await m.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
+        'regulatory/' + companyId,
+      ]);
+      const scoped = new RegulatoryCalendarService(
+        m.getRepository(Company),
+        m.getRepository(CompanyRegulatoryProfile),
+        m.getRepository(RegulatoryAuthorityProfile),
+        m.getRepository(RegulatoryObligationDefinition),
+        m.getRepository(RegulatoryObligationInstance),
+        m.getRepository(RegulatoryReturn),
+        m.getRepository(RegulatoryReturnSubmission),
+        m.getRepository(RegulatoryLevyAssessment),
+        this.dueDateService,
+        this.configService,
+      );
+      return work(scoped);
+    });
+  }
 
   async getProfile(companyId: string) {
     return this.ensureProfile(companyId);
@@ -278,6 +312,16 @@ export class RegulatoryCalendarService {
   }
 
   async generateForCompany(companyId: string, year: number, userId?: string) {
+    return this.atomic(companyId, (s) =>
+      s.applyGenerateForCompany(companyId, year, userId),
+    );
+  }
+
+  private async applyGenerateForCompany(
+    companyId: string,
+    year: number,
+    userId?: string,
+  ) {
     const company = await this.companyRepository.findOne({
       where: { id: companyId },
     });
@@ -285,7 +329,7 @@ export class RegulatoryCalendarService {
       throw new NotFoundException('Company was not found');
     }
 
-    const { profile, authority, definitions } = await this.ensureCanonicalSetup(
+    const { profile, definitions } = await this.ensureCanonicalSetup(
       companyId,
       company,
       userId,
@@ -299,10 +343,51 @@ export class RegulatoryCalendarService {
     let generatedInstances = 0;
     let generatedReturns = 0;
 
+    const authorities = new Map(
+      (
+        await this.authorityRepository.findBy({
+          company_id: companyId,
+          active: true,
+        })
+      ).map((a) => [a.id, a]),
+    );
     for (const definition of definitions) {
-      const periods = this.buildPeriods(year, definition.frequency, timezone);
+      const authority = authorities.get(definition.authority_profile_id);
+      if (!authority) continue;
+      const periods = reportingPeriods(
+        year,
+        definition.frequency,
+        timezone,
+        profile.financial_year_start_month,
+      );
 
+      if (['EVENT_DRIVEN', 'AD_HOC'].includes(definition.frequency)) {
+        const details = definition.definition_snapshot;
+        if (
+          typeof details?.periodStart === 'string' &&
+          typeof details?.periodEnd === 'string'
+        ) {
+          const start = DateTime.fromISO(details.periodStart, {
+              zone: timezone,
+            }),
+            end = DateTime.fromISO(details.periodEnd, { zone: timezone }).endOf(
+              'day',
+            );
+          const fiscal = DateTime.fromObject(
+            { year, month: profile.financial_year_start_month, day: 1 },
+            { zone: timezone },
+          );
+          if (start >= fiscal && start < fiscal.plus({ years: 1 }))
+            periods.push({ start, end });
+        }
+      }
       for (const period of periods) {
+        const day = period.start.toISODate()!;
+        if (
+          day < definition.effective_from ||
+          (definition.effective_to && day > definition.effective_to)
+        )
+          continue;
         const existing = await this.instanceRepository.findOne({
           where: {
             definition_id: definition.id,
@@ -313,7 +398,7 @@ export class RegulatoryCalendarService {
 
         let instance = existing;
         if (!instance) {
-          const obligationReference = `${authority.authority_code}-${definition.obligation_code}-${period.start.toFormat('yyyyLL')}`;
+          const obligationReference = `${authority.authority_code}-${definition.obligation_code}-${period.start.toFormat('yyyyLLdd')}`;
           instance = await this.instanceRepository.save(
             this.instanceRepository.create({
               company_id: companyId,
@@ -354,7 +439,18 @@ export class RegulatoryCalendarService {
   }
 
   async validateReturn(companyId: string, returnId: string, userId: string) {
+    return this.atomic(companyId, (s) =>
+      s.applyValidateReturn(companyId, returnId, userId),
+    );
+  }
+
+  private async applyValidateReturn(
+    companyId: string,
+    returnId: string,
+    userId: string,
+  ) {
     const record = await this.requireReturn(companyId, returnId);
+    this.assertEditable(record);
     const errors: string[] = [];
 
     if (!record.report_definition_code?.trim()) {
@@ -393,45 +489,148 @@ export class RegulatoryCalendarService {
   }
 
   async reconcileReturn(companyId: string, returnId: string, userId: string) {
+    return this.atomic(companyId, (s) =>
+      s.applyReconcileReturn(companyId, returnId, userId),
+    );
+  }
+
+  private async applyReconcileReturn(
+    companyId: string,
+    returnId: string,
+    userId: string,
+  ) {
     const record = await this.requireReturn(companyId, returnId);
-    const tolerance = Number(
+    this.assertEditable(record);
+    return this.measure(record, userId);
+  }
+
+  private async measure(record: RegulatoryReturn, userId: string) {
+    const tolerance = String(
       this.configService.get<string>('REGULATORY_RECONCILIATION_TOLERANCE') ??
         '0.01',
     );
-
-    const assessment = record.obligation_instance_id
-      ? await this.assessmentRepository.findOne({
-          where: {
-            company_id: companyId,
-            obligation_instance_id: record.obligation_instance_id,
-          },
-          order: { created_at: 'DESC' },
-        })
-      : null;
-
-    const reportedBasis = Number(assessment?.basis_amount ?? '0');
-    const financeBasis = Number(assessment?.basis_amount ?? '0');
-    const difference = Math.abs(reportedBasis - financeBasis);
-    const inBalance = difference <= tolerance;
-
-    record.reconciliation_status = inBalance ? 'IN_BALANCE' : 'OUT_OF_BALANCE';
+    const assessment =
+      record.return_code === 'PREMIUM_LEVY' && record.obligation_instance_id
+        ? await this.assessmentRepository.findOne({
+            where: {
+              company_id: record.company_id,
+              obligation_instance_id: record.obligation_instance_id,
+              period_start: record.period_start,
+              period_end: record.period_end,
+              currency_code: record.currency_code ?? record.currency,
+            },
+            order: { created_at: 'DESC' },
+          })
+        : null;
+    const reported =
+      assessment?.basis_amount ??
+      (record.data?.basisEvidence ? record.data?.reportedBasis : null);
+    const ledger = await regulatoryLedgerBasis(
+      this.returnRepository.manager,
+      record,
+    );
+    const comparison = compareRegulatoryBasis(
+      typeof reported === 'string' ? reported : null,
+      ledger?.amount ?? null,
+      tolerance,
+    );
+    record.reconciliation_status = comparison.status;
     record.reconciliation_summary = {
+      ...comparison,
       reconciledBy: userId,
       reconciledAt: new Date().toISOString(),
-      reportedBasis,
-      financeBasis,
-      difference,
-      tolerance,
-      status: record.reconciliation_status,
+      ledger,
+      reportedSource: assessment?.id ?? record.data?.basisEvidence ?? null,
     };
-
     await this.returnRepository.save(record);
     return record.reconciliation_summary;
   }
 
+  private assertEditable(record: RegulatoryReturn) {
+    if (
+      ![
+        'DRAFT',
+        'CALCULATED',
+        'GENERATED',
+        'VALIDATION_FAILED',
+        'PENDING_REVIEW',
+        'CHANGES_REQUESTED',
+        'REOPENED',
+        'SUBMITTED_FOR_APPROVAL',
+      ].includes(record.status)
+    )
+      throw new BadRequestException(
+        'Create a correction to change a finalized return.',
+      );
+  }
+
+  async declareBasis(
+    company: string,
+    id: string,
+    user: string,
+    input: { amount: string; documentId: string },
+  ) {
+    return this.atomic(company, (s) =>
+      s.applyDeclareBasis(company, id, user, input),
+    );
+  }
+
+  private async applyDeclareBasis(
+    company: string,
+    id: string,
+    user: string,
+    input: { amount: string; documentId: string },
+  ) {
+    const record = await this.requireReturn(company, id);
+    this.assertEditable(record);
+    if (
+      !input ||
+      typeof input.amount !== 'string' ||
+      !/^-?\d{1,20}(\.\d{1,6})?$/.test(input.amount) ||
+      !FINANCE_UUID.test(input.documentId)
+    )
+      throw new BadRequestException(
+        'Enter the reported amount and a supporting company document.',
+      );
+    const [proof] = await this.returnRepository.query(
+      "SELECT id FROM documents WHERE id=$1 AND company_id=$2 AND status='AVAILABLE'",
+      [input.documentId, company],
+    );
+    if (!proof)
+      throw new BadRequestException(
+        'Select an available document in this company.',
+      );
+    record.data = {
+      ...record.data,
+      reportedBasis: input.amount,
+      basisEvidence: proof.id,
+    };
+    record.prepared_by = user;
+    record.status = RegulatoryReturnStatus.DRAFT;
+    record.validation_results = null;
+    record.reconciliation_status = 'NOT_CHECKED';
+    record.reconciliation_summary = null;
+    return this.returnRepository.save(record);
+  }
+
   async submitForReview(companyId: string, returnId: string, userId: string) {
+    return this.atomic(companyId, (s) =>
+      s.applySubmitForReview(companyId, returnId, userId),
+    );
+  }
+
+  private async applySubmitForReview(
+    companyId: string,
+    returnId: string,
+    userId: string,
+  ) {
     const record = await this.requireReturn(companyId, returnId);
 
+    this.assertEditable(record);
+    if (!record.validation_results)
+      throw new BadRequestException(
+        'Validate the return before submitting it.',
+      );
     const validationErrors = this.extractValidationErrors(
       record.validation_results,
     );
@@ -442,6 +641,11 @@ export class RegulatoryCalendarService {
     }
 
     record.status = RegulatoryReturnStatus.PENDING_REVIEW;
+    if (record.obligation_instance_id)
+      await this.instanceRepository.update(
+        { id: record.obligation_instance_id, company_id: companyId },
+        { status: ContractRegulatoryObligationStatus.PENDING_REVIEW },
+      );
     record.submitted_for_review_by = userId;
     record.submitted_for_review_at = new Date();
     await this.returnRepository.save(record);
@@ -449,9 +653,33 @@ export class RegulatoryCalendarService {
   }
 
   async approveReturn(companyId: string, returnId: string, userId: string) {
+    return this.atomic(companyId, (s) =>
+      s.applyApproveReturn(companyId, returnId, userId),
+    );
+  }
+
+  private async applyApproveReturn(
+    companyId: string,
+    returnId: string,
+    userId: string,
+  ) {
     const record = await this.requireReturn(companyId, returnId);
 
-    if (record.prepared_by && record.prepared_by === userId) {
+    if (
+      record.status !== RegulatoryReturnStatus.PENDING_REVIEW ||
+      !record.validation_results
+    )
+      throw new BadRequestException(
+        'Submit a validated return for independent review.',
+      );
+    const [same] = record.prepared_by
+      ? await this.returnRepository.query(
+          `SELECT 1 FROM finance_foundation_identity_bindings u JOIN finance_foundation_identity_bindings p
+      ON u.book_id=p.book_id AND u.natural_person_id=p.natural_person_id WHERE u.source_company_id=$1 AND p.source_company_id=$1 AND u.source_user_id=$2 AND p.source_user_id=$3 LIMIT 1`,
+          [companyId, userId, record.prepared_by],
+        )
+      : [];
+    if (record.prepared_by === userId || same) {
       throw new BadRequestException(
         'Maker-checker rule prevents preparer approval',
       );
@@ -466,21 +694,26 @@ export class RegulatoryCalendarService {
       );
     }
 
-    if (
-      record.reconciliation_status &&
-      record.reconciliation_status !== 'IN_BALANCE'
-    ) {
+    await this.measure(record, userId);
+    if (record.reconciliation_status !== 'IN_BALANCE') {
       throw new BadRequestException(
         'Return reconciliation must be in balance before approval',
       );
     }
 
-    if (!record.return_snapshot) {
-      record.return_snapshot = this.buildReturnSnapshot(record);
-      record.return_snapshot_hash = this.hashPayload(record.return_snapshot);
-    }
+    record.source_cutoff_at = new Date();
+    record.return_snapshot = {
+      ...this.buildReturnSnapshot(record),
+      reconciliation: record.reconciliation_summary,
+    };
+    record.return_snapshot_hash = this.hashPayload(record.return_snapshot);
 
     record.status = RegulatoryReturnStatus.APPROVED;
+    if (record.obligation_instance_id)
+      await this.instanceRepository.update(
+        { id: record.obligation_instance_id, company_id: companyId },
+        { status: ContractRegulatoryObligationStatus.APPROVED },
+      );
     record.approved_by = userId;
     record.approved_at = new Date();
     await this.returnRepository.save(record);
@@ -488,7 +721,29 @@ export class RegulatoryCalendarService {
   }
 
   async createCorrection(companyId: string, returnId: string, userId: string) {
+    return this.atomic(companyId, (s) =>
+      s.applyCreateCorrection(companyId, returnId, userId),
+    );
+  }
+
+  private async applyCreateCorrection(
+    companyId: string,
+    returnId: string,
+    userId: string,
+  ) {
     const current = await this.requireReturn(companyId, returnId);
+    if (
+      ![
+        'APPROVED',
+        'ACCEPTED',
+        'ACKNOWLEDGED',
+        'SUBMITTED',
+        'REJECTED',
+      ].includes(current.status)
+    )
+      throw new BadRequestException(
+        'Select the current finalized return to correct.',
+      );
     const instanceId = current.obligation_instance_id;
 
     if (!instanceId) {
@@ -548,6 +803,9 @@ export class RegulatoryCalendarService {
     });
     if (instance) {
       instance.active_return_id = correction.id;
+      instance.status =
+        ContractRegulatoryObligationStatus.PREPARATION_IN_PROGRESS;
+      instance.completed_at = null;
       await this.instanceRepository.save(instance);
     }
 
@@ -569,9 +827,67 @@ export class RegulatoryCalendarService {
       metadata?: Record<string, unknown>;
     },
   ) {
+    return this.atomic(companyId, (s) =>
+      s.applyRecordSubmission(companyId, returnId, userId, dto),
+    );
+  }
+
+  private async applyRecordSubmission(
+    companyId: string,
+    returnId: string,
+    userId: string,
+    dto: {
+      submission_channel: string;
+      submission_reference?: string;
+      evidence_document_id?: string;
+      acknowledgement_reference?: string;
+      acknowledgement_code?: string;
+      acknowledgement_message?: string;
+      acknowledged_at?: string;
+      metadata?: Record<string, unknown>;
+    },
+  ) {
     const record = await this.requireReturn(companyId, returnId);
 
+    const submissionHash = this.hashPayload({ returnId, companyId, ...dto });
+    if (
+      [
+        RegulatoryReturnStatus.SUBMITTED,
+        RegulatoryReturnStatus.ACKNOWLEDGED,
+      ].some((state) => state === record.status)
+    ) {
+      const prior = await this.submissionRepository.findOne({
+        where: {
+          company_id: companyId,
+          regulatory_return_id: returnId,
+          submitted_payload_hash: submissionHash,
+          submitted_by: userId,
+        },
+      });
+      if (prior) return prior;
+    }
+    if (
+      record.status !== RegulatoryReturnStatus.APPROVED ||
+      !record.reconciliation_summary?.ledger
+    )
+      throw new BadRequestException(
+        'Submit a return approved with independent ledger evidence.',
+      );
+    if (dto.evidence_document_id) {
+      const [proof] = await this.submissionRepository.query(
+        "SELECT id FROM documents WHERE id=$1 AND company_id=$2 AND status='AVAILABLE'",
+        [dto.evidence_document_id, companyId],
+      );
+      if (!proof)
+        throw new BadRequestException(
+          'Select an available company submission document.',
+        );
+    }
+    const definition = await this.definitionRepository.findOne({
+      where: { id: record.definition_id, company_id: companyId },
+    });
     const requireEvidence =
+      definition?.requires_submission_evidence ||
       String(
         this.configService.get<string>(
           'REGULATORY_REQUIRE_SUBMISSION_EVIDENCE',
@@ -582,6 +898,18 @@ export class RegulatoryCalendarService {
       throw new BadRequestException('Submission evidence is required');
     }
 
+    const reference = dto.acknowledgement_reference?.trim() || null;
+    const code = dto.acknowledgement_code?.trim() || null;
+    const message = dto.acknowledgement_message?.trim() || null;
+    const acknowledged = Boolean(reference || code || message);
+    if (dto.acknowledged_at && !acknowledged)
+      throw new BadRequestException(
+        'Enter the regulator acknowledgment details for this timestamp.',
+      );
+    const submittedAt = new Date();
+    const status = acknowledged
+      ? RegulatoryReturnStatus.ACKNOWLEDGED
+      : RegulatoryReturnStatus.SUBMITTED;
     const submission = await this.submissionRepository.save(
       this.submissionRepository.create({
         company_id: companyId,
@@ -589,25 +917,18 @@ export class RegulatoryCalendarService {
         submission_no: this.buildSubmissionNumber(companyId),
         submission_channel: dto.submission_channel.trim(),
         submission_reference: dto.submission_reference?.trim() ?? null,
-        status: dto.acknowledgement_reference
-          ? RegulatoryReturnStatus.ACKNOWLEDGED
-          : RegulatoryReturnStatus.SUBMITTED,
-        submitted_payload_hash: this.hashPayload({
-          returnId,
-          companyId,
-          ...dto,
-        }),
-        acknowledgement_reference:
-          dto.acknowledgement_reference?.trim() ?? null,
-        acknowledgement_code: dto.acknowledgement_code?.trim() ?? null,
-        acknowledgement_message: dto.acknowledgement_message?.trim() ?? null,
+        status,
+        submitted_payload_hash: submissionHash,
+        acknowledgement_reference: reference,
+        acknowledgement_code: code,
+        acknowledgement_message: message,
         submitted_by: userId,
-        submitted_at: new Date(),
-        acknowledged_at: dto.acknowledged_at
-          ? new Date(dto.acknowledged_at)
-          : dto.acknowledgement_reference
-            ? new Date()
-            : null,
+        submitted_at: submittedAt,
+        acknowledged_at: acknowledged
+          ? dto.acknowledged_at
+            ? new Date(dto.acknowledged_at)
+            : submittedAt
+          : null,
         evidence_document_id: dto.evidence_document_id?.trim() ?? null,
         metadata: dto.metadata ?? null,
       }),
@@ -615,9 +936,7 @@ export class RegulatoryCalendarService {
 
     record.submitted_at = submission.submitted_at;
     record.submission_reference = submission.submission_reference;
-    record.status = dto.acknowledgement_reference
-      ? RegulatoryReturnStatus.ACKNOWLEDGED
-      : RegulatoryReturnStatus.SUBMITTED;
+    record.status = status;
 
     await this.returnRepository.save(record);
 
@@ -626,12 +945,10 @@ export class RegulatoryCalendarService {
         where: { id: record.obligation_instance_id, company_id: companyId },
       });
       if (instance) {
-        instance.status = dto.acknowledgement_reference
+        instance.status = acknowledged
           ? ContractRegulatoryObligationStatus.ACKNOWLEDGED
           : ContractRegulatoryObligationStatus.SUBMITTED;
-        if (dto.acknowledgement_reference) {
-          instance.completed_at = new Date();
-        }
+        instance.completed_at = submission.acknowledged_at;
         await this.instanceRepository.save(instance);
       }
     }
@@ -647,34 +964,81 @@ export class RegulatoryCalendarService {
       acknowledgement_code?: string;
       acknowledgement_message?: string;
     },
+    returnId?: string,
   ) {
-    const submission = await this.submissionRepository.findOne({
-      where: { id: submissionId, company_id: companyId },
+    return this.atomic(companyId, async (service) => {
+      const submission = await service.submissionRepository.findOne({
+        where: { company_id: companyId, id: submissionId },
+      });
+      if (
+        !submission ||
+        (returnId && returnId !== submission.regulatory_return_id)
+      )
+        throw new NotFoundException(
+          'Submission was not found for this return.',
+        );
+      const record = await service.requireReturn(
+        companyId,
+        submission.regulatory_return_id,
+      );
+      const instance = record.obligation_instance_id
+        ? await service.instanceRepository.findOneBy({
+            company_id: companyId,
+            id: record.obligation_instance_id,
+          })
+        : null;
+      if (
+        (instance && instance.active_return_id !== record.id) ||
+        ![
+          RegulatoryReturnStatus.SUBMITTED,
+          RegulatoryReturnStatus.ACKNOWLEDGED,
+        ].some((state) => state === record.status)
+      )
+        throw new BadRequestException(
+          'Acknowledge the submitted active version of this filing.',
+        );
+      const reference = dto.acknowledgement_reference?.trim(),
+        code = dto.acknowledgement_code?.trim(),
+        message = dto.acknowledgement_message?.trim();
+      if (
+        !(
+          reference ||
+          code ||
+          message ||
+          submission.acknowledgement_reference ||
+          submission.acknowledgement_code ||
+          submission.acknowledgement_message
+        )
+      )
+        throw new BadRequestException(
+          'Enter the regulator acknowledgment reference, code or message.',
+        );
+      if (
+        submission.status === RegulatoryReturnStatus.ACKNOWLEDGED &&
+        ((reference && reference !== submission.acknowledgement_reference) ||
+          (code && code !== submission.acknowledgement_code) ||
+          (message && message !== submission.acknowledgement_message))
+      )
+        throw new BadRequestException(
+          'An acknowledgment with different details is already recorded.',
+        );
+      submission.acknowledgement_reference =
+        reference || submission.acknowledgement_reference;
+      submission.acknowledgement_code = code || submission.acknowledgement_code;
+      submission.acknowledgement_message =
+        message || submission.acknowledgement_message;
+      submission.acknowledged_at ??= new Date();
+      submission.status = RegulatoryReturnStatus.ACKNOWLEDGED;
+      await service.submissionRepository.save(submission);
+      record.status = RegulatoryReturnStatus.ACKNOWLEDGED;
+      await service.returnRepository.save(record);
+      if (instance) {
+        instance.status = ContractRegulatoryObligationStatus.ACKNOWLEDGED;
+        instance.completed_at ??= submission.acknowledged_at;
+        await service.instanceRepository.save(instance);
+      }
+      return submission;
     });
-
-    if (!submission) {
-      throw new NotFoundException('Submission was not found');
-    }
-
-    submission.acknowledgement_reference =
-      dto.acknowledgement_reference?.trim() ??
-      submission.acknowledgement_reference;
-    submission.acknowledgement_code =
-      dto.acknowledgement_code?.trim() ?? submission.acknowledgement_code;
-    submission.acknowledgement_message =
-      dto.acknowledgement_message?.trim() ?? submission.acknowledgement_message;
-    submission.acknowledged_at = new Date();
-    submission.status = RegulatoryReturnStatus.ACKNOWLEDGED;
-    await this.submissionRepository.save(submission);
-
-    const record = await this.requireReturn(
-      companyId,
-      submission.regulatory_return_id,
-    );
-    record.status = RegulatoryReturnStatus.ACKNOWLEDGED;
-    await this.returnRepository.save(record);
-
-    return submission;
   }
 
   async waiveObligation(
@@ -754,7 +1118,16 @@ export class RegulatoryCalendarService {
     companyId: string,
     providedCompany?: Company,
     userId?: string,
-  ) {
+  ): Promise<{
+    company: Company;
+    profile: CompanyRegulatoryProfile;
+    authority: RegulatoryAuthorityProfile;
+    definitions: RegulatoryObligationDefinition[];
+  }> {
+    if (!this.returnRepository.manager.queryRunner?.isTransactionActive)
+      return this.atomic(companyId, (service) =>
+        service.ensureCanonicalSetup(companyId, providedCompany, userId),
+      );
     const company =
       providedCompany ??
       (await this.companyRepository.findOne({ where: { id: companyId } }));
@@ -767,17 +1140,22 @@ export class RegulatoryCalendarService {
       companyId,
       profile,
     );
-    const definitions = await this.ensureDefaultDefinitions(
-      companyId,
-      company,
-      authority,
-      userId,
-    );
+    await this.ensureDefaultDefinitions(companyId, company, authority, userId);
 
+    const definitions = await this.definitionRepository.find({
+      where: { company_id: companyId, active: true },
+      order: { version_number: 'ASC' },
+    });
     return { company, profile, authority, definitions };
   }
 
-  private async ensureProfile(companyId: string) {
+  private async ensureProfile(
+    companyId: string,
+  ): Promise<CompanyRegulatoryProfile> {
+    if (!this.returnRepository.manager.queryRunner?.isTransactionActive)
+      return this.atomic(companyId, (service) =>
+        service.ensureProfile(companyId),
+      );
     let profile = await this.profileRepository.findOne({
       where: { company_id: companyId },
     });
@@ -824,31 +1202,11 @@ export class RegulatoryCalendarService {
     existingProfile?: CompanyRegulatoryProfile,
   ) {
     const profile = existingProfile ?? (await this.ensureProfile(companyId));
-    let authority = await this.authorityRepository.findOne({
-      where: { company_id: companyId, authority_code: 'TIRA' },
-    });
-
-    if (!authority) {
-      authority = this.authorityRepository.create({
-        company_id: companyId,
-        authority_code: 'TIRA',
-        authority_name: profile.regulator_name,
-        authority_type: RegulatoryAuthorityType.INSURANCE_REGULATOR,
-        jurisdiction_code: profile.regulator_code ?? 'TZ',
-        submission_channel: 'MANUAL',
-        active: true,
-        metadata: {
-          seededBy: 'regulatory-calendar',
-        },
-      });
-    } else {
-      authority.authority_name = profile.regulator_name;
-      authority.jurisdiction_code =
-        profile.regulator_code ?? authority.jurisdiction_code;
-      authority.active = true;
-    }
-
-    return this.authorityRepository.save(authority);
+    return companyRegulatoryAuthority(
+      this.authorityRepository.manager,
+      companyId,
+      profile,
+    );
   }
 
   private async ensureDefaultDefinitions(
@@ -914,19 +1272,9 @@ export class RegulatoryCalendarService {
           definition_snapshot_hash: this.hashPayload(snapshot),
           created_by: actorId,
         });
-      } else {
-        definition.authority_profile_id = authority.id;
-        definition.obligation_name = item.obligation_name;
-        definition.obligation_type = item.obligation_type;
-        definition.frequency = item.frequency;
-        definition.due_date_rule = item.due_date_rule;
-        definition.report_code = item.report_code;
-        definition.active = true;
-        definition.definition_snapshot = snapshot;
-        definition.definition_snapshot_hash = this.hashPayload(snapshot);
+        definition = await this.definitionRepository.save(definition);
       }
-
-      definitions.push(await this.definitionRepository.save(definition));
+      definitions.push(definition);
     }
 
     return definitions;
@@ -965,7 +1313,7 @@ export class RegulatoryCalendarService {
           status: RegulatoryReturnStatus.DRAFT,
           report_definition_code:
             definition.report_code ?? definition.obligation_code,
-          report_definition_version: 1,
+          report_definition_version: definition.version_number,
           period_start: instance.period_start,
           period_end: instance.period_end,
           due_at: instance.due_at,
@@ -992,7 +1340,7 @@ export class RegulatoryCalendarService {
       created = true;
     }
 
-    if (instance.active_return_id !== record.id) {
+    if (!instance.active_return_id) {
       instance.active_return_id = record.id;
       await this.instanceRepository.save(instance);
     }
@@ -1057,8 +1405,14 @@ export class RegulatoryCalendarService {
 
   private async refreshObligationStatuses(companyId: string) {
     const records = await this.instanceRepository.find({
-      where: { company_id: companyId },
-      take: 500,
+      where: {
+        company_id: companyId,
+        status: In([
+          ContractRegulatoryObligationStatus.UPCOMING,
+          ContractRegulatoryObligationStatus.DUE,
+          ContractRegulatoryObligationStatus.OVERDUE,
+        ]),
+      },
     });
 
     const now = DateTime.now();
@@ -1091,41 +1445,6 @@ export class RegulatoryCalendarService {
         await this.instanceRepository.save(record);
       }
     }
-  }
-
-  private buildPeriods(
-    year: number,
-    frequency: ContractRegulatoryFrequency | RegulatoryFrequency,
-    timezone: string,
-  ) {
-    if (frequency === ContractRegulatoryFrequency.QUARTERLY) {
-      return [0, 1, 2, 3].map((index) => {
-        const start = DateTime.fromObject(
-          { year, month: index * 3 + 1, day: 1 },
-          { zone: timezone },
-        ).startOf('day');
-        const end = start.plus({ month: 3 }).minus({ day: 1 }).endOf('day');
-        return { start, end };
-      });
-    }
-
-    if (frequency === ContractRegulatoryFrequency.ANNUAL) {
-      const start = DateTime.fromObject(
-        { year, month: 1, day: 1 },
-        { zone: timezone },
-      ).startOf('day');
-      const end = start.endOf('year');
-      return [{ start, end }];
-    }
-
-    return Array.from({ length: 12 }, (_, index) => {
-      const start = DateTime.fromObject(
-        { year, month: index + 1, day: 1 },
-        { zone: timezone },
-      ).startOf('day');
-      const end = start.endOf('month');
-      return { start, end };
-    });
   }
 
   private defaultDueDateRule(): DueDateRule {
@@ -1194,6 +1513,7 @@ export class RegulatoryCalendarService {
       currency_code: record.currency_code ?? record.currency,
       parameters: record.parameters ?? {},
       source_cutoff_at: record.source_cutoff_at?.toISOString() ?? null,
+      data: record.data,
       calculated_at: new Date().toISOString(),
     };
   }
@@ -1223,11 +1543,11 @@ export class RegulatoryCalendarService {
     periodStart: string,
     versionNumber: number,
   ) {
-    return `RET-${periodStart.replace(/-/g, '')}-${versionNumber}-${companyId.slice(0, 6).toUpperCase()}`;
+    return `RET-${periodStart.replace(/-/g, '')}-${versionNumber}-${randomUUID().slice(0, 18)}`;
   }
 
   private buildSubmissionNumber(companyId: string) {
-    return `SUB-${DateTime.utc().toFormat('yyyyLLddHHmmss')}-${companyId.slice(0, 6).toUpperCase()}`;
+    return `SUB-${DateTime.utc().toFormat('yyyyLLddHHmmss')}-${randomUUID().slice(0, 18)}`;
   }
 
   private hashPayload(payload: unknown) {

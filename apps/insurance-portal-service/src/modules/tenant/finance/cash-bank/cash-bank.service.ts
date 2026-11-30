@@ -1,3 +1,5 @@
+import { reviewFinancialSource } from '../planning/source-approvals';
+import { sum, requirePaymentExecutor } from '../planning/planning-controls';
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import {
@@ -238,6 +240,44 @@ export class CashBankService {
             'Withdraw and reapprove this EFT to establish the payment instructions.',
           );
         const snapshot = r.eft_export!;
+        const sourceBank = await account(c, r.input.fields.account);
+        await requirePaymentExecutor(
+          c.m,
+          {
+            book: c.b.book_id,
+            source: r.id,
+            action: 'CASH_EFT',
+            day: r.day,
+            currency: sourceBank.currency,
+            amount: r.input.fields.amount,
+            branch: sourceBank.branch,
+            maker: r.maker_person,
+          },
+          a,
+        );
+        if (r.input.fields.apVoucher) {
+          const [voucher] = await c.m.query(
+            'SELECT id,kind,currency,amount,doc_date::text AS effective_day,data,maker_person,reviewer_person FROM finance_ap_records WHERE id=$1 AND book_id=$2',
+            [r.input.fields.apVoucher, c.b.book_id],
+          );
+          if (voucher)
+            await requirePaymentExecutor(
+              c.m,
+              {
+                book: c.b.book_id,
+                source: voucher.id,
+                action: 'AP_' + voucher.kind,
+                day: voucher.effective_day,
+                currency: voucher.currency,
+                amount: voucher.amount,
+                branch: voucher.data.dimensions?.BRANCH,
+                maker: voucher.maker_person,
+              },
+              a,
+              voucher.reviewer_person,
+            );
+        }
+
         return Object.fromEntries(
           [
             'instructionId',
@@ -448,13 +488,47 @@ export class CashBankService {
         const journal = journalKinds.includes(r.kind);
         if (decision === 'approve') {
           if (r.input.evidence) await ownedEvidence(c.m, c.b, r.input.evidence);
+          if (journal || r.kind === 'EFT') {
+            const movement = journal ? await prepareMovement(c, r) : null;
+            const bank = movement
+              ? null
+              : await account(c, r.input.fields.account);
+            const [original] = movement?.original
+              ? await c.m.query(
+                  "SELECT sum(transaction_debit)::text amount,min(dimensions->>'BRANCH') branch FROM finance_foundation_lines WHERE journal_id=$1",
+                  [movement.original.journal_id],
+                )
+              : [];
+            const amount = movement
+              ? (original?.amount ??
+                sum(movement.lines.map((l) => l.debit)).toFixed())
+              : r.input.fields.amount;
+            const remaining = await reviewFinancialSource(
+              c.m,
+              a,
+              {
+                book: c.b.book_id,
+                source: r.id,
+                maker: r.maker_person,
+                action: 'CASH_' + r.kind,
+                day: r.day,
+                currency: movement?.currency ?? bank!.currency,
+                amount,
+                branch:
+                  original?.branch ??
+                  movement?.lines[0]?.dimensions?.BRANCH ??
+                  bank?.branch,
+              },
+              reason,
+            );
+            if (remaining) return { ...r, remainingApprovals: remaining };
+          }
           if (r.kind === 'REPLENISH' || r.kind === 'WITHDRAW') {
             const target = await account(c, r.input.fields.destination);
             if (target.manager_id !== a.sourceUserId)
               denied('The designated till manager must approve replenishment.');
           }
-          if (journal) await prepareMovement(c, r);
-          else await this.operational(c, r);
+          if (!journal) await this.operational(c, r);
         }
         const state =
           decision === 'reject' ? 'REJECTED' : journal ? 'APPROVED' : 'POSTED';

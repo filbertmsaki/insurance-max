@@ -69,6 +69,9 @@ import { verifyGlPosting } from './finance-gl-posting-check';
 import { verifyMemoLinks } from './finance-ifrs-premiums';
 import { nativeLedgerEvents } from './finance-native-sources';
 
+import { journalControls } from '../../planning/journal-controls';
+import { settleBudgetJournal } from '../../planning/budget-ledger';
+
 export interface FoundationActor extends FinanceConfigurationActor {
   identityBindingId?: string;
   sourceCompanyId?: string;
@@ -1245,6 +1248,17 @@ export class FinanceLedgerFoundationService {
               l.dimensions,
             ],
           );
+        if (input.mode === 'LIVE') {
+          await journalControls(
+            c.manager,
+            c.ids[2],
+            candidate.id,
+            c.actor,
+            'POST',
+            c.reason,
+          );
+          await settleBudgetJournal(c.manager, c.ids[2], journal.id);
+        }
         if (cashDocument && input.mode === 'LIVE') {
           const receiver = this.modules?.get<{
             posted(

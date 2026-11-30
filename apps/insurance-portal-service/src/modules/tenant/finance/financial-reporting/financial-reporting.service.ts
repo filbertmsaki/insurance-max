@@ -1,3 +1,4 @@
+import { reviewFinancialSource } from '../planning/source-approvals';
 import {
   Injectable,
   ForbiddenException,
@@ -803,6 +804,33 @@ export class FinancialReportingService {
           throw new ConflictException('This version has already been decided.');
         }
         if (input.decision === 'APPROVED') {
+          const book = await workflowBook(m, a, s);
+          const date =
+            v.ends ??
+            v.starts ??
+            (
+              await m.query(
+                'SELECT (created_at AT TIME ZONE $2)::date::text AS effective_day FROM finance_fr_documents WHERE id=$1',
+                [v.id, book.timezone],
+              )
+            )[0].effective_day;
+          const remaining = await reviewFinancialSource(
+            m,
+            a,
+            {
+              book: s.bookId,
+              source: v.id,
+              maker: v.maker,
+              action: 'REPORT_' + v.kind,
+              day: date,
+              currency: book.context.functionalCurrency,
+              amount: '0',
+            },
+            reason,
+          );
+          if (remaining)
+            return { id: v.id, state: v.state, remainingApprovals: remaining };
+
           const [newer] = await m.query(
             "SELECT 1 FROM finance_fr_documents WHERE book_id=$1 AND kind=$2 AND name=$3 AND version>$4 AND state='APPROVED'",
             [s.bookId, v.kind, v.name, v.version],

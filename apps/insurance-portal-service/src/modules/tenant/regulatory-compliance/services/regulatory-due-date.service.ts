@@ -33,6 +33,11 @@ export class RegulatoryDueDateService {
     timezone: string,
   ): Date {
     const localizedPeriodEnd = periodEnd.setZone(timezone);
+    const excluded = new Set<string>(
+      Array.isArray(rule.nonWorkingDates)
+        ? rule.nonWorkingDates.filter((v): v is string => typeof v === 'string')
+        : [],
+    );
     const type =
       typeof rule.type === 'string' ? rule.type : 'DAY_OF_MONTH_AFTER_PERIOD';
 
@@ -45,13 +50,15 @@ export class RegulatoryDueDateService {
           ? rule.weekendAdjustment
           : 'NEXT_WORKING_DAY';
 
-      let due: DateTime = localizedPeriodEnd
+      const dueMonth = localizedPeriodEnd
         .plus({ month: monthsAfterPeriod })
-        .startOf('month')
-        .set({ day });
+        .startOf('month');
+      let due: DateTime = dueMonth.set({
+        day: Math.min(day, dueMonth.daysInMonth ?? day),
+      });
 
       if (adjustForWeekend) {
-        due = this.adjustWeekend(due, weekendAdjustment);
+        due = this.adjustWeekend(due, weekendAdjustment, excluded);
       }
 
       return due.endOf('day').toJSDate();
@@ -73,12 +80,22 @@ export class RegulatoryDueDateService {
           typeof rule.weekendAdjustment === 'string'
             ? rule.weekendAdjustment
             : 'NEXT_WORKING_DAY',
+          excluded,
         );
       }
 
       return due.endOf('day').toJSDate();
     }
 
+    if (rule.offsetUnit === RegulatoryOffsetUnit.WORKING_DAYS)
+      return this.applyOffset(
+        localizedPeriodEnd,
+        this.numberOrDefault(rule.offsetValue, 0),
+        RegulatoryOffsetUnit.WORKING_DAYS,
+        excluded,
+      )
+        .endOf('day')
+        .toJSDate();
     return this.calculateDueDateFromConfiguration(
       {
         due_rule_type: RegulatoryDueRuleType.PERIOD_END_OFFSET,
@@ -134,21 +151,25 @@ export class RegulatoryDueDateService {
     }
   }
 
-  private adjustWeekend(date: DateTime, mode: string): DateTime {
-    if (date.weekday <= 5) {
+  private adjustWeekend(
+    date: DateTime,
+    mode: string,
+    excluded = new Set<string>(),
+  ): DateTime {
+    if (date.weekday <= 5 && !excluded.has(date.toISODate()!)) {
       return date;
     }
 
     if (mode === 'PREVIOUS_WORKING_DAY') {
       let adjusted = date;
-      while (adjusted.weekday > 5) {
+      while (adjusted.weekday > 5 || excluded.has(adjusted.toISODate()!)) {
         adjusted = adjusted.minus({ day: 1 });
       }
       return adjusted;
     }
 
     let adjusted = date;
-    while (adjusted.weekday > 5) {
+    while (adjusted.weekday > 5 || excluded.has(adjusted.toISODate()!)) {
       adjusted = adjusted.plus({ day: 1 });
     }
     return adjusted;
@@ -169,11 +190,22 @@ export class RegulatoryDueDateService {
     date: DateTime,
     offsetValue: number,
     offsetUnit: RegulatoryOffsetUnit,
+    excluded = new Set<string>(),
   ): DateTime {
     switch (offsetUnit) {
       case RegulatoryOffsetUnit.MONTHS:
         return date.plus({ month: offsetValue });
-      case RegulatoryOffsetUnit.WORKING_DAYS:
+      case RegulatoryOffsetUnit.WORKING_DAYS: {
+        if (!Number.isSafeInteger(offsetValue) || Math.abs(offsetValue) > 36600)
+          throw new RangeError('Invalid working-day offset.');
+        let current = date;
+        for (let left = Math.abs(offsetValue); left > 0; ) {
+          current = current.plus({ days: Math.sign(offsetValue) });
+          if (current.weekday <= 5 && !excluded.has(current.toISODate()!))
+            left--;
+        }
+        return current;
+      }
       case RegulatoryOffsetUnit.CALENDAR_DAYS:
       default:
         return date.plus({ day: offsetValue });

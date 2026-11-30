@@ -33,14 +33,16 @@ import {
 
 const FILTER_KEYS = ['status'] as const;
 
-const currentYear = 2026;
-
 function formatJson(value: unknown) {
   return JSON.stringify(value ?? {}, null, 2);
 }
 
 export function RegulatoryWorkbenchPage() {
   const queryClient = useQueryClient();
+  const [calendarYear, setCalendarYear] = useState(() =>
+    String(new Date().getFullYear()),
+  );
+  const validYear = /^[1-9][0-9]{3}$/.test(calendarYear);
   const calendarTable = useServerTable<
     RegulatoryObligationRecord,
     (typeof FILTER_KEYS)[number]
@@ -81,6 +83,8 @@ export function RegulatoryWorkbenchPage() {
   const [submissionReference, setSubmissionReference] = useState('');
   const [evidenceDocumentId, setEvidenceDocumentId] = useState('');
   const [ackReference, setAckReference] = useState('');
+  const [basis, setBasis] = useState(''),
+    [basisDoc, setBasisDoc] = useState('');
   const [ackCode, setAckCode] = useState('');
   const [ackMessage, setAckMessage] = useState('');
 
@@ -117,13 +121,15 @@ export function RegulatoryWorkbenchPage() {
   };
 
   const generateCalendarMutation = useMutation({
-    mutationFn: () => regulatoryApi.generateRegulatoryCalendar(currentYear),
+    mutationFn: (year: number) =>
+      regulatoryApi.generateRegulatoryCalendar(year),
     onSuccess: refreshRegulatoryViews,
   });
 
   const returnActionMutation = useMutation({
     mutationFn: async (
       action:
+        | 'basis'
         | 'validate'
         | 'reconcile'
         | 'submit-review'
@@ -135,6 +141,8 @@ export function RegulatoryWorkbenchPage() {
       }
 
       switch (action) {
+        case 'basis':
+          return regulatoryApi.reportedBasis(selectedReturnId, basis, basisDoc);
         case 'validate':
           return regulatoryApi.validateReturn(selectedReturnId);
         case 'reconcile':
@@ -324,18 +332,50 @@ export function RegulatoryWorkbenchPage() {
         title="Regulatory Compliance"
         description="Monitor obligation periods, review return versions, and keep levy assessments and submission evidence in one company-scoped workspace."
         action={
-          <Button
-            variant="outline"
-            onClick={() => generateCalendarMutation.mutate()}
-            disabled={generateCalendarMutation.isPending}
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (validYear)
+                generateCalendarMutation.mutate(Number(calendarYear));
+            }}
           >
-            <CalendarClock className="mr-2 h-4 w-4" />
-            {generateCalendarMutation.isPending
-              ? `Generating ${currentYear}...`
-              : `Generate ${currentYear} calendar`}
-          </Button>
+            <div>
+              <Label htmlFor="regulatory-calendar-year">Calendar year</Label>
+              <Input
+                id="regulatory-calendar-year"
+                type="number"
+                min={1000}
+                max={9999}
+                step={1}
+                required
+                value={calendarYear}
+                className="w-28"
+                onChange={(event) => setCalendarYear(event.target.value)}
+                disabled={generateCalendarMutation.isPending}
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={!validYear || generateCalendarMutation.isPending}
+            >
+              <CalendarClock className="mr-2 h-4 w-4" />
+              {generateCalendarMutation.isPending
+                ? `Generating ${calendarYear}...`
+                : 'Generate calendar'}
+            </Button>
+          </form>
         }
       />
+      {generateCalendarMutation.isError && (
+        <p role="alert">{generateCalendarMutation.error.message}</p>
+      )}
+      {generateCalendarMutation.isSuccess && (
+        <p role="status">
+          Calendar for {generateCalendarMutation.variables} is ready.
+        </p>
+      )}
 
       <Tabs defaultValue="calendar" className="space-y-4">
         <TabsList>
@@ -420,6 +460,38 @@ export function RegulatoryWorkbenchPage() {
                       </div>
                     </div>
 
+                    {!activeReturn.read_only &&
+                      activeReturn.status !== 'APPROVED' && (
+                        <div className="grid gap-2 rounded border p-3">
+                          <Label htmlFor="reported-basis">
+                            Reported financial basis
+                          </Label>
+                          <Input
+                            id="reported-basis"
+                            value={basis}
+                            onChange={(e) => setBasis(e.target.value)}
+                          />
+                          <Label htmlFor="basis-document">
+                            Supporting company document ID
+                          </Label>
+                          <Input
+                            id="basis-document"
+                            value={basisDoc}
+                            onChange={(e) => setBasisDoc(e.target.value)}
+                          />
+                          <Button
+                            variant="outline"
+                            disabled={
+                              !basis ||
+                              !basisDoc ||
+                              returnActionMutation.isPending
+                            }
+                            onClick={() => returnActionMutation.mutate('basis')}
+                          >
+                            Save reported basis
+                          </Button>
+                        </div>
+                      )}
                     {activeReturn.read_only && (
                       <Alert>
                         <AlertTitle>Submitted returns are read-only</AlertTitle>
@@ -499,7 +571,7 @@ export function RegulatoryWorkbenchPage() {
                             onChange={(event) =>
                               setSubmissionChannel(event.target.value)
                             }
-                            disabled={activeReturn.read_only}
+                            disabled={activeReturn.status !== 'APPROVED'}
                           />
                         </div>
                         <div className="space-y-2">
@@ -512,7 +584,7 @@ export function RegulatoryWorkbenchPage() {
                             onChange={(event) =>
                               setSubmissionReference(event.target.value)
                             }
-                            disabled={activeReturn.read_only}
+                            disabled={activeReturn.status !== 'APPROVED'}
                           />
                         </div>
                         <div className="space-y-2">
@@ -525,7 +597,7 @@ export function RegulatoryWorkbenchPage() {
                             onChange={(event) =>
                               setEvidenceDocumentId(event.target.value)
                             }
-                            disabled={activeReturn.read_only}
+                            disabled={activeReturn.status !== 'APPROVED'}
                           />
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
@@ -539,7 +611,7 @@ export function RegulatoryWorkbenchPage() {
                               onChange={(event) =>
                                 setAckReference(event.target.value)
                               }
-                              disabled={activeReturn.read_only}
+                              disabled={activeReturn.status !== 'APPROVED'}
                             />
                           </div>
                           <div className="space-y-2">
@@ -552,7 +624,7 @@ export function RegulatoryWorkbenchPage() {
                               onChange={(event) =>
                                 setAckCode(event.target.value)
                               }
-                              disabled={activeReturn.read_only}
+                              disabled={activeReturn.status !== 'APPROVED'}
                             />
                           </div>
                         </div>
@@ -566,19 +638,24 @@ export function RegulatoryWorkbenchPage() {
                             onChange={(event) =>
                               setAckMessage(event.target.value)
                             }
-                            disabled={activeReturn.read_only}
+                            disabled={activeReturn.status !== 'APPROVED'}
                           />
                         </div>
                         <Button
                           className="w-full"
                           disabled={
                             recordSubmissionMutation.isPending ||
-                            activeReturn.read_only
+                            activeReturn.status !== 'APPROVED'
                           }
                           onClick={() => recordSubmissionMutation.mutate()}
                         >
                           Record submission
                         </Button>
+                        {recordSubmissionMutation.error && (
+                          <p role="alert">
+                            {recordSubmissionMutation.error.message}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -637,6 +714,29 @@ export function RegulatoryWorkbenchPage() {
                                 {submission.submission_channel} |{' '}
                                 {submission.submitted_at}
                               </p>
+                              {(submission.acknowledgement_reference ||
+                                submission.acknowledgement_code ||
+                                submission.acknowledgement_message) && (
+                                <p>
+                                  Regulator acknowledgment{' '}
+                                  {[
+                                    submission.acknowledgement_reference,
+                                    submission.acknowledgement_code,
+                                    submission.acknowledgement_message,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' / ')}
+                                </p>
+                              )}
+                              {activeReturn.status === 'SUBMITTED' &&
+                                submission.status === 'SUBMITTED' && (
+                                  <FilingAcknowledgment
+                                    key={submission.id}
+                                    returnId={activeReturn.id}
+                                    submissionId={submission.id}
+                                    refresh={refreshRegulatoryViews}
+                                  />
+                                )}
                             </div>
                           ))
                         ) : (
@@ -727,6 +827,66 @@ export function RegulatoryWorkbenchPage() {
           </Card>
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+function FilingAcknowledgment({
+  returnId,
+  submissionId,
+  refresh,
+}: {
+  returnId: string;
+  submissionId: string;
+  refresh: () => void;
+}) {
+  const [reference, setReference] = useState('');
+  const [code, setCode] = useState('');
+  const [message, setMessage] = useState('');
+  const send = useMutation({
+    mutationFn: () =>
+      regulatoryApi.acknowledgeSubmission(returnId, submissionId, {
+        acknowledgement_reference: reference.trim() || undefined,
+        acknowledgement_code: code.trim() || undefined,
+        acknowledgement_message: message.trim() || undefined,
+      }),
+    onSuccess: refresh,
+  });
+  return (
+    <div className="mt-3 space-y-2">
+      <Label htmlFor={'ack-' + submissionId}>
+        Regulator acknowledgment reference
+      </Label>
+      <Input
+        id={'ack-' + submissionId}
+        value={reference}
+        onChange={(e) => setReference(e.target.value)}
+      />
+      <Label htmlFor={'ack-code-' + submissionId}>
+        Regulator acknowledgment code
+      </Label>
+      <Input
+        id={'ack-code-' + submissionId}
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+      />
+      <Label htmlFor={'ack-message-' + submissionId}>
+        Regulator acknowledgment message
+      </Label>
+      <Input
+        id={'ack-message-' + submissionId}
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+      />
+      <Button
+        disabled={
+          send.isPending || !(reference.trim() || code.trim() || message.trim())
+        }
+        onClick={() => send.mutate()}
+      >
+        Record later acknowledgment
+      </Button>
+      {send.error && <p role="alert">{send.error.message}</p>}
     </div>
   );
 }

@@ -71,6 +71,7 @@ export type DataRetentionAction =
   (typeof DataRetentionAction)[keyof typeof DataRetentionAction];
 
 export const DataRetentionStatus = {
+  SCHEDULED: 'SCHEDULED',
   ACTIVE: 'ACTIVE',
   SUSPENDED: 'SUSPENDED',
   RETIRED: 'RETIRED',

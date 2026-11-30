@@ -57,6 +57,7 @@ export interface OperatingSource {
   branchId?: string | null;
 }
 
+import { journalControls } from '../../planning/journal-controls';
 @Injectable()
 export class FinanceOperatingPostingService {
   constructor(
@@ -736,12 +737,12 @@ export class FinanceOperatingPostingService {
             'A posted journal requires a linked reversal.',
           );
         const [vote] = await m.query(
-          "SELECT id FROM finance_approval_decisions WHERE request_id=$1 AND actor_subject_id=$2 AND actor_natural_person_id=$3 AND action='APPROVED_INACTIVE'",
+          "SELECT id FROM finance_approval_decisions WHERE request_id=$1 AND actor_subject_id=$2 AND actor_natural_person_id=$3 AND action='APPROVED_INACTIVE' UNION ALL SELECT a.id FROM finance_approval_requests r JOIN finance_foundation_journals j ON j.candidate_id=r.candidate_id AND j.mode='LIVE' JOIN finance_foundation_journal_audits a ON a.journal_id=j.id WHERE r.id=$1 AND a.actor_subject_id=$2 AND a.actor_natural_person_id=$3 LIMIT 1",
           [p.current_request, actor.subjectId, actor.naturalPersonId],
         );
         if (!vote)
           throw new ForbiddenException(
-            'Only a reviewer who approved this request can replay its approval.',
+            'The original reviewer or poster can replay the completed request.',
           );
         return { journalId: posted.id, reused: true };
       }
@@ -769,6 +770,10 @@ export class FinanceOperatingPostingService {
         throw new ForbiddenException(
           'An employee cannot approve their own expense or disbursement.',
         );
+      const control = reject
+        ? { configured: false, remaining: 0 }
+        : await journalControls(m, scope.bookId, id, actor, 'REVIEW', reason);
+      if (control.remaining) return { remainingApprovals: control.remaining };
       if (p.state === 'PREPARED_INACTIVE') {
         const [already] = await m.query(
           'SELECT id,action FROM finance_approval_decisions WHERE request_id=$1 AND actor_natural_person_id=$2',
@@ -822,6 +827,7 @@ export class FinanceOperatingPostingService {
           token,
           m,
         );
+        if (control.configured) return { state: 'AWAITING_POSTING' };
       }
       let rate: { id: string; subject_hash: string } | undefined;
       if (

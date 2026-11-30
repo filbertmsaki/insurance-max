@@ -167,6 +167,14 @@ export const regulatoryApi = {
       .then((response) => response.data);
   },
 
+  reportedBasis(id: string, amount: string, documentId: string) {
+    return apiClient
+      .post('/tenant/regulatory/returns/' + id + '/reported-basis', {
+        amount,
+        documentId,
+      })
+      .then((r) => r.data);
+  },
   reconcileReturn(id: string) {
     return apiClient
       .post(`/tenant/regulatory/returns/${id}/reconcile`)
@@ -189,6 +197,27 @@ export const regulatoryApi = {
     return apiClient
       .post(`/tenant/regulatory/returns/${id}/create-correction`)
       .then((response) => response.data);
+  },
+
+  acknowledgeSubmission(
+    id: string,
+    submissionId: string,
+    receipt:
+      | string
+      | {
+          acknowledgement_reference?: string;
+          acknowledgement_code?: string;
+          acknowledgement_message?: string;
+        },
+  ) {
+    return apiClient
+      .post(`/tenant/regulatory/returns/${id}/record-acknowledgement`, {
+        submission_id: submissionId,
+        ...(typeof receipt === 'string'
+          ? { acknowledgement_reference: receipt }
+          : receipt),
+      })
+      .then((r) => r.data);
   },
 
   recordSubmission(

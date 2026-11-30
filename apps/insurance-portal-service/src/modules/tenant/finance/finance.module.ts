@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { CashBankController } from './cash-bank/cash-bank.controller';
 import { CashBankService } from './cash-bank/cash-bank.service';
+import { PlanningController } from './planning/planning.controller';
+import { AssuranceMonitorJob } from './planning/assurance-monitor.job';
+import { PlanningService } from './planning/planning.service';
 import { FinancialReportingController } from './financial-reporting/financial-reporting.controller';
 import { FinancialReportingService } from './financial-reporting/financial-reporting.service';
 import { FixedAssetsController } from './assets/fixed-assets/fixed-assets.controller';
@@ -55,6 +58,7 @@ import { FinanceReconciliationModule } from './reconciliation/finance-reconcilia
     FixedAssetsController,
     CashBankController,
     FinancialReportingController,
+    PlanningController,
   ],
   providers: [
     TradePayablesService,
@@ -63,6 +67,8 @@ import { FinanceReconciliationModule } from './reconciliation/finance-reconcilia
     FixedAssetsService,
     CashBankService,
     FinancialReportingService,
+    PlanningService,
+    AssuranceMonitorJob,
     { provide: 'FIN06_POSTING', useExisting: CashBankService },
     { provide: 'FIN05_POSTING', useExisting: FixedAssetsService },
     { provide: 'FIN04_POSTING', useExisting: CustomerAccountsService },

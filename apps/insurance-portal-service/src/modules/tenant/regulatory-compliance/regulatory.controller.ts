@@ -84,7 +84,11 @@ export class RegulatoryController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('year', ParseIntPipe) year: number,
   ) {
-    return this.calendarService.generateForCompany(user.companyId!, year);
+    return this.calendarService.generateForCompany(
+      user.companyId!,
+      year,
+      user.id,
+    );
   }
 
   @Get('returns')
@@ -185,6 +189,16 @@ export class RegulatoryController {
     return this.calendarService.validateReturn(user.companyId!, id, user.id);
   }
 
+  @Post('returns/:id/reported-basis')
+  @Permissions(RegulatoryPermissions.RETURN_PREPARE)
+  declareBasis(
+    @CurrentUser() u: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: { amount: string; documentId: string },
+  ) {
+    return this.calendarService.declareBasis(u.companyId!, id, u.id, input);
+  }
+
   @Post('returns/:id/reconcile')
   @Permissions(RegulatoryPermissions.RETURN_PREPARE)
   reconcileReturn(
@@ -250,6 +264,7 @@ export class RegulatoryController {
   @Permissions(RegulatoryPermissions.RETURN_MARK_SUBMITTED)
   recordAcknowledgement(
     @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body()
     dto: {
       submission_id: string;
@@ -262,6 +277,7 @@ export class RegulatoryController {
       user.companyId!,
       dto.submission_id,
       dto,
+      id,
     );
   }
 

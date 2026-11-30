@@ -82,6 +82,13 @@ export interface Register {
   records: Row[];
   terms: { code: string; days: number; isDefault: boolean }[];
   staff: { id: string; name: string }[];
+  budgetRequests?: {
+    id: string;
+    title: string;
+    label: string;
+    available: string;
+    currency: string;
+  }[];
   companies?: Info[];
   availableCredits?: Record<string, string>;
   statementVerifiedVouchers?: string[];

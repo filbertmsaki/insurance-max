@@ -1,3 +1,4 @@
+import { reviewFinancialSource } from '../../planning/source-approvals';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { DecimalUtil } from '../../../../shared/finance/decimal.util';
@@ -348,6 +349,23 @@ export class CustomerAccountsService {
           if (r.state !== 'PENDING')
             conflict('This customer document already has a decision.');
           if (decision === 'approve') {
+            const remaining = await reviewFinancialSource(
+              m,
+              a,
+              {
+                book: b.book_id,
+                source: r.id,
+                maker: r.maker_person,
+                action: 'AR_' + r.kind,
+                day: r.effective_date,
+                currency: r.currency,
+                amount: r.amount,
+                branch: r.data.dimensions?.BRANCH,
+              },
+              reason,
+            );
+            if (remaining) return { ...r, remainingApprovals: remaining };
+
             if (DecimalUtil.value(r.amount).gt(0)) {
               const [limit] = await m.query(
                 `SELECT l.id FROM finance_approval_mandates l JOIN finance_approval_mandates root ON root.id=coalesce(l.delegated_from_id,l.id)

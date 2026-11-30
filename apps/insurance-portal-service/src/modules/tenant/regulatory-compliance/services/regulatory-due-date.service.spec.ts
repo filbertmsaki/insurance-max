@@ -44,6 +44,30 @@ describe('RegulatoryDueDateService', () => {
     );
   });
 
+  it.each([
+    ['2026-11-27', 1, [], '2026-11-30'],
+    ['2026-11-27', 1, ['2026-11-30'], '2026-12-01'],
+    ['2026-12-01', -1, ['2026-11-30'], '2026-11-27'],
+    ['2026-11-27', 0, [], '2026-11-27'],
+  ] as [string, number, string[], string][])(
+    'counts working dates from %s with an offset of %i',
+    (end, offsetValue, nonWorkingDates, expected) => {
+      const date = service.calculateDueDateFromRule(
+        {
+          type: 'PERIOD_END_OFFSET',
+          offsetUnit: 'WORKING_DAYS',
+          offsetValue,
+          nonWorkingDates,
+        },
+        DateTime.fromISO(end, { zone: timezone }),
+        timezone,
+      );
+      expect(DateTime.fromJSDate(date).setZone(timezone).toISODate()).toBe(
+        expected,
+      );
+    },
+  );
+
   it('applies configured period-end offsets', () => {
     const dueDate = service.calculateDueDate(
       {

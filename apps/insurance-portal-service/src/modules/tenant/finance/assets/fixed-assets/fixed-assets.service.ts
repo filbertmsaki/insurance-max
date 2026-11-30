@@ -1,3 +1,4 @@
+import { reviewFinancialSource } from '../../planning/source-approvals';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import Decimal from 'decimal.js';
@@ -493,6 +494,24 @@ export class FixedAssetsService {
           if (r.state !== 'PENDING')
             conflict('This document already has a decision.');
           if (action === 'approve') {
+            const remaining = await reviewFinancialSource(
+              m,
+              a,
+              {
+                book: b.book_id,
+                source: r.id,
+                maker: r.maker_person,
+                action: 'ASSET_' + r.kind,
+                day: r.effective_date,
+                currency: r.currency,
+                amount: r.plan.amount,
+                branch:
+                  r.plan.asset?.dimensions.BRANCH ?? r.input.dimensions?.BRANCH,
+              },
+              reason,
+            );
+            if (remaining) return { ...r, remainingApprovals: remaining };
+
             await this.current(m, b, r);
             if (new Decimal(r.plan.amount).gt(0)) {
               const [mandate] = await m.query(

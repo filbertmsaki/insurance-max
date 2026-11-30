@@ -9,6 +9,7 @@ describe('RetentionService enforcement', () => {
   function makeService(options: {
     legalHold?: boolean;
     dryRunDefault?: boolean;
+    archiveFailure?: boolean;
   }) {
     const policyRepository = {
       find: jest.fn().mockResolvedValue([
@@ -50,6 +51,8 @@ describe('RetentionService enforcement', () => {
       }),
     };
     const dataSource = {
+      transaction: async (fn: (m: unknown) => Promise<unknown>) =>
+        fn(dataSource),
       query: jest.fn(async (sql: string) => {
         if (sql.includes('information_schema.columns')) {
           return [
@@ -60,6 +63,19 @@ describe('RetentionService enforcement', () => {
             { column_name: 'deleted_at' },
           ];
         }
+        if (sql.includes('WITH candidates AS'))
+          return [
+            {
+              ids: options.legalHold ? ['free-id'] : ['held-id', 'free-id'],
+              blocked: options.legalHold ? 1 : 0,
+            },
+          ];
+        if (
+          sql.includes('SELECT r.id') &&
+          sql.includes('finance_retention_archives')
+        )
+          return options.archiveFailure ? [] : [{ id: 'free-id' }];
+        if (sql.includes('FOR UPDATE OF r')) return [{ id: 'free-id' }];
         if (sql.includes('SELECT id')) {
           return [{ id: 'held-id' }, { id: 'free-id' }];
         }
@@ -80,6 +96,21 @@ describe('RetentionService enforcement', () => {
     return { service, dataSource, legalHoldRepository };
   }
 
+  it('blocks disposal when the archive does not match the source', async () => {
+    const { service, dataSource } = makeService({
+      legalHold: true,
+      dryRunDefault: false,
+      archiveFailure: true,
+    });
+    await expect(
+      service.enforce('company-1', { dryRun: false }),
+    ).rejects.toThrow('archive could not be verified');
+    expect(dataSource.query).not.toHaveBeenCalledWith(
+      expect.stringContaining('SET deleted_at'),
+      expect.anything(),
+    );
+  });
+
   it('dry-runs matched rows without mutating retained resources', async () => {
     const { service, dataSource } = makeService({ legalHold: false });
 
@@ -95,7 +126,7 @@ describe('RetentionService enforcement', () => {
   });
 
   it('enforces archive-before-delete while blocking legally held rows', async () => {
-    const { service, dataSource, legalHoldRepository } = makeService({
+    const { service, dataSource } = makeService({
       legalHold: true,
       dryRunDefault: false,
     });
@@ -106,19 +137,10 @@ describe('RetentionService enforcement', () => {
     expect(result.itemsBlockedByHold).toBe(1);
     expect(result.itemsArchived).toBe(1);
     expect(result.itemsDeleted).toBe(1);
-    expect(legalHoldRepository.findOne).toHaveBeenCalledWith({
-      where: [
-        expect.objectContaining({
-          resource_type: 'documents',
-          resource_id: 'held-id',
-          company_id: 'company-1',
-        }),
-        expect.objectContaining({
-          resource_type: 'documents',
-          resource_id: 'held-id',
-        }),
-      ],
-    });
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('WHERE NOT held ORDER BY due,id LIMIT $2'),
+      [expect.any(Date), 500, ['documents', 'public.documents'], 'company-1'],
+    );
     expect(dataSource.query).toHaveBeenCalledWith(
       expect.stringContaining('SET archived_at = NOW()'),
       [['free-id']],

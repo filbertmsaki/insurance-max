@@ -74,6 +74,30 @@ import {
   voidOpening,
 } from './trade-payables-openings';
 
+import {
+  requirePaymentExecutor,
+  decide,
+  event as controlEvent,
+  installed as planningInstalled,
+  type DecisionSubject,
+} from '../../planning/planning-controls';
+import { reserveOrder, releaseOrder } from '../../planning/budget-ledger';
+
+function approvalSubject(r: ApRecord): DecisionSubject {
+  return {
+    book: r.book_id,
+    source: r.id,
+    action: 'AP_' + r.kind,
+    day: r.doc_date,
+    currency: r.currency,
+    amount: r.amount,
+    branch: r.data.dimensions?.BRANCH,
+    maker: r.maker_person,
+  };
+}
+function authorizeExecutor(m: EntityManager, r: ApRecord, a: FoundationActor) {
+  return requirePaymentExecutor(m, approvalSubject(r), a, r.reviewer_person);
+}
 function prepareDocument(c: Context) {
   switch (c.input.kind) {
     case 'CATEGORY':
@@ -283,6 +307,11 @@ export class TradePayablesService {
     );
     if (dup) conflict('Duplicate supplier or document reference.');
     const p = await prepareDocument(c);
+    if (k === 'ORDER' && input.details.budgetRequestId)
+      p.details.budgetRequestId = uuid(
+        input.details.budgetRequestId,
+        'approved purchase request',
+      );
     if (employeePerson) p.details.employeePerson = employeePerson;
     if (k === 'SETTINGS')
       p.details.controlAccounts = [
@@ -456,6 +485,18 @@ export class TradePayablesService {
         if (r.state === next) return visible(r);
         if (r.state !== 'PENDING')
           conflict('This document already has a decision.');
+        if (await planningInstalled(m)) {
+          const step = await decide(
+            m,
+            approvalSubject(r),
+            a,
+            approve,
+            reason,
+            true,
+          );
+          if (step.remaining)
+            return { ...visible(r), remainingApprovals: step.remaining };
+        }
         if (approve) {
           await checkReservedCredit(m, r);
           if (r.data.evidence) await ownedEvidence(m, b, r.data.evidence);
@@ -490,6 +531,7 @@ export class TradePayablesService {
                 'This amount exceeds the reviewer mandate.',
               );
           }
+          if (r.kind === 'ORDER') await reserveOrder(m, b, r);
           if (r.kind === 'RECONCILIATION') {
             const d = r.data.details;
             const now = await report(
@@ -641,6 +683,7 @@ export class TradePayablesService {
           "UPDATE finance_ap_records SET state='CANCELLED' WHERE id=$1",
           [id],
         );
+        if (r.kind === 'ORDER') await releaseOrder(m, b.book_id, r.id);
         await audit(m, r, 'VOID_PURCHASE', a, reason, evidence);
         return visible(await record(m, b.book_id, id));
       },
@@ -712,6 +755,18 @@ export class TradePayablesService {
               'The approved posting account mapping has changed. Review the voucher before settlement.',
             );
         }
+        if (cashKinds.includes(r.kind) && (await authorizeExecutor(m, r, a))) {
+          await controlEvent(
+            m,
+            approvalSubject(r),
+            a,
+            'EXECUTE',
+            r.state,
+            'SUBMITTED_TO_GL',
+            'Execute independently approved voucher',
+            'EXECUTOR',
+          );
+        }
         const assigned = await activeBatch({ m, b }, id);
         if (
           assigned &&
@@ -720,6 +775,18 @@ export class TradePayablesService {
           conflict('Settle the voucher through its approved batch.');
         if (batchId && assigned?.id !== batchId)
           conflict('The voucher does not belong to this batch.');
+        if (
+          batchId &&
+          (await authorizeExecutor(
+            m,
+            await record(m, b.book_id, batchId),
+            a,
+          )) &&
+          [r.maker_person, r.reviewer_person].includes(a.naturalPersonId)
+        )
+          throw new ForbiddenException(
+            'A separate executor must settle the component vouchers.',
+          );
         let postingDate = r.doc_date;
         const returned =
           r.kind === 'RETIREMENT' ? p.details.cashReturned : null;
@@ -904,6 +971,7 @@ export class TradePayablesService {
         const r = await record(m, b.book_id, id);
         if (r.kind !== 'BATCH' || r.state !== 'APPROVED')
           conflict('Select an approved payment batch.');
+        await authorizeExecutor(m, r, a);
         return r.data.batchItems!;
       },
     );
@@ -939,6 +1007,7 @@ export class TradePayablesService {
           (r.kind !== 'BATCH' && !cashKinds.includes(r.kind))
         )
           conflict('Approve the voucher or batch first.');
+        await authorizeExecutor(m, r, a);
         const items = r.data.batchItems ?? [id];
         const verified = await verifiedStatementPayments(m, b.book_id, items);
         if (verified.length)
@@ -959,6 +1028,7 @@ export class TradePayablesService {
             (assigned.id !== r.id || assigned.state !== 'APPROVED')
           )
             conflict('Use the approved batch for these instructions.');
+          if (v.id !== r.id) await authorizeExecutor(m, v, a);
           const bank = await this.checkBank(m, v);
           instructions.push({
             id: v.id,
@@ -1139,6 +1209,13 @@ export class TradePayablesService {
         );
         return {
           records: rows.map(visible),
+          budgetRequests: (await planningInstalled(m))
+            ? await m.query(
+                `SELECT d.id,d.title,l.label,r.remaining::text available,c.currency FROM finance_plan_documents d JOIN finance_budget_reservations r ON r.book_id=d.book_id AND r.source=d.id
+            JOIN finance_budget_lines l ON l.id=r.line_id JOIN finance_budget_cycles c ON c.id=l.cycle WHERE d.book_id=$1 AND d.kind='REQUEST' AND d.state='APPROVED' AND r.remaining>0 ORDER BY d.title`,
+                [b.book_id],
+              )
+            : [],
           statementVerifiedVouchers: (
             await verifiedStatementPayments(m, b.book_id)
           ).map((x) => x.voucher_id),

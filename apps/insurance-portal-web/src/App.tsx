@@ -121,6 +121,10 @@ import { FinanceCommissionAccrualDetailPage } from '@/modules/tenant/finance/pag
 import { FinanceCommissionPaymentsPage } from '@/modules/tenant/finance/pages/FinanceCommissionPaymentsPage';
 import { FixedAssetsPage } from '@/modules/tenant/finance/assets/FixedAssetsPage';
 import { CashBankPage } from '@/modules/tenant/finance/cash-bank/CashBankPage';
+import {
+  AssignedAuditsPage,
+  PlanningPage,
+} from '@/modules/tenant/finance/planning/PlanningPage';
 import { FinancialReportingPage } from '@/modules/tenant/finance/financial-reporting/FinancialReportingPage';
 import { AccountsReceivablePage } from '@/modules/tenant/finance/receivables/AccountsReceivablePage';
 import { AccountsPayablePage } from '@/modules/tenant/finance/payables/AccountsPayablePage';
@@ -570,7 +574,12 @@ export default function App() {
             </Route>
 
             <Route element={<AppShell />}>
-              {import.meta.env.DEV && <Route path="/apps/control-showcase" element={<ControlShowcase />} />}
+              {import.meta.env.DEV && (
+                <Route
+                  path="/apps/control-showcase"
+                  element={<ControlShowcase />}
+                />
+              )}
               <Route path="/apps/forbidden" element={<ForbiddenPage />} />
               <Route path="/apps/dashboard" element={<DashboardPage />} />
               <Route path="/apps/dashboard/:tab" element={<DashboardPage />} />
@@ -1254,7 +1263,22 @@ export default function App() {
                   <ProtectedRoute requiredPermission="finance-foundation:read" />
                 }
               >
-                <Route path="/apps/finance/fixed-assets" element={<FixedAssetsPage />} />
+                <Route
+                  path="/apps/finance/fixed-assets"
+                  element={<FixedAssetsPage />}
+                />
+                <Route
+                  path="/apps/finance/budgeting"
+                  element={<PlanningPage />}
+                />
+                <Route
+                  path="/apps/finance/audit-engagements"
+                  element={<AssignedAuditsPage />}
+                />
+                <Route
+                  path="/apps/finance/assurance"
+                  element={<PlanningPage assurance />}
+                />
                 <Route
                   path="/apps/finance/financial-reporting"
                   element={<FinancialReportingPage />}

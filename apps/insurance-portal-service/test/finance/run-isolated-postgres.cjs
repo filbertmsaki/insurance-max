@@ -70,6 +70,10 @@ async function main() {
     throw new Error(
       '--test-file requires an existing dedicated Finance integration filename.',
     );
+  const nameFlag = process.argv.indexOf('--test-name');
+  const testName = nameFlag < 0 ? undefined : process.argv[nameFlag + 1];
+  if (nameFlag >= 0 && !testName)
+    throw new Error('--test-name requires a Jest test name pattern.');
   const timeFlag = process.argv.indexOf('--timeout-ms');
   const testTimeout =
     timeFlag < 0 ? 600000 : Number(process.argv[timeFlag + 1]);
@@ -173,6 +177,7 @@ async function main() {
               ...selected.map((file) => path.join(__dirname, file)),
             ]
           : []),
+        ...(testName ? ['--testNamePattern', testName] : []),
         '--passWithNoTests=false',
         '--coverage=false',
         '--cacheDirectory',

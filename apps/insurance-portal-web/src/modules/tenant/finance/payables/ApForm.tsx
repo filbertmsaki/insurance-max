@@ -122,6 +122,17 @@ export function ApForm({
         (cfg?.taxRules ?? []).map((x: Info) => x.supplierClass),
       ),
     ].map((value) => ({ value, label: value })),
+    budgetRequestId: (registry.budgetRequests ?? []).map((r) => ({
+      value: r.id,
+      label:
+        r.title +
+        ' / ' +
+        r.label +
+        ' / ' +
+        r.currency +
+        ' ' +
+        amountLabel(r.available),
+    })),
     bankId: bank,
     tillId: (registry.cashTills ?? [])
       .filter((t) => t.currency === v.currency)
@@ -189,7 +200,9 @@ export function ApForm({
         label={
           key === 'bankRole' && ['RETIREMENT', 'SUPPLIER_REFUND'].includes(kind)
             ? 'Receiving account'
-            : title(key)
+            : key === 'budgetRequestId'
+              ? 'Approved budget request (optional)'
+              : title(key)
         }
         value={String(d[key] ?? '')}
         change={(x) => detail(key, ints.includes(key) ? Number(x) : x)}
@@ -549,6 +562,7 @@ export function ApForm({
           )}
         {master && kind !== 'SETTINGS' && field('disabled')}
         {!master && kind !== 'RECONCILIATION' && field('description')}
+        {kind === 'ORDER' && field('budgetRequestId')}
         {['BILL', 'RECEIPT'].includes(kind) && field('orderId')}
         {['CREDIT', 'DEBIT', 'RETIREMENT'].includes(kind) && field('itemId')}
         {kind === 'APPLICATION' && field('advanceId')}

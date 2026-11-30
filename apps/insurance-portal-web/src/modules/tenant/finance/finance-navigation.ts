@@ -1,5 +1,7 @@
 import {
   CASH_BANK_MODULES,
+  PLANNING_VIEWS,
+  ASSURANCE_VIEWS,
   FIN01_MODULES,
   FINANCIAL_REPORTS,
 } from '@insurance-max/contracts';
@@ -362,6 +364,45 @@ export const financeDestinations: NavLeaf[] = [
       { directoryOnly: true, keywords: ['FIN-07.' + code] },
     ),
   ),
+  link(
+    'Budgeting and forecasting',
+    'Budget workspace',
+    'budgeting',
+    foundation,
+    { keywords: ['FIN-08', 'financial planning'] },
+  ),
+  ...PLANNING_VIEWS.map(([view, label], i) =>
+    link(
+      'Budgeting and forecasting',
+      label,
+      'budgeting?view=' + view,
+      foundation,
+      {
+        directoryOnly: true,
+        keywords: ['FIN-08.' + String(i + 1).padStart(2, '0')],
+      },
+    ),
+  ),
+  link(
+    'Compliance and audit',
+    'My assigned audits',
+    'audit-engagements',
+    foundation,
+    { keywords: ['external auditor evidence'] },
+  ),
+  link(
+    'Compliance and audit',
+    'Finance assurance workspace',
+    'assurance',
+    foundation,
+    { keywords: ['FIN-09', 'governance'] },
+  ),
+  ...ASSURANCE_VIEWS.map(([view, label], i) =>
+    link('Compliance and audit', label, 'assurance?view=' + view, foundation, {
+      directoryOnly: true,
+      keywords: ['FIN-09.' + String(i + 1).padStart(2, '0')],
+    }),
+  ),
   link(cashBank, 'Cash and bank workspace', 'cash-bank', foundation, {
     keywords: ['FIN-06', 'cashbook'],
   }),
@@ -440,6 +481,8 @@ const bookWorkspaces = new Set(
     'fixed-assets',
     'cash-bank',
     'financial-reporting',
+    'budgeting',
+    'assurance',
   ].map((path) => (path ? '/apps/finance/' + path : '/apps/finance')),
 );
 
