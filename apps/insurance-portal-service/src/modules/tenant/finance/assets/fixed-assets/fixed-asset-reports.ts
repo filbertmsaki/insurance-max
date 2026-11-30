@@ -133,7 +133,7 @@ export async function assetReport(
   const opening = await assetRegister(m, b.book_id, shiftDay(from, -1)),
     closing = await assetRegister(m, b.book_id, to);
   const activity = await m.query(
-    `SELECT d.code,d.kind,d.reference,d.effective_date::text,d.journal_id,d.plan->>'amount' amount,d.plan->'asset'->>'status' status,
+    `SELECT d.id,d.code,d.kind,d.reference,d.effective_date::text,d.journal_id,d.plan->>'amount' amount,d.plan->'asset'->>'status' status,
  d.plan->'asset'->>'category' category,d.plan->'asset'->>'location' location,
  ((coalesce((d.plan->'asset'->>'cost')::numeric,0)-coalesce((d.plan->'asset'->>'accumulated')::numeric,0)-coalesce((d.plan->'asset'->>'impairment')::numeric,0))-
  (coalesce((p.plan->'asset'->>'cost')::numeric,0)-coalesce((p.plan->'asset'->>'accumulated')::numeric,0)-coalesce((p.plan->'asset'->>'impairment')::numeric,0)))::text carrying_change

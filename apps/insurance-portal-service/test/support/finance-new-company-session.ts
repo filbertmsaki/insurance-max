@@ -27,6 +27,8 @@ import { TradePayablesController } from '../../src/modules/tenant/finance/payabl
 import { FixedAssetsController } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-assets.controller';
 import { FixedAssetsService } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-assets.service';
 import { CashBankService } from '../../src/modules/tenant/finance/cash-bank/cash-bank.service';
+import { FinancialReportingController } from '../../src/modules/tenant/finance/financial-reporting/financial-reporting.controller';
+import { FinancialReportingService } from '../../src/modules/tenant/finance/financial-reporting/financial-reporting.service';
 import { CashBankController } from '../../src/modules/tenant/finance/cash-bank/cash-bank.controller';
 import { CustomerAccountsController } from '../../src/modules/tenant/finance/receivables/customer-accounts/customer-accounts.controller';
 import { CustomerAccountsService } from '../../src/modules/tenant/finance/receivables/customer-accounts/customer-accounts.service';
@@ -126,6 +128,13 @@ interface PortalSession {
   scope: 'platform' | 'company';
   userType: string;
   roles: string[];
+  assignedBranchIds?: string[];
+  permissionDataScopes?: {
+    permission: string;
+    dataScope: 'BRANCH';
+    source: 'DIRECT';
+    explicit: boolean;
+  }[];
 }
 
 async function startFinancePortal(db: DataSource) {
@@ -138,6 +147,7 @@ async function startFinancePortal(db: DataSource) {
       CustomerAccountsController,
       FixedAssetsController,
       CashBankController,
+      FinancialReportingController,
       FinanceController,
     ],
     providers: [
@@ -170,6 +180,7 @@ async function startFinancePortal(db: DataSource) {
       CustomerAccountsService,
       FixedAssetsService,
       CashBankService,
+      FinancialReportingService,
       { provide: 'FIN06_POSTING', useExisting: CashBankService },
       { provide: 'FIN05_POSTING', useExisting: FixedAssetsService },
       { provide: 'FIN04_POSTING', useExisting: CustomerAccountsService },
@@ -249,7 +260,9 @@ async function startFinancePortal(db: DataSource) {
       },
       body: body ? JSON.stringify(body) : undefined,
     });
-    const result = await response.json();
+    const result = response.headers.get('content-type')?.includes('json')
+      ? await response.json()
+      : Buffer.from(await response.arrayBuffer());
     if (status ? response.status !== status : !response.ok)
       throw Error(path + ' ' + response.status + ' ' + JSON.stringify(result));
     return result;
@@ -351,7 +364,11 @@ async function provisionCompany(
   );
   expect(verified.verification_status).toBe('VERIFIED');
   const tokens = new Map<string, string>();
-  const companySession = async (id: string, role: string) => {
+  const companySession = async (
+    id: string,
+    role: string,
+    restrictedBranch?: string,
+  ) => {
     const [m] = await db.query(
       'SELECT id FROM company_users WHERE company_id=$1 AND user_id=$2',
       [company, id],
@@ -369,6 +386,19 @@ async function provisionCompany(
       scope: 'company',
       userType: 'COMPANY_USER',
       roles: [role],
+      ...(restrictedBranch
+        ? {
+            assignedBranchIds: [restrictedBranch],
+            permissionDataScopes: [
+              {
+                permission: FinancePermissions.FOUNDATION_READ,
+                dataScope: 'BRANCH' as const,
+                source: 'DIRECT' as const,
+                explicit: true,
+              },
+            ],
+          }
+        : {}),
     });
   };
   tokens.set(checker, await companySession(checker, adminRoleName));
@@ -457,6 +487,14 @@ async function provisionCompany(
     app,
     db,
     call,
+    branchRead: async (branch: string, path: string, status?: number) =>
+      request(
+        await companySession(checker, adminRoleName, branch),
+        'GET',
+        '/tenant/finance/' + path,
+        undefined,
+        status,
+      ),
     company,
     customer,
     maker,

@@ -11,6 +11,10 @@ import { FinanceJournalService } from '../../src/modules/tenant/finance/accounti
 import { FinanceGlWorkflowsService } from '../../src/modules/tenant/finance/accounting/general-ledger/finance-gl-workflows.service';
 import { exerciseGeneralLedger } from '../support/finance-general-ledger-workflow';
 import { exerciseCashBank } from '../support/finance-cash-bank-workflow';
+import {
+  exerciseFinancialReporting,
+  verifySubledgerStatements,
+} from '../support/finance-financial-reporting-workflow';
 import { exerciseFixedAssets } from '../support/finance-fixed-assets-workflow';
 import { exerciseCustomerAccounts } from '../support/finance-customer-accounts-workflow';
 import { exerciseTradePayables } from '../support/finance-trade-payables-workflow';
@@ -45,6 +49,12 @@ describe('FIN-01 first company through first live journals', () => {
   it.each([
     ...cases,
     {
+      profile: 'INSURER',
+      assetsOnly: false,
+      scenario:
+        'FIN-07 generates, approves and distributes exact posted financial statements',
+    },
+    {
       profile: 'BROKER',
       assetsOnly: false,
       scenario:
@@ -59,6 +69,7 @@ describe('FIN-01 first company through first live journals', () => {
   ])(
     '$scenario',
     async ({ profile, assetsOnly, scenario }) => {
+      const reportingOnly = scenario.startsWith('FIN-07');
       const cashOnly = scenario.startsWith('FIN-06');
       const revaluationControls = scenario.startsWith('FIN-03/04');
       const insurer = profile === 'INSURER',
@@ -68,6 +79,7 @@ describe('FIN-01 first company through first live journals', () => {
           db,
           app,
           call,
+          branchRead,
           company,
           customer,
           maker,
@@ -91,7 +103,10 @@ describe('FIN-01 first company through first live journals', () => {
             businessProfile: profile,
             preparerUserId: maker,
             approvalRole: 'FINANCE_REVIEWER',
-            limits: { TZS: '25000000', USD: '100000' },
+            limits: {
+              TZS: reportingOnly ? '10000000000' : '25000000',
+              USD: '100000',
+            },
             validUntil: until,
             authorityReference: 'Board appointment 4',
             additionalCheckerUserIds: [deputy],
@@ -269,7 +284,7 @@ describe('FIN-01 first company through first live journals', () => {
           const currencies = {
             functionalCurrency: 'TZS',
             transactionCurrencies: ['TZS', 'USD'],
-            presentationCurrencies: ['TZS'],
+            presentationCurrencies: reportingOnly ? ['TZS', 'USD'] : ['TZS'],
             currencyScales: { TZS: 2, USD: 2 },
             maximumRateAgeDays: 1,
             rateSources: ['BANK'],
@@ -334,6 +349,16 @@ describe('FIN-01 first company through first live journals', () => {
             [company],
           );
           const accounts = [
+            ...(reportingOnly
+              ? [
+                  ['510001', 'Insurance service costs', 'EXPENSE'],
+                  ['510002', 'Reinsurance expense', 'EXPENSE'],
+                  ['412001', 'Investment income', 'INCOME'],
+                  ['612001', 'Insurance finance expense', 'EXPENSE'],
+                  ['710001', 'Income tax expense', 'EXPENSE'],
+                  ['312001', 'Retained earnings', 'EQUITY'],
+                ]
+              : []),
             ...(cashOnly
               ? [
                   ['112004', 'Claims Settlement', 'ASSET'],
@@ -380,6 +405,16 @@ describe('FIN-01 first company through first live journals', () => {
               : []),
           ];
           const roleCodes = [
+            ...(reportingOnly
+              ? [
+                  'SERVICE_COST',
+                  'REINS_COST',
+                  'INVEST_INCOME',
+                  'INS_FINANCE',
+                  'TAX_COST',
+                  'RETAINED',
+                ]
+              : []),
             ...(cashOnly ? ['CLAIMS_BANK', 'USD_BANK', 'NMB', 'WALLET'] : []),
             'CASH',
             'AR',
@@ -775,7 +810,7 @@ describe('FIN-01 first company through first live journals', () => {
             sourceCompanyId: company,
             basis,
             functionalCurrency: 'TZS',
-            presentationCurrencies: ['TZS'],
+            presentationCurrencies: currencies.presentationCurrencies,
             currencyScales: { TZS: 2, USD: 2 },
             effectiveFrom: since,
             effectiveTo: until,
@@ -998,8 +1033,9 @@ describe('FIN-01 first company through first live journals', () => {
             date: since,
             balances: accounts.map(([accountCode]) => ({
               accountCode,
-              signedBalance:
-                cashOnly && accountCode === '112004'
+              signedBalance: reportingOnly
+                ? '0'
+                : cashOnly && accountCode === '112004'
                   ? '155000000'
                   : cashOnly && accountCode === '213001'
                     ? '-155000000'
@@ -1022,7 +1058,7 @@ describe('FIN-01 first company through first live journals', () => {
             sourceReference: reason,
             sourceEvidenceHash: evidenceHash,
             explicitZeroReason:
-              insurer || cashOnly
+              (insurer && !reportingOnly) || cashOnly
                 ? null
                 : 'New company with no historic balances.',
           };
@@ -1387,7 +1423,7 @@ describe('FIN-01 first company through first live journals', () => {
               }),
             ).rejects.toThrow('matching effective source record');
           }
-          if (assetsOnly || cashOnly || revaluationControls) {
+          if (assetsOnly || cashOnly || revaluationControls || reportingOnly) {
             const readiness = (await call(checker, 'foundation/gl?' + query))
               .readiness;
             expect(readiness.blockers).toEqual([]);
@@ -1405,6 +1441,30 @@ describe('FIN-01 first company through first live journals', () => {
                 ),
               },
             });
+            if (reportingOnly) {
+              await exerciseFinancialReporting({
+                contextPin,
+                department: itDepartment.id,
+                app,
+                db,
+                post,
+                call,
+                branchRead,
+                maker,
+                checker,
+                deputy,
+                scope,
+                query,
+                today,
+                since,
+                monthStart,
+                tomorrow,
+                document,
+                branches,
+                company,
+              });
+              return;
+            }
             if (revaluationControls) {
               await exerciseRevaluationControls({
                 call,
@@ -1462,6 +1522,10 @@ describe('FIN-01 first company through first live journals', () => {
               department: itDepartment.id,
               insurer,
             });
+            await verifySubledgerStatements(
+              { db, call, post, maker, checker, query, since, today },
+              'assets',
+            );
             return;
           }
           await exerciseGeneralLedger({
@@ -1542,6 +1606,10 @@ describe('FIN-01 first company through first live journals', () => {
               paymentInput,
               receiptInput,
             });
+          await verifySubledgerStatements(
+            { db, call, post, maker, checker, query, since, today },
+            'payables',
+          );
           const reader = db.createQueryRunner();
           try {
             const { inventory } = jest.requireActual(

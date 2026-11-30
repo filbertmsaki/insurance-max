@@ -1,4 +1,8 @@
-import { CASH_BANK_MODULES, FIN01_MODULES } from '@insurance-max/contracts';
+import {
+  CASH_BANK_MODULES,
+  FIN01_MODULES,
+  FINANCIAL_REPORTS,
+} from '@insurance-max/contracts';
 import { BookOpen, Receipt } from 'lucide-react';
 import type { NavLeaf } from '@/components/layout/nav-config';
 import { names as payableDocuments } from './payables/ap-model';
@@ -342,6 +346,22 @@ export const financeDestinations: NavLeaf[] = [
     ['reports', 'Asset reports'],
     ['gl-approvals', 'Asset GL approvals'],
   ]),
+  link(
+    'Financial reporting',
+    'Financial reporting workspace',
+    'financial-reporting',
+    foundation,
+    { keywords: ['FIN-07', 'official financial statements'] },
+  ),
+  ...FINANCIAL_REPORTS.map(([code, label, view]) =>
+    link(
+      'Financial reporting',
+      label,
+      'financial-reporting?view=' + view,
+      foundation,
+      { directoryOnly: true, keywords: ['FIN-07.' + code] },
+    ),
+  ),
   link(cashBank, 'Cash and bank workspace', 'cash-bank', foundation, {
     keywords: ['FIN-06', 'cashbook'],
   }),
@@ -419,6 +439,7 @@ const bookWorkspaces = new Set(
     'receivables',
     'fixed-assets',
     'cash-bank',
+    'financial-reporting',
   ].map((path) => (path ? '/apps/finance/' + path : '/apps/finance')),
 );
 

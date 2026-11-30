@@ -16,6 +16,10 @@ import { ClaimsReportGenerator } from './generators/claims-report.generator';
 import { REPORT_GENERATORS } from './interfaces/report-generator.interface';
 import { ProductPerformanceSnapshotJob } from './jobs/product-performance-snapshot.job';
 import { ReportSchedulerJob } from './jobs/report-scheduler.job';
+import { FinanceModule } from '../finance/finance.module';
+import { CompaniesModule } from '../../platform/companies/companies.module';
+import { FinancialReportAutomation } from '../finance/financial-reporting/report-automation.service';
+import { FinancialReportDistribution } from '../finance/financial-reporting/report-distribution.service';
 import { ReportWorkerJob } from './jobs/report-worker.job';
 import { ReportingController } from './reporting.controller';
 import { ExcelReportWriterService } from './services/excel-report-writer.service';
@@ -39,6 +43,8 @@ import { ReportScheduleService } from './services/report-schedule.service';
     ]),
     SaasBillingModule,
     MailModule,
+    CompaniesModule,
+    FinanceModule,
   ],
   controllers: [ReportingController],
   providers: [
@@ -47,6 +53,8 @@ import { ReportScheduleService } from './services/report-schedule.service';
     ReportParameterValidationService,
     ReportScheduleService,
     ReportSchedulerJob,
+    FinancialReportDistribution,
+    FinancialReportAutomation,
     ReportWorkerJob,
     ProductPerformanceSnapshotService,
     ProductPerformanceSnapshotJob,

@@ -53,7 +53,10 @@ it('offers the same authorized destinations by task, module or old menu name', (
   const reader = { ...user, permissions: ['finance-foundation:read'] };
   expect(
     findFinanceLinks(reader, 'trial balance').map((leaf) => leaf.to),
-  ).toEqual(['/apps/finance/trial-balance']);
+  ).toEqual([
+    '/apps/finance/trial-balance',
+    '/apps/finance/financial-reporting?view=trial',
+  ]);
   expect(findFinanceLinks(reader, 'credit profiles')[0].to).toBe(
     '/apps/finance/receivables?view=credit-profiles',
   );
@@ -100,7 +103,7 @@ it('carries a book to a finance task while respecting an explicit destination bo
   );
 });
 
-it('finds an authorized destination for every FIN-01 through FIN-06 submodule code', () => {
+it('finds an authorized destination for every FIN-01 through FIN-07 submodule code', () => {
   const permissions = [
     ...new Set(
       financeDestinations.flatMap((leaf) =>
@@ -119,6 +122,7 @@ it('finds an authorized destination for every FIN-01 through FIN-06 submodule co
     [4, 20],
     [5, 19],
     [6, 20],
+    [7, 20],
   ]) {
     for (let i = 1; i <= count; i++) {
       const code = 'FIN-0' + module + '.' + String(i).padStart(2, '0');

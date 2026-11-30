@@ -1,6 +1,12 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { apiClient } from '@/modules/shared/api/client';
 import { FirstFinanceBook } from '../FirstFinanceBook';
@@ -29,7 +35,11 @@ it('submits the first book with the chosen preparer and bounded reviewer appoint
     },
   });
   show(<FirstFinanceBook identity={['company']} created={created} />);
-  await screen.findByRole('option', { name: 'Asha Moshi' });
+  await within(screen.getByLabelText('Finance preparer')).findByRole(
+    'option',
+    { name: 'Asha Moshi' },
+    { timeout: 5000 },
+  );
   const fill = (name: string, value: string) =>
     fireEvent.change(screen.getByLabelText(name), { target: { value } });
   fill('Business profile', 'BROKER');
