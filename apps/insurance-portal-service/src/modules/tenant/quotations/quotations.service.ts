@@ -168,6 +168,7 @@ import { TiramisSubmissionTrackingEntity } from '../../tiramis/entities/tiramis-
 import { TiramisSalePointEntity } from '../../tiramis/entities/tiramis-sale-point.entity';
 import { IdentifierGeneratorService } from '../../shared/identifiers/identifier-generator.service';
 import { PricingChargeService } from '../pricing/application/pricing-charge.service';
+import { statutoryPricing } from '../pricing/application/statutory-pricing';
 import { ExchangeRateGovernanceService } from '../pricing/application/exchange-rate-governance.service';
 import { PricingQuoteService } from '../pricing/application/pricing-quote.service';
 import type { ExchangeRateSnapshot } from '../pricing/domain/pricing.types';
@@ -5121,6 +5122,12 @@ export class QuotationsService {
             exchange_rate: header.exchange_rate,
             discount: this.buildPricingDiscountRequest(risk),
             tax_codes: this.selectedTaxCodes(risk),
+            tax_exemptions: this.pricingExemptions(risk.taxes_charged),
+            taxpayer_id: await this.pricingTaxpayer(
+              companyId,
+              payload,
+              this.pricingExemptions(risk.taxes_charged),
+            ),
           },
           user.id,
           user,
@@ -5180,6 +5187,12 @@ export class QuotationsService {
             exchange_rate: header.exchange_rate,
             discount: this.buildPricingDiscountRequest(risk),
             tax_codes: this.selectedTaxCodes(risk),
+            tax_exemptions: this.pricingExemptions(risk.taxes_charged),
+            taxpayer_id: await this.pricingTaxpayer(
+              companyId,
+              payload,
+              this.pricingExemptions(risk.taxes_charged),
+            ),
           },
           user.id,
           user,
@@ -5260,11 +5273,45 @@ export class QuotationsService {
     return factors;
   }
 
+  private pricingExemptions(
+    taxes: ReadonlyArray<{
+      tax_code: string;
+      is_tax_exempted?: string | boolean;
+      tax_exemption_type?: string | null;
+      tax_exemption_reference?: string | null;
+    }> = [],
+  ) {
+    return taxes
+      .filter((t) => t.is_tax_exempted === 'Y' || t.is_tax_exempted === true)
+      .map((t) => ({
+        tax_code: t.tax_code.trim().toUpperCase(),
+        type: t.tax_exemption_type?.trim() ?? '',
+        reference: t.tax_exemption_reference?.trim() ?? '',
+      }));
+  }
+
+  private async pricingTaxpayer(
+    companyId: string,
+    payload: CreateQuotationDto,
+    exemptions: ReturnType<QuotationsService['pricingExemptions']>,
+  ) {
+    if (!exemptions.length) return null;
+    const holder = this.resolveHeader(payload).policy_holders?.[0];
+    if (!holder) return null;
+    if (holder.policy_holder_id_type === 6)
+      return holder.policy_holder_id_number.trim();
+    const id = await this.resolveExistingCustomerId(companyId, holder);
+    if (!id) return null;
+    const customer = await this.dataSource
+      .getRepository(Customer)
+      .findOneBy({ id, company_id: companyId });
+    return customer?.tin ?? id;
+  }
+
   private selectedTaxCodes(risk: RiskCoveredDto): string[] {
     return [
       ...new Set(
         (risk.taxes_charged ?? [])
-          .filter((tax) => tax.is_tax_exempted !== 'Y')
           .map((tax) => tax.tax_code.trim().toUpperCase())
           .filter(Boolean),
       ),
@@ -5362,6 +5409,7 @@ export class QuotationsService {
           companyId,
           addon,
           taxByCode,
+          payload,
           user,
           quotationId,
           quotationNo,
@@ -5473,6 +5521,7 @@ export class QuotationsService {
     companyId: string,
     addon: CoverNoteAddonDto,
     taxByCode: Map<string, Tax>,
+    payload: CreateQuotationDto,
     user: Pick<AuthenticatedUser, 'id'>,
     quotationId?: string,
     quotationNo?: string,
@@ -5487,6 +5536,31 @@ export class QuotationsService {
     );
     const seenCodes = new Set<string>();
 
+    const header = this.resolveHeader(payload);
+    const codes = (addon.taxes_charged ?? [])
+      .map((t) => t.tax_code.trim().toUpperCase())
+      .filter(Boolean);
+    const exemptions = this.pricingExemptions(addon.taxes_charged);
+    const day =
+      this.extractDateOnly(header.cover_note_start_date) ??
+      new Date().toISOString().slice(0, 10);
+    const governed = await statutoryPricing(
+      this.dataSource.manager,
+      companyId,
+      codes,
+      taxByCode,
+      {
+        currency_code: header.currency_code,
+        product_id: payload.internal_quotation.product_id,
+        category_id: payload.internal_quotation.category_id,
+        taxpayer_id: await this.pricingTaxpayer(companyId, payload, exemptions),
+        tax_exemptions: exemptions,
+        basic_premium: baseAmount,
+        gross_premium: baseAmount,
+        net_premium: baseAmount,
+      },
+      day,
+    );
     addon.taxes_charged = await Promise.all(
       (addon.taxes_charged ?? []).map(async (tax) => {
         const code = tax.tax_code.trim().toUpperCase();
@@ -5525,12 +5599,19 @@ export class QuotationsService {
         }
 
         const exempted = tax.is_tax_exempted === 'Y';
-        const rate = Number(configuredTax.tax_rate);
+        const index = codes.indexOf(code);
+        const rate = Number(
+          governed?.items[index]?.rate ?? configuredTax.tax_rate,
+        );
         return {
           ...tax,
           tax_code: code,
           tax_rate: rate,
-          tax_amount: exempted ? 0 : roundMoney(baseAmount * rate),
+          tax_amount: governed
+            ? Number(governed.charges[index].amount)
+            : exempted
+              ? 0
+              : roundMoney(baseAmount * rate),
           tax_exemption_type: exempted ? tax.tax_exemption_type : null,
           tax_exemption_reference: exempted
             ? tax.tax_exemption_reference
@@ -5565,6 +5646,7 @@ export class QuotationsService {
       premium_after_discount?: number | null;
       premium_excluding_tax_equivalent?: number | null;
       premium_including_tax?: number | null;
+      charges?: { charge_code: string; computed_amount: number }[];
     },
   ): void {
     const premiumBeforeDiscount = roundMoney(
@@ -5600,7 +5682,10 @@ export class QuotationsService {
       tax_amount:
         tax.is_tax_exempted === 'Y'
           ? 0
-          : roundMoney(premiumAfterDiscount * tax.tax_rate),
+          : (result.charges?.find(
+              (c) => c.charge_code === tax.tax_code.trim().toUpperCase(),
+            )?.computed_amount ??
+            roundMoney(premiumAfterDiscount * tax.tax_rate)),
     }));
     const totalTaxAmount = roundMoney(
       recalculatedTaxes.reduce(
@@ -5988,6 +6073,13 @@ export class QuotationsService {
     const chargeSummary = await this.pricingChargeService.calculateCharges(
       companyId,
       {
+        currency_code: context.quote.currency_code,
+        tax_exemptions: this.pricingExemptions(context.risk.taxes_charged),
+        taxpayer_id: await this.pricingTaxpayer(
+          companyId,
+          payload,
+          this.pricingExemptions(context.risk.taxes_charged),
+        ),
         category_id: payload.internal_quotation.category_id,
         tax_codes: (context.risk.taxes_charged ?? []).map(
           (tax) => tax.tax_code,
@@ -8251,13 +8343,46 @@ export class QuotationsService {
     const premiumAfterDiscount = roundMoney(
       Math.max(0, premiumBeforeDiscount - totalDiscountAmount),
     );
-    const recalculatedTaxes = (risk.taxes ?? []).map((tax) => ({
-      id: tax.id,
-      tax_amount:
-        tax.is_tax_exempted === 'Y'
-          ? 0
-          : roundMoney(premiumAfterDiscount * Number(tax.tax_rate)),
-    }));
+    const taxes = risk.taxes ?? [],
+      exemptions = this.pricingExemptions(taxes);
+    const taxpayer =
+      exemptions.length && quotation.customer_id
+        ? await manager.getRepository(Customer).findOneBy({
+            company_id: quotation.company_id,
+            id: quotation.customer_id,
+          })
+        : null;
+    const recomputed = taxes.length
+      ? await this.pricingChargeService.calculateCharges(quotation.company_id, {
+          taxpayer_id: taxpayer?.tin ?? taxpayer?.id,
+          currency_code: quotation.cover_note?.currency_code,
+          product_id: quotation.product_id,
+          category_id: quotation.category_id,
+          risk_id: risk.insurance_risk_id,
+          effective_date: this.extractDateOnly(
+            quotation.cover_note?.cover_note_start_date,
+          ),
+          tax_exemptions: exemptions,
+          tax_codes: taxes.map((t) => t.tax_code),
+          basic_premium: premiumBeforeDiscount,
+          gross_premium: premiumBeforeDiscount,
+          net_premium: premiumAfterDiscount,
+        })
+      : null;
+    const recalculatedTaxes = taxes.map((tax) => {
+      const charge = recomputed?.charges.find(
+        (c) => c.charge_code === tax.tax_code.trim().toUpperCase(),
+      );
+      if (!charge)
+        throw new BadRequestException(
+          'Select an active tax for the premium override.',
+        );
+      return {
+        id: tax.id,
+        tax_amount: charge.computed_amount,
+        tax_rate: charge.rate ?? 0,
+      };
+    });
     const totalTaxAmount = roundMoney(
       recalculatedTaxes.reduce((sum, tax) => sum + tax.tax_amount, 0),
     );
@@ -8298,11 +8423,13 @@ export class QuotationsService {
         { id: tax.id },
         {
           tax_amount: this.numeric(tax.tax_amount, 2),
+          tax_rate: this.numeric(tax.tax_rate, 6),
         },
       );
       const currentTax = risk.taxes?.find((item) => item.id === tax.id);
       if (currentTax) {
         currentTax.tax_amount = this.numeric(tax.tax_amount, 2);
+        currentTax.tax_rate = this.numeric(tax.tax_rate, 6);
       }
     }
 

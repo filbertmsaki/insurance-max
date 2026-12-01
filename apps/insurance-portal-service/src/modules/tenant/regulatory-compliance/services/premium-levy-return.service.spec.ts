@@ -120,11 +120,17 @@ describe('PremiumLevyReturnService', () => {
     } = makeService();
     returnRepository.findOne.mockResolvedValue({ ...regulatoryReturn });
     authorityRepository.findOne.mockResolvedValue({ id: 'authority-1' });
-    levyRuleRepository.findOne.mockResolvedValue(null);
-    levyRuleRepository.save.mockImplementation(async (value: any) => ({
-      id: 'rule-1',
-      ...value,
-    }));
+    levyRuleRepository.find.mockResolvedValue([
+      {
+        id: 'rule-1',
+        authority_profile_id: 'authority-1',
+        rate_type: 'PERCENTAGE',
+        rate_value: '1.5',
+        minimum_amount: null,
+        maximum_amount: null,
+        version_number: 1,
+      },
+    ]);
     levyRepository.findOne.mockResolvedValueOnce({
       id: 'levy-return-1',
     });
@@ -151,7 +157,7 @@ describe('PremiumLevyReturnService', () => {
         gross_premium: '100000.00',
         adjustments_amount: '500.00',
         levy_rate: '1.5000000000',
-        levy_amount: '1507.50',
+        levy_amount: '1507.5000',
       }),
     );
     expect(assessmentRepository.create).toHaveBeenCalledWith(
@@ -169,6 +175,23 @@ describe('PremiumLevyReturnService', () => {
     );
   });
 
+  it('requires an approved effective rule even when a caller enters a rate', async () => {
+    const {
+      service,
+      returnRepository,
+      levyRuleRepository,
+      assessmentRepository,
+    } = makeService();
+    returnRepository.findOne.mockResolvedValue({ ...regulatoryReturn });
+    levyRuleRepository.find.mockResolvedValue([]);
+    await expect(
+      service.calculate(user as any, regulatoryReturn.id, {
+        levy_rate: 1.5,
+      } as any),
+    ).rejects.toThrow('Approve one effective');
+    expect(assessmentRepository.save).not.toHaveBeenCalled();
+    expect(levyRuleRepository.save).not.toHaveBeenCalled();
+  });
   it('requires adjustment evidence when configured', async () => {
     const { service, levyRepository } = makeService();
     levyRepository.findOne.mockResolvedValue({

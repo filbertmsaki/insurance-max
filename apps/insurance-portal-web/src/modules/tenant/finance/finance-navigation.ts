@@ -1,4 +1,6 @@
 import {
+  CYCLE_MODULES,
+  CYCLE_PATHS,
   CASH_BANK_MODULES,
   PLANNING_VIEWS,
   ASSURANCE_VIEWS,
@@ -403,6 +405,20 @@ export const financeDestinations: NavLeaf[] = [
       keywords: ['FIN-09.' + String(i + 1).padStart(2, '0')],
     }),
   ),
+  ...(['insurance', 'statutory', 'closing'] as const).flatMap((area, i) => {
+    const [group, ...views] = CYCLE_MODULES[area],
+      path = CYCLE_PATHS[area],
+      code = 'FIN-' + (10 + i);
+    return [
+      link(group, group + ' workspace', path, foundation, { keywords: [code] }),
+      ...views.map((name, index) =>
+        link(group, name, path + '?view=' + (index + 1), foundation, {
+          directoryOnly: true,
+          keywords: [code + '.' + String(index + 1).padStart(2, '0')],
+        }),
+      ),
+    ];
+  }),
   link(cashBank, 'Cash and bank workspace', 'cash-bank', foundation, {
     keywords: ['FIN-06', 'cashbook'],
   }),
@@ -481,6 +497,7 @@ const bookWorkspaces = new Set(
     'fixed-assets',
     'cash-bank',
     'financial-reporting',
+    ...Object.values(CYCLE_PATHS),
     'budgeting',
     'assurance',
   ].map((path) => (path ? '/apps/finance/' + path : '/apps/finance')),

@@ -36,8 +36,8 @@ export class CompanyRegulatoryProfile {
   })
   levy_frequency: RegulatoryFrequency;
 
-  @Column({ type: 'numeric', precision: 18, scale: 10 })
-  levy_rate: string;
+  @Column({ type: 'numeric', precision: 18, scale: 10, nullable: true })
+  levy_rate: string | null;
 
   @Column({ type: 'jsonb', nullable: true })
   metadata!: Record<string, unknown> | null;

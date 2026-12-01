@@ -34,6 +34,18 @@ export class ReinsuranceSettlement {
   @Column({ type: 'varchar', length: 40 })
   settlement_type: ReinsuranceSettlementType;
 
+  @Column({ type: 'jsonb', default: () => "'{}'::jsonb" })
+  finance_dimensions: Record<string, string>;
+
+  @Column({ type: 'uuid', nullable: true })
+  request_key: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  request_hash: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  cash_direction: 'IN' | 'OUT' | null;
+
   @Column({ type: 'date', nullable: true })
   period_from: string | null;
 

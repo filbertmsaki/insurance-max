@@ -416,6 +416,22 @@ export class FinanceJournalService {
     sourceEventId: string,
     userId: string | null,
   ) {
+    let recoveryAccount: string | undefined;
+    if (manager.query) {
+      const [schema] = await manager.query(
+        "SELECT to_regclass('public.finance_cycle_documents') IS NOT NULL installed",
+      );
+      if (schema?.installed) {
+        const [recognized] = await manager.query(
+          `SELECT l.account_code FROM finance_cycle_documents d
+          JOIN finance_operating_setups s ON s.book_id=d.book_id AND s.book_role='PRIMARY' AND s.withdrawn_at IS NULL
+          JOIN finance_foundation_lines l ON l.journal_id=d.journal_id AND l.role_code=d.data->>'control' AND l.transaction_debit>0
+          WHERE d.company_id=$1 AND d.kind='CLAIM_RECOVERABLE' AND d.state='POSTED' AND d.data->>'source'=$2`,
+          [params.companyId, params.recoveryId],
+        );
+        recoveryAccount = recognized?.account_code;
+      }
+    }
     return this.postJournal(
       manager,
       params.companyId,
@@ -433,9 +449,11 @@ export class FinanceJournalService {
             debit: params.amount,
           },
           {
-            accountCode: '5300',
-            accountName: 'Claim Recoveries',
-            accountType: 'EXPENSE',
+            accountCode: recoveryAccount ?? '5300',
+            accountName: recoveryAccount
+              ? 'Recognized claim recoverable'
+              : 'Claim Recoveries',
+            accountType: recoveryAccount ? 'ASSET' : 'EXPENSE',
             credit: params.amount,
           },
         ],
@@ -461,6 +479,7 @@ export class FinanceJournalService {
       settlementNo: string;
       counterpartyCompanyId: string | null;
       settlementType: string;
+      cashDirection?: 'IN' | 'OUT' | null;
       amount: string;
       currencyCode: string;
       settlementAccountCode?: string | null;
@@ -468,7 +487,9 @@ export class FinanceJournalService {
     sourceEventId: string,
     userId: string | null,
   ) {
-    const isInflow = params.settlementType === 'CLAIM_RECOVERY';
+    const isInflow = params.cashDirection
+      ? params.cashDirection === 'IN'
+      : params.settlementType === 'CLAIM_RECOVERY';
 
     return this.postJournal(
       manager,

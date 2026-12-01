@@ -212,6 +212,7 @@ export class PricingEngineService {
     const chargeSummary = await this.pricingChargeService.calculateCharges(
       companyId,
       {
+        currency_code: input.currency_code ?? null,
         category_id: risk.product?.category_id ?? null,
         product_id: risk.product_id,
         risk_id: risk.id,
@@ -220,6 +221,7 @@ export class PricingEngineService {
         net_premium: premiumAfterDiscount,
         gross_premium: premiumBeforeDiscount,
         tax_exemptions: input.tax_exemptions,
+        taxpayer_id: input.taxpayer_id,
         tax_rule_ids: input.tax_rule_ids ?? null,
         tax_codes: input.tax_codes ?? null,
       },

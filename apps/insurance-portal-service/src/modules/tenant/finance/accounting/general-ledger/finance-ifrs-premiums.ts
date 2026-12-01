@@ -16,7 +16,8 @@ import { financialSnapshotValue } from './finance-ledger-foundation.types';
 
 export interface MeasurementDelivery {
   payload: {
-    schema: 'FINANCE_IFRS17_MOVEMENT_V1';
+    schema: 'FINANCE_IFRS17_MOVEMENT_V1' | 'FINANCE_IFRS17_MOVEMENT_V2';
+    sources?: { id: string; hash: string }[];
     issuer: string;
     keyId: string;
     approvedAt: string;
@@ -174,7 +175,9 @@ export function verifyMeasurement(
   const p = d?.payload;
   if (
     !p ||
-    p.schema !== 'FINANCE_IFRS17_MOVEMENT_V1' ||
+    !['FINANCE_IFRS17_MOVEMENT_V1', 'FINANCE_IFRS17_MOVEMENT_V2'].includes(
+      p.schema,
+    ) ||
     b.context.basis !== 'IFRS' ||
     p.companyId !== b.company_id ||
     p.bookId !== b.book_id ||
@@ -186,7 +189,16 @@ export function verifyMeasurement(
     !Array.isArray(p.lines) ||
     p.lines.length > 1000 ||
     !Array.isArray(p.memoranda) ||
-    !p.memoranda.length ||
+    (p.schema === 'FINANCE_IFRS17_MOVEMENT_V1'
+      ? !p.memoranda.length || p.sources !== undefined
+      : !Array.isArray(p.sources) ||
+        !p.sources.length ||
+        p.sources.length > 1000 ||
+        p.sources.some(
+          (x) =>
+            !x || !FINANCE_UUID.test(x.id) || !/^[0-9a-f]{64}$/.test(x.hash),
+        ) ||
+        new Set(p.sources.map((x) => x.id)).size !== p.sources.length) ||
     p.memoranda.length > 1000 ||
     p.memoranda.some(
       (x) => !x || !FINANCE_UUID.test(x.id) || !/^[0-9a-f]{64}$/.test(x.hash),
@@ -244,6 +256,33 @@ export async function verifyMemoLinks(
   book: string,
   p: MeasurementDelivery['payload'],
 ) {
+  if (p.schema === 'FINANCE_IFRS17_MOVEMENT_V2') {
+    const sources = await m.query(
+      `SELECT id,digest FROM finance_cycle_documents WHERE book_id=$1 AND company_id=$2
+       AND kind='MEASUREMENT_INPUT' AND state='APPROVED' AND day<=$3 AND currency=$4
+       AND data->>'group'=$5 AND data->>'component'=$6 AND data->>'run'=$7 AND id=ANY($8::uuid[])`,
+      [
+        book,
+        p.companyId,
+        p.date,
+        p.currency,
+        p.group,
+        p.component,
+        p.run,
+        p.sources!.map((s) => s.id),
+      ],
+    );
+    if (
+      sources.length !== p.sources!.length ||
+      sources.some(
+        (s: { id: string; digest: string }) =>
+          !p.sources!.some((pin) => pin.id === s.id && pin.hash === s.digest),
+      )
+    )
+      throw new ConflictException(
+        'The signed run must identify approved, unchanged sources for this group and component.',
+      );
+  }
   const memos = await m.query(
     `SELECT m.id,m.subject_hash,m.payload FROM finance_gl_premium_memos m WHERE m.book_id=$1 AND m.id=ANY($2::uuid[]) AND m.accounting_date<=$3 AND
     NOT EXISTS(SELECT 1 FROM finance_gl_premium_memos v WHERE v.invoice_id=m.invoice_id AND v.company_id=m.company_id AND m.event_type='ISSUED' AND v.event_type='VOIDED' AND v.accounting_date<=$3)`,

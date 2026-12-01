@@ -15,6 +15,7 @@ import {
   exerciseFinancialReporting,
   verifySubledgerStatements,
 } from '../support/finance-financial-reporting-workflow';
+import { exerciseCycles } from '../support/finance-cycles-workflow';
 import { exercisePlanning } from '../support/finance-planning-workflow';
 import { exerciseFixedAssets } from '../support/finance-fixed-assets-workflow';
 import { exerciseCustomerAccounts } from '../support/finance-customer-accounts-workflow';
@@ -53,6 +54,18 @@ describe('FIN-01 first company through first live journals', () => {
       profile: 'INSURER',
       assetsOnly: false,
       scenario:
+        'FIN-10/11/12 insurance accounting, statutory documents and period controls',
+    },
+    {
+      profile: 'BROKER',
+      assetsOnly: false,
+      scenario:
+        'FIN-10/11/12 statutory book period freeze, close and independent reopening',
+    },
+    {
+      profile: 'INSURER',
+      assetsOnly: false,
+      scenario:
         'FIN-08/09 budgets, spending controls and assurance across a live book',
     },
     {
@@ -77,7 +90,9 @@ describe('FIN-01 first company through first live journals', () => {
     '$scenario',
     async ({ profile, assetsOnly, scenario }) => {
       const planningOnly = scenario.startsWith('FIN-08/09');
-      const reportingOnly = scenario.startsWith('FIN-07') || planningOnly;
+      const cyclesOnly = scenario.startsWith('FIN-10/11/12');
+      const reportingOnly =
+        scenario.startsWith('FIN-07') || planningOnly || cyclesOnly;
       const cashOnly = scenario.startsWith('FIN-06');
       const revaluationControls = scenario.startsWith('FIN-03/04');
       const insurer = profile === 'INSURER',
@@ -89,6 +104,7 @@ describe('FIN-01 first company through first live journals', () => {
           call,
           branchRead,
           branchPost,
+          reinsurance,
           company,
           customer,
           maker,
@@ -100,11 +116,17 @@ describe('FIN-01 first company through first live journals', () => {
           document,
         }) => {
           const monthStart = today.slice(0, 7) + '-01';
-          const since = !insurer
-            ? today
-            : new Date(Date.parse(monthStart + 'T00:00:00Z') - 86400000)
-                .toISOString()
-                .slice(0, 7) + '-01';
+          const previousMonth = (start: string) =>
+            new Date(Date.parse(start + 'T00:00:00Z') - 86400000)
+              .toISOString()
+              .slice(0, 7) + '-01';
+          const priorMonth = previousMonth(monthStart);
+          const since =
+            !insurer && !cyclesOnly
+              ? today
+              : cyclesOnly && !insurer
+                ? previousMonth(priorMonth)
+                : priorMonth;
           const reason = 'Company finance workflow acceptance',
             evidenceHash = document.hash;
           expect(await call(checker, 'foundation/scopes')).toEqual([]);
@@ -308,7 +330,25 @@ describe('FIN-01 first company through first live journals', () => {
             accountingBasis: basis,
             functionalCurrencyRationale: reason,
           });
-          const yearEnd = new Date(Date.parse(until + 'T00:00:00Z') - 86400000)
+          const closingYear = cyclesOnly && !insurer;
+          const priorEnd = new Date(
+            Date.parse(monthStart + 'T00:00:00Z') - 86400000,
+          );
+          const leapEnd = priorEnd.toISOString().slice(5, 10) === '02-29';
+          const calendarUntil = closingYear
+            ? new Date(
+                Date.UTC(
+                  priorEnd.getUTCFullYear() + (leapEnd ? 4 : 1),
+                  priorEnd.getUTCMonth(),
+                  priorEnd.getUTCDate() + 1,
+                ),
+              )
+                .toISOString()
+                .slice(0, 10)
+            : until;
+          const yearEnd = new Date(
+            Date.parse(calendarUntil + 'T00:00:00Z') - 86400000,
+          )
             .toISOString()
             .slice(5, 10);
           const tomorrow = new Date(Date.parse(today + 'T00:00:00Z') + 86400000)
@@ -321,8 +361,17 @@ describe('FIN-01 first company through first live journals', () => {
             closeProcedure: reason,
             reopeningProcedure: reason,
             periods: [
+              ...(closingYear
+                ? [{ code: 'PRECEDING', from: since, to: priorMonth }]
+                : []),
               ...(since < monthStart
-                ? [{ code: 'PREVIOUS', from: since, to: monthStart }]
+                ? [
+                    {
+                      code: 'PREVIOUS',
+                      from: closingYear ? priorMonth : since,
+                      to: monthStart,
+                    },
+                  ]
                 : []),
               ...(since < monthStart && monthStart < today
                 ? [{ code: 'CURRENT', from: monthStart, to: today }]
@@ -334,7 +383,7 @@ describe('FIN-01 first company through first live journals', () => {
                 from: today,
                 to: tomorrow,
               },
-              { code: 'NEXT', from: tomorrow, to: until },
+              { code: 'NEXT', from: tomorrow, to: calendarUntil },
             ],
           });
           const map = await post(maker, 'setup/source-maps', {
@@ -361,6 +410,12 @@ describe('FIN-01 first company through first live journals', () => {
             [company],
           );
           const accounts = [
+            ...(cyclesOnly
+              ? [
+                  ['212001', 'Output tax', 'LIABILITY'],
+                  ['113991', 'Recoverable input tax', 'ASSET'],
+                ]
+              : []),
             ...(reportingOnly
               ? [
                   ['510001', 'Insurance service costs', 'EXPENSE'],
@@ -417,6 +472,7 @@ describe('FIN-01 first company through first live journals', () => {
               : []),
           ];
           const roleCodes = [
+            ...(cyclesOnly ? ['VAT_OUTPUT', 'VAT_INPUT'] : []),
             ...(reportingOnly
               ? [
                   'SERVICE_COST',
@@ -635,7 +691,7 @@ describe('FIN-01 first company through first live journals', () => {
                   cashOnly && economicEffectKey === 'RECEIPT'
                     ? [dr, 'WALLET']
                     : economicEffectKey === 'REINSURANCE_SETTLEMENT'
-                      ? [dr, 'CASH']
+                      ? [dr, 'CASH', ...(cyclesOnly ? ['CRDB'] : [])]
                       : [dr],
                 creditRoles:
                   economicEffectKey === 'REINSURANCE_SETTLEMENT'
@@ -795,7 +851,7 @@ describe('FIN-01 first company through first live journals', () => {
                 },
                 {
                   method: 'BANK_TRANSFER',
-                  direction: 'OUTGOING',
+                  direction: cyclesOnly ? 'INCOMING' : 'OUTGOING',
                   accountCode: '112001',
                   referenceRequired: true,
                 },
@@ -854,7 +910,7 @@ describe('FIN-01 first company through first live journals', () => {
                   cashOnly && component === 'RECEIPT'
                     ? [dr, 'WALLET']
                     : component === 'REINSURANCE_SETTLEMENT'
-                      ? [dr, 'CASH']
+                      ? [dr, 'CASH', ...(cyclesOnly ? ['CRDB'] : [])]
                       : [dr],
                 creditRoles:
                   component === 'REINSURANCE_SETTLEMENT'
@@ -1045,32 +1101,37 @@ describe('FIN-01 first company through first live journals', () => {
             date: since,
             balances: accounts.map(([accountCode]) => ({
               accountCode,
-              signedBalance: reportingOnly
-                ? '0'
-                : cashOnly && accountCode === '112004'
-                  ? '155000000'
-                  : cashOnly && accountCode === '213001'
-                    ? '-155000000'
-                    : insurer && accountCode === '121010'
-                      ? '1000'
-                      : insurer && accountCode === '129010'
-                        ? '-200'
-                        : insurer && accountCode === '211010'
-                          ? '-800'
-                          : insurer && accountCode === '1200'
-                            ? '150000'
-                            : insurer && accountCode === '113900'
-                              ? '-150000'
-                              : insurer && accountCode === '121002'
-                                ? '6000'
-                                : insurer && accountCode === '211001'
-                                  ? '-6000'
-                                  : '0',
+              signedBalance:
+                closingYear && accountCode === '1100'
+                  ? '300'
+                  : closingYear && accountCode === '4100'
+                    ? '-300'
+                    : reportingOnly
+                      ? '0'
+                      : cashOnly && accountCode === '112004'
+                        ? '155000000'
+                        : cashOnly && accountCode === '213001'
+                          ? '-155000000'
+                          : insurer && accountCode === '121010'
+                            ? '1000'
+                            : insurer && accountCode === '129010'
+                              ? '-200'
+                              : insurer && accountCode === '211010'
+                                ? '-800'
+                                : insurer && accountCode === '1200'
+                                  ? '150000'
+                                  : insurer && accountCode === '113900'
+                                    ? '-150000'
+                                    : insurer && accountCode === '121002'
+                                      ? '6000'
+                                      : insurer && accountCode === '211001'
+                                        ? '-6000'
+                                        : '0',
             })),
             sourceReference: reason,
             sourceEvidenceHash: evidenceHash,
             explicitZeroReason:
-              (insurer && !reportingOnly) || cashOnly
+              (insurer && !reportingOnly) || cashOnly || closingYear
                 ? null
                 : 'New company with no historic balances.',
           };
@@ -1105,19 +1166,20 @@ describe('FIN-01 first company through first live journals', () => {
           // Date the insurer's cutover at the start of the prior month. Move the
           // book clock back to the session date before exercising the scheduler.
           const queryDatabase = db.query.bind(db);
-          const cutoverClock = insurer
-            ? jest
-                .spyOn(db, 'query')
-                .mockImplementation((sql, parameters, runner) =>
-                  sql === 'SELECT statement_timestamp()::date::text today'
-                    ? queryDatabase(
-                        'SELECT $1::date::text today',
-                        [since],
-                        runner,
-                      )
-                    : queryDatabase(sql, parameters, runner),
-                )
-            : undefined;
+          const cutoverClock =
+            insurer || cyclesOnly
+              ? jest
+                  .spyOn(db, 'query')
+                  .mockImplementation((sql, parameters, runner) =>
+                    sql === 'SELECT statement_timestamp()::date::text today'
+                      ? queryDatabase(
+                          'SELECT $1::date::text today',
+                          [since],
+                          runner,
+                        )
+                      : queryDatabase(sql, parameters, runner),
+                  )
+              : undefined;
           const opening = await ledgerDoc('openings', {
             ...openingInput,
             mode: 'LIVE',
@@ -1453,6 +1515,29 @@ describe('FIN-01 first company through first live journals', () => {
                 ),
               },
             });
+            if (cyclesOnly) {
+              await exerciseCycles({
+                reinsurance,
+                post,
+                call,
+                db,
+                company,
+                scope,
+                query,
+                maker,
+                checker,
+                deputy,
+                today,
+                document,
+                branch: branches[0].id,
+                department: itDepartment.id,
+                invoice,
+                insurer,
+                contextHash: contextPin.contextHash,
+                feeInput,
+              });
+              return;
+            }
             if (planningOnly) {
               await exercisePlanning({
                 otherBranch: branches[1].id,
@@ -1681,8 +1766,9 @@ describe('FIN-01 first company through first live journals', () => {
         },
         insurer,
         planningOnly,
+        cyclesOnly && insurer,
       );
     },
-    720000,
+    Number(process.env.FINANCE_TEST_ACCEPTANCE_TIMEOUT_MS ?? 720000),
   );
 });

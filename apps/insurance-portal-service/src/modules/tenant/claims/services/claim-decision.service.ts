@@ -17,6 +17,8 @@ import {
   ClaimSettlementStatus,
 } from '../enums/claim.enums';
 import { InsuranceClaim } from '../entities/claim.entity';
+import { ClaimAssessment } from '../entities/claim-assessment.entity';
+import { ClaimAssessmentStatus } from '../enums/claim.enums';
 import { ClaimDecision } from '../entities/claim-decision.entity';
 import type { CreateClaimDecisionDto } from '../dto/claim-decision.dto';
 import { ClaimAccessService } from './claim-access.service';
@@ -137,6 +139,36 @@ export class ClaimDecisionService {
         manager,
       );
 
+      const assessed = await manager.getRepository(ClaimAssessment).findOne({
+        where: {
+          company_id: claim.company_id,
+          claim_id: claim.id,
+          status: ClaimAssessmentStatus.APPROVED,
+          ...(decision.assessment_id ? { id: decision.assessment_id } : {}),
+        },
+        order: { approved_at: 'DESC' },
+      });
+      if (decision.assessment_id && !assessed)
+        throw new ConflictException(
+          'Select an approved assessment for this claim.',
+        );
+      if (assessed) {
+        const ceiling =
+          MoneyUtil.toMinor(assessed.assessment_amount) -
+          MoneyUtil.toMinor(assessed.deductible_amount);
+        const admitted = MoneyUtil.toMinor(decision.amount_admitted);
+        if (
+          admitted > (ceiling > 0n ? ceiling : 0n) ||
+          admitted > MoneyUtil.toMinor(assessed.approved_claim_amount)
+        )
+          throw new ConflictException(
+            'The liability decision exceeds the approved net assessment.',
+          );
+      }
+      if (MoneyUtil.compare(decision.amount_admitted, claim.paid_amount) < 0)
+        throw new ConflictException(
+          'The admitted amount is below cash already paid on this claim.',
+        );
       decision.status = ClaimDecisionStatus.APPROVED;
       decision.approved_by = user.id;
       decision.approved_at = new Date();

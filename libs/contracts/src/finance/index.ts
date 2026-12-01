@@ -4,3 +4,5 @@ export * from './finance-setup-model';
 export * from './cash-bank';
 export * from './financial-reporting';
 export * from './planning';
+
+export * from './insurance-statutory-closing';

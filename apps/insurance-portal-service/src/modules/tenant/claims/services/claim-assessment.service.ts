@@ -214,6 +214,7 @@ export class ClaimAssessmentService {
       const merged = {
         assessment_amount: record.assessment_amount,
         approved_claim_amount: record.approved_claim_amount,
+        deductible_amount: record.deductible_amount,
         ...dto,
       } as CreateClaimAssessmentDto;
       await this.validateAmounts(manager, claim, merged);
@@ -279,6 +280,7 @@ export class ClaimAssessmentService {
         throw new ConflictException('Only a draft assessment can be submitted');
       }
 
+      await this.validateAmounts(manager, claim, record);
       await this.claims.assertMandatoryDocuments(claim, 'ASSESSMENT', manager);
 
       record.status = ClaimAssessmentStatus.SUBMITTED;
@@ -329,6 +331,7 @@ export class ClaimAssessmentService {
         'Claim assessment',
       );
 
+      await this.validateAmounts(manager, claim, record);
       if (record.status !== ClaimAssessmentStatus.SUBMITTED) {
         throw new ConflictException(
           'Only a submitted assessment can be approved',
@@ -597,14 +600,14 @@ export class ClaimAssessmentService {
     dto: Pick<
       CreateClaimAssessmentDto,
       'assessment_amount' | 'approved_claim_amount'
-    > &
-      Partial<CreateClaimAssessmentDto>,
+    > & { deductible_amount?: string },
   ) {
-    if (
-      MoneyUtil.compare(dto.approved_claim_amount, dto.assessment_amount) > 0
-    ) {
+    const net =
+      MoneyUtil.toMinor(dto.assessment_amount) -
+      MoneyUtil.toMinor(dto.deductible_amount ?? '0');
+    if (MoneyUtil.toMinor(dto.approved_claim_amount) > (net > 0n ? net : 0n)) {
       throw new BadRequestException(
-        'The approved claim amount cannot exceed the assessed loss amount',
+        'The approved claim amount cannot exceed the assessed loss less the applicable excess.',
       );
     }
 

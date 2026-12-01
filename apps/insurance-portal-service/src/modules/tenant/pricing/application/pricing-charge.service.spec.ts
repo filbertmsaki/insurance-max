@@ -26,6 +26,76 @@ describe('Selected catalogue taxes', () => {
       exemption_reference: 'SYNTHETIC-APPROVAL',
     });
   });
+  it('uses the approved fixed stamp and permits an exemption only for its named taxpayer', async () => {
+    const { repository, service } = fixture();
+    const manager = {
+      query: jest.fn(async (sql: string, args: unknown[]) => {
+        if (sql.includes('to_regclass')) return [{ installed: true }];
+        if (sql.includes('FROM finance_statutory_rules'))
+          return [
+            {
+              id: 'stamp-version',
+              code: 'VAT-MAINLAND',
+              currency: 'TZS',
+              starts: '2026-01-01',
+              ends: '2026-12-31',
+              account: '211001',
+              version: 3,
+              definition: {
+                family: 'STAMP',
+                method: 'FIXED',
+                rate: '125',
+                basis: 'EXCLUSIVE',
+                applies: 'PREMIUM',
+                rounding: 'HALF_UP',
+              },
+            },
+          ];
+        return args[3] === '111222333' ? [{ id: 'approved-exemption' }] : [];
+      }),
+    };
+    Object.assign(repository, { manager });
+    const input = {
+      basic_premium: 1000,
+      gross_premium: 1000,
+      net_premium: 1000,
+      currency_code: 'TZS',
+      effective_date: '2026-11-30',
+      tax_codes: ['VAT-MAINLAND'],
+    };
+    const charge = await service.calculateCharges('company', input);
+    expect(charge.charges[0]).toMatchObject({
+      statutory_rule_id: 'stamp-version',
+      charge_type: 'FIXED',
+      computed_amount: 125,
+    });
+    const exemption = {
+      ...input,
+      tax_exemptions: [
+        { tax_code: 'VAT-MAINLAND', type: 'STAMP', reference: 'APPROVAL-1' },
+      ],
+    };
+    await expect(
+      service.calculateCharges('company', {
+        ...exemption,
+        taxpayer_id: 'OTHER',
+      }),
+    ).rejects.toThrow('taxpayer');
+    expect(
+      (
+        await service.calculateCharges('company', {
+          ...exemption,
+          taxpayer_id: '111222333',
+        })
+      ).premium_including_charges,
+    ).toBe(1000);
+    await expect(
+      service.calculateCharges('company', {
+        ...input,
+        effective_date: '2027-01-01',
+      }),
+    ).rejects.toThrow('approved premium tax version');
+  });
   it('refuses missing, duplicate and unselected exemption evidence', async () => {
     const { service } = fixture();
     for (const tax_exemptions of [

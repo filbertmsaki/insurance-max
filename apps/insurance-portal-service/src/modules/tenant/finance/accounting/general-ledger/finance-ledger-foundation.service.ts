@@ -1,5 +1,6 @@
 import {
   ForbiddenException,
+  ConflictException,
   Inject,
   Injectable,
   Optional,
@@ -486,6 +487,7 @@ export class FinanceLedgerFoundationService {
     state: 'OPEN' | 'CLOSED',
     evidenceHash: string,
     reason: string,
+    manager?: EntityManager,
   ) {
     uuid(id);
     digest(evidenceHash);
@@ -497,22 +499,44 @@ export class FinanceLedgerFoundationService {
       foundationFail(
         'An exact period revision and requested state are required.',
       );
-    return this.command(actor, scope, 'RELEASE', reason, async (c) => {
-      const [p] = await c.manager.query(
-        'SELECT * FROM finance_foundation_periods WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND id=$4 FOR UPDATE',
-        [...c.ids, id],
-      );
-      if (!p || p.revision !== revision || p.state === state)
-        foundationFail(
-          'Period is unavailable, stale or already in the requested state.',
+    return this.command(
+      actor,
+      scope,
+      'RELEASE',
+      reason,
+      async (c) => {
+        const [p] = await c.manager.query(
+          'SELECT * FROM finance_foundation_periods WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND id=$4 FOR UPDATE',
+          [...c.ids, id],
         );
-      const [updated] = await c.manager.query(
-        'WITH changed AS (UPDATE finance_foundation_periods SET state=$2,revision=revision+1 WHERE id=$1 RETURNING *) SELECT *,starts_on::text starts_on,ends_before::text ends_before FROM changed',
-        [id, state],
-      );
-      await this.periodAudit(c, updated, evidenceHash);
-      return updated;
-    });
+        if (!p || p.revision !== revision || p.state === state)
+          foundationFail(
+            'Period is unavailable, stale or already in the requested state.',
+          );
+        if (!manager && p.mode === 'LIVE' && p.period_kind === 'REGULAR') {
+          const [schema] = await c.manager.query(
+            "SELECT to_regclass('public.finance_close_decisions') IS NOT NULL installed",
+          );
+          if (schema.installed) {
+            const [control] = await c.manager.query(
+              'SELECT finance_cycle_manages_periods($1) managed',
+              [scope.bookId],
+            );
+            if (control.managed)
+              throw new ConflictException(
+                'Submit the period for independent approval in Financial Period Closing.',
+              );
+          }
+        }
+        const [updated] = await c.manager.query(
+          'WITH changed AS (UPDATE finance_foundation_periods SET state=$2,revision=revision+1 WHERE id=$1 RETURNING *) SELECT *,starts_on::text starts_on,ends_before::text ends_before FROM changed',
+          [id, state],
+        );
+        await this.periodAudit(c, updated, evidenceHash);
+        return updated;
+      },
+      manager,
+    );
   }
 
   async prepareOpening(
@@ -753,6 +777,7 @@ export class FinanceLedgerFoundationService {
         let customerDocument: string | undefined;
         let assetDocument: string | undefined;
         let cashDocument: string | undefined;
+        let cycleDocument: string | undefined;
         if (p.economicOrigin === 'FIN02_GL' || source.kind === 'BOOK_VOUCHER') {
           if (
             p.economicOrigin !== 'FIN02_GL' ||
@@ -793,6 +818,7 @@ export class FinanceLedgerFoundationService {
           customerDocument = v.snapshot.arDocumentId;
           assetDocument = v.snapshot.assetDocumentId;
           cashDocument = v.snapshot.cashDocumentId;
+          cycleDocument = v.snapshot.financeCycleId;
         }
         let nativeType: string | undefined;
         if (source.kind === 'OPERATING_DOCUMENT') {
@@ -1170,6 +1196,26 @@ export class FinanceLedgerFoundationService {
           mode: input.mode,
           payload,
         });
+        if (cycleDocument && input.mode === 'LIVE') {
+          const receiver = this.modules?.get<{
+            validatePosting(
+              m: EntityManager,
+              a: FoundationActor,
+              book: string,
+              id: string,
+              candidate: string,
+            ): Promise<void>;
+          }>('FIN_CYCLE_POSTING', { strict: false });
+          if (!receiver)
+            foundationFail('The source approval service is unavailable.');
+          await receiver.validatePosting(
+            c.manager,
+            c.actor,
+            c.ids[2],
+            cycleDocument,
+            candidate.id,
+          );
+        }
         const [journal] = await c.manager.query(
           `INSERT INTO finance_foundation_journals(tenant_id,legal_entity_id,book_id,mode,financial_effects,candidate_id,candidate_hash,economic_key,kind,reversal_of,period_id,period_revision,context_id,context_hash,rate_id,rate_hash,transaction_date,accounting_date,transaction_currency,functional_currency,payload,subject_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
           [
@@ -1259,7 +1305,7 @@ export class FinanceLedgerFoundationService {
           );
           await settleBudgetJournal(c.manager, c.ids[2], journal.id);
         }
-        if (cashDocument && input.mode === 'LIVE') {
+        if ((cycleDocument || cashDocument) && input.mode === 'LIVE') {
           const receiver = this.modules?.get<{
             posted(
               m: EntityManager,
@@ -1269,14 +1315,16 @@ export class FinanceLedgerFoundationService {
               candidate: string,
               journal: string,
             ): Promise<void>;
-          }>('FIN06_POSTING', { strict: false });
+          }>(cycleDocument ? 'FIN_CYCLE_POSTING' : 'FIN06_POSTING', {
+            strict: false,
+          });
           if (!receiver)
             foundationFail('The cash and bank posting handler is unavailable.');
           await receiver.posted(
             c.manager,
             c.actor,
             c.ids[2],
-            cashDocument,
+            (cycleDocument ?? cashDocument)!,
             candidate.id,
             journal.id,
           );

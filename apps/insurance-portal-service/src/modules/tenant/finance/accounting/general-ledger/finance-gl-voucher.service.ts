@@ -381,6 +381,10 @@ export class FinanceGlVoucherService {
             'Select a posted original voucher in this book.',
           );
         const orig = await originalPosting(m, b, 'GL_VOUCHER', row.source_id);
+        if (orig.snapshot.financeCycleId)
+          throw new ConflictException(
+            'This journal has a controlled finance source. Record the correction in the originating finance workspace.',
+          );
         if (
           orig.snapshot.cashDocumentId &&
           orig.snapshot.cashDocumentId !== ap?.originalCashId

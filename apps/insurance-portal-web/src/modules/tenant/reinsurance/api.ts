@@ -113,6 +113,40 @@ export const reinsuranceApi = {
     apiClient
       .post(`/tenant/reinsurance/declarations/${id}/tiramis`)
       .then((r) => r.data),
+  settlementOptions: (signal?: AbortSignal) =>
+    apiClient
+      .get<{
+        counterparties: { id: string; name: string }[];
+        dimensions: {
+          code: string;
+          label: string;
+          required: boolean;
+          options?: { value: string; label: string }[];
+        }[];
+        activeBranch: string | null;
+        methods: { method: string; direction: string; accountCode: string }[];
+        currencies: string[];
+        functionalCurrency: string;
+      }>(LIST_PATHS.settlements + '/options', { signal })
+      .then((r) => r.data),
+  createSettlement: (input: {
+    request_key: string;
+    finance_dimensions: Record<string, string>;
+    counterparty_company_id: string;
+    settlement_type: string;
+    cash_direction: 'IN' | 'OUT';
+    currency: string;
+    gross_amount: string;
+    deduction_amount: string;
+    payment_method: string;
+  }) =>
+    apiClient
+      .post<ReinsuranceRecord>(LIST_PATHS.settlements, input)
+      .then((r) => r.data),
+  rejectSettlement: (id: string, reason: string) =>
+    apiClient
+      .post(LIST_PATHS.settlements + '/' + id + '/reject', { reason })
+      .then((r) => r.data),
   submitSettlement: (id: string) =>
     apiClient
       .post(`/tenant/reinsurance/settlements/${id}/submit`)
@@ -121,9 +155,11 @@ export const reinsuranceApi = {
     apiClient
       .post(`/tenant/reinsurance/settlements/${id}/approve`)
       .then((r) => r.data),
-  paySettlement: (id: string) =>
+  paySettlement: (id: string, reference?: string) =>
     apiClient
-      .post(`/tenant/reinsurance/settlements/${id}/pay`)
+      .post(`/tenant/reinsurance/settlements/${id}/pay`, {
+        payment_reference: reference?.trim() || undefined,
+      })
       .then((r) => r.data),
   evaluateCapacity: (data: Record<string, unknown>) =>
     apiClient

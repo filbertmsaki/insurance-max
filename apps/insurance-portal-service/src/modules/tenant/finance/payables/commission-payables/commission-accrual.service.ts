@@ -44,6 +44,22 @@ export class CommissionAccrualService {
       return null;
     }
 
+    if (invoiceId && manager.query) {
+      const [schema] = await manager.query(
+        "SELECT to_regclass('public.finance_cycle_documents') IS NOT NULL installed",
+      );
+      if (schema?.installed) {
+        await manager.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+          [quotation.company_id + '/earned-commission/' + invoiceId],
+        );
+        const [earned] = await manager.query(
+          "SELECT id FROM finance_cycle_documents WHERE company_id=$1 AND kind='COMMISSION_EARNED' AND data->>'source'=$2 AND state IN ('APPROVED','AWAITING_GL','POSTED')",
+          [quotation.company_id, invoiceId],
+        );
+        if (earned) return null;
+      }
+    }
     const finalization = quotation.finalization_snapshot ?? null;
     const commissionAmount = this.pickNumber(
       finalization?.commissionPaid,

@@ -10,6 +10,8 @@ export class RegulatoryLevyRule {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  @Column({ type: 'uuid', nullable: true }) statutory_rule_id!: string | null;
+
   @Column({ type: 'uuid' })
   company_id: string;
 

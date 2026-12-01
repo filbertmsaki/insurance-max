@@ -1170,10 +1170,7 @@ export class RegulatoryCalendarService {
             this.configService.get<string>('REGULATORY_DEFAULT_TIMEZONE') ??
             'Africa/Dar_es_Salaam',
           levy_frequency: RegulatoryFrequency.MONTHLY,
-          levy_rate: String(
-            this.configService.get<string>('PREMIUM_LEVY_DEFAULT_RATE') ??
-              '1.5',
-          ),
+          levy_rate: null,
         }),
       );
     }

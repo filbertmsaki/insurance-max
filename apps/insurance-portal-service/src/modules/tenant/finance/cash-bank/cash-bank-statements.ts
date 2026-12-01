@@ -203,7 +203,7 @@ async function finishWithdrawal(c: Context, id: string, replacement?: string) {
     WITH numbered AS (SELECT l.*,row_number() OVER(PARTITION BY statement_id,day,amount,upper(trim(reference)),upper(trim(description)) ORDER BY ordinal) n
       FROM finance_cb_statement_lines l WHERE statement_id=$1 OR statement_id=$2)
     SELECT old.id old_id,fresh.id new_id,fresh.ordinal,fresh.description,fresh.suggested_kind,fresh.suggested_role,
-      (EXISTS(SELECT 1 FROM finance_cb_ap_proofs p WHERE p.line_id=old.id AND p.released_id IS NULL) OR EXISTS(
+      (EXISTS(SELECT 1 FROM finance_cycle_documents x WHERE x.book_id=$3 AND x.kind='SUSPENSE_RECEIPT' AND x.state IN ('APPROVED','AWAITING_GL','POSTED') AND x.data->>'sourceKey'=old.id::text) OR EXISTS(SELECT 1 FROM finance_cb_ap_proofs p WHERE p.line_id=old.id AND p.released_id IS NULL) OR EXISTS(
         SELECT 1 FROM finance_cb_documents d WHERE d.book_id=$3 AND d.kind IN ('FEE','INTEREST','EFT_SETTLE','EFT_LINK') AND lower(d.input->'fields'->>'line')=old.id::text
         AND d.state IN ('APPROVED','POSTED') AND NOT EXISTS(SELECT 1 FROM finance_foundation_journals j WHERE j.reversal_of=d.journal_id AND j.mode='LIVE'))) protected
       FROM numbered old LEFT JOIN numbered fresh ON fresh.statement_id=$2 AND (fresh.day,fresh.amount,upper(trim(fresh.reference)),upper(trim(fresh.description)),fresh.n)=(old.day,old.amount,upper(trim(old.reference)),upper(trim(old.description)),old.n)
@@ -284,7 +284,7 @@ async function importStatement(c: Context, r: Document, ac: Account) {
         'Use a posted statement batch with the same account, currency and balances.',
       );
     rows = await m.query(
-      "SELECT transaction_date::text day,coalesce(external_reference,payer_reference,line_number::text) reference,coalesce(description,'') description,amount::text FROM finance_reconciliation_items WHERE batch_id=$1 AND status<>'DUPLICATE' ORDER BY line_number",
+      "SELECT transaction_date::text AS day,coalesce(external_reference,payer_reference,line_number::text) reference,coalesce(description,'') description,amount::text FROM finance_reconciliation_items WHERE batch_id=$1 AND status<>'DUPLICATE' ORDER BY line_number",
       [batch.id],
     );
   } else rows = statementRows(f, scale, ac.currency);
@@ -351,7 +351,11 @@ export async function match(
     [ids],
   );
 }
-export async function reconciliationSummary(c: Context, id: string) {
+export async function reconciliationSummary(
+  c: Context,
+  id: string,
+  refresh = false,
+) {
   const [s] = await c.m.query(
     'SELECT s.*,s.ends::text,a.currency,a.account_code FROM finance_cb_statements s JOIN finance_cb_accounts a ON a.id=s.account_id WHERE s.id=$1 AND a.book_id=$2',
     [uuid(id), c.b.book_id],
@@ -359,7 +363,7 @@ export async function reconciliationSummary(c: Context, id: string) {
   if (!s) bad('Choose a statement in this book.');
   if (s.withdrawn_id)
     conflict('This statement has been withdrawn. Select its replacement.');
-  if (s.signoff_id) return s.summary;
+  if (s.signoff_id && !refresh) return s.summary;
   const [t] = await c.m.query(
     `WITH e AS (SELECT e.*,CASE WHEN off.id IS NOT NULL THEN 0 ELSE e.amount-coalesce((
        SELECT sum(x.amount) FROM finance_cb_matches x JOIN finance_cb_statement_lines l ON l.id=x.line_id

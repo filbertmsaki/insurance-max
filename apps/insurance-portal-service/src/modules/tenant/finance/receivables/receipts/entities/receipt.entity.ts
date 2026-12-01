@@ -96,7 +96,7 @@ export class Receipt {
   @Column({ type: 'numeric', default: 0 })
   unallocated_amount: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true })
+  @Column({ type: 'varchar', length: 180, nullable: true })
   payment_reference: string | null;
 
   @Column({ type: 'varchar', length: 180, nullable: true })

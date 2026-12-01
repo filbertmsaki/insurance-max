@@ -16,6 +16,7 @@ import {
   IsUUID,
   Max,
   MaxLength,
+  Matches,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -23,6 +24,7 @@ import {
 import {
   ReinsuranceBordereauType,
   ReinsuranceCessionType,
+  ReinsuranceSettlementType,
   TreatyForm,
   TreatyParticipantRole,
   TreatyType,
@@ -398,11 +400,23 @@ export class EvaluateQuotationCapacityDto {
 }
 
 export class CreateReinsuranceSettlementDto {
+  @IsOptional()
+  @IsObject()
+  finance_dimensions?: Record<string, string>;
+
+  @IsOptional()
+  @IsUUID()
+  request_key?: string;
+
   @IsUUID()
   counterparty_company_id: string;
 
-  @IsString()
+  @IsEnum(ReinsuranceSettlementType)
   settlement_type: string;
+
+  @IsOptional()
+  @IsIn(['IN', 'OUT'])
+  cash_direction?: 'IN' | 'OUT';
 
   @IsOptional()
   @IsDateString()
@@ -415,14 +429,29 @@ export class CreateReinsuranceSettlementDto {
   @IsString()
   currency: string;
 
+  @Type(() => String)
+  @Matches(/^\d{1,18}(?:\.\d{1,2})?$/, {
+    message: 'Enter a gross amount with up to two decimal places.',
+  })
   gross_amount: string | number;
 
   @IsOptional()
+  @Type(() => String)
+  @Matches(/^\d{1,18}(?:\.\d{1,2})?$/, {
+    message: 'Enter a deduction with up to two decimal places.',
+  })
   deduction_amount?: string | number;
 
   @IsOptional()
   @IsString()
   payment_method?: string;
+}
+
+export class ConfirmReinsurancePaymentDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  payment_reference?: string;
 }
 
 export class RejectReinsuranceSettlementDto {

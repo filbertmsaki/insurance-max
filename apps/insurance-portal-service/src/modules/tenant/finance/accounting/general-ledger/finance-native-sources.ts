@@ -46,7 +46,7 @@ const specs = {
   REINSURANCE_SETTLEMENT: [
     'REINSURANCE_SETTLEMENT_PAID',
     'CASH',
-    "SELECT s.settlement_no reference,s.paid_amount::text amount,s.currency,s.settled_at at_time,s.settlement_account_code,s.branch_id,s.settlement_type FROM reinsurance_settlements s WHERE s.company_id=$1 AND s.id=$2 AND s.status='PAID' FOR SHARE OF s",
+    "SELECT s.settlement_no reference,s.paid_amount::text amount,s.currency,s.settled_at at_time,s.settlement_account_code,s.branch_id,to_jsonb(s)->'finance_dimensions' finance_dimensions,s.settlement_type,to_jsonb(s)->>'cash_direction' cash_direction FROM reinsurance_settlements s WHERE s.company_id=$1 AND s.id=$2 AND s.status='PAID' FOR SHARE OF s",
   ],
 } as const;
 

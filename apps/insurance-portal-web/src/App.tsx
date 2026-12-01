@@ -1,3 +1,4 @@
+import { CyclePage } from '@/modules/tenant/finance/cycles/CyclePage';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { ControlShowcase } from '@/components/ui/control-showcase';
@@ -1266,6 +1267,18 @@ export default function App() {
                 <Route
                   path="/apps/finance/fixed-assets"
                   element={<FixedAssetsPage />}
+                />
+                <Route
+                  path="/apps/finance/insurance-accounting"
+                  element={<CyclePage area="insurance" />}
+                />
+                <Route
+                  path="/apps/finance/tax-and-statutory"
+                  element={<CyclePage area="statutory" />}
+                />
+                <Route
+                  path="/apps/finance/period-closing"
+                  element={<CyclePage area="closing" />}
                 />
                 <Route
                   path="/apps/finance/budgeting"

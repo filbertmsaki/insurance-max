@@ -665,6 +665,7 @@ export class FinanceCommandService {
       amount: ReturnType<typeof DecimalUtil.value>;
       idempotencyKey: string;
       arDocumentId?: string;
+      effectiveAt?: Date;
     },
   ) {
     const receipt = await manager
@@ -801,7 +802,7 @@ export class FinanceCommandService {
         status: ReceiptAllocationStatus.ACTIVE,
         allocation_hash: allocationHash,
         allocated_by: user.id ?? null,
-        allocated_at: new Date(),
+        allocated_at: params.effectiveAt ?? new Date(),
       }),
     );
 

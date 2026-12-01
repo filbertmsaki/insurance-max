@@ -23,6 +23,7 @@ export interface PricingSingleRiskAddonInput {
 }
 
 export interface PricingSingleRiskInput {
+  taxpayer_id?: string | null;
   tax_exemptions?: { tax_code: string; type: string; reference: string }[];
   client_reference?: string;
   risk_id: string;
@@ -98,6 +99,8 @@ export interface PricingChargeBreakdown {
   exemption_reference?: string | null;
   ledger_account_code?: string | null;
   price_basis?: 'EXCLUSIVE' | 'INCLUSIVE';
+  statutory_rule_id?: string;
+  statutory_rule_version?: number;
   applied_rule_id: string;
   charge_code: string;
   charge_name: string;
@@ -124,6 +127,8 @@ export interface PricingChargeSummary {
 }
 
 export interface PricingChargeCalculationInput {
+  currency_code?: string | null;
+  taxpayer_id?: string | null;
   tax_exemptions?: { tax_code: string; type: string; reference: string }[];
   /** Internal inclusive-price extraction; omitted for the standard net-premium rating path. */
   tax_inclusive_premium?: number;

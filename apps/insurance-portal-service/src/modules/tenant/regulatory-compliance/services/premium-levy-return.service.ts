@@ -15,7 +15,13 @@ import { createHash } from 'crypto';
 import { DateTime } from 'luxon';
 import { isPagedRequest } from '@insurance-max/portal-shared/dto/table-query.dto';
 import { paginateQueryBuilder } from '@insurance-max/portal-shared/utils/paginate-query.util';
-import { Repository } from 'typeorm';
+import {
+  IsNull,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Not,
+  Repository,
+} from 'typeorm';
 
 import type { RegulatoryListQueryDto } from '../dto/regulatory-list-query.dto';
 import { DecimalUtil } from '../../../shared/finance/decimal.util';
@@ -88,19 +94,33 @@ export class PremiumLevyReturnService {
       regulatoryReturn.currency,
     );
 
-    const levyRate = DecimalUtil.rate(
-      dto.levy_rate ??
-        this.configService.get<string>('PREMIUM_LEVY_DEFAULT_RATE') ??
-        '1.5',
-    );
+    const matches = await this.levyRuleRepository.find({
+      where: {
+        company_id: user.companyId!,
+        levy_code: 'PREMIUM_LEVY',
+        active: true,
+        statutory_rule_id: Not(IsNull()),
+        effective_from: LessThanOrEqual(regulatoryReturn.period_start),
+        effective_to: MoreThanOrEqual(regulatoryReturn.period_end),
+        currency_code:
+          regulatoryReturn.currency_code ?? regulatoryReturn.currency,
+      },
+    });
+    if (matches.length !== 1)
+      throw new BadRequestException(
+        'Approve one effective premium levy rule for this company, currency and return period in Tax and statutory management.',
+      );
+    const rule = matches[0];
+    const levyRate = DecimalUtil.rate(rule.rate_value);
+    if (dto.levy_rate != null && !DecimalUtil.value(dto.levy_rate).eq(levyRate))
+      throw new BadRequestException(
+        'The entered levy rate differs from the approved rule.',
+      );
     const adjustments = await this.sumAdjustments(regulatoryReturnId);
-    const levyAmount = DecimalUtil.money(
-      DecimalUtil.value(summary.gross_premium)
-        .plus(DecimalUtil.value(adjustments))
-        .mul(DecimalUtil.value(levyRate))
-        .div(100),
+    const levyAmount = this.regulatoryLevyCalculationService.calculate(
+      rule,
+      DecimalUtil.add(summary.gross_premium, adjustments),
     );
-
     let levyReturn = await this.levyRepository.findOne({
       where: {
         company_id: user.companyId!,
@@ -148,7 +168,7 @@ export class PremiumLevyReturnService {
       savedReturn,
       summary.gross_premium,
       adjustments,
-      levyRate,
+      rule,
       levyAmount,
     );
 
@@ -390,7 +410,7 @@ export class PremiumLevyReturnService {
     regulatoryReturn: RegulatoryReturn,
     grossPremium: string,
     adjustments: string,
-    levyRate: string,
+    rule: RegulatoryLevyRule,
     levyAmount: string,
   ) {
     if (!regulatoryReturn.obligation_instance_id) {
@@ -404,7 +424,10 @@ export class PremiumLevyReturnService {
       );
     }
 
-    const rule = await this.ensureDefaultLevyRule(user, authority, levyRate);
+    if (authority.id !== rule.authority_profile_id)
+      throw new BadRequestException(
+        'The levy authority differs from the approved rule.',
+      );
     const basisAmount = DecimalUtil.add(grossPremium, adjustments);
     const assessedAmount = this.regulatoryLevyCalculationService.calculate(
       rule,
@@ -485,64 +508,9 @@ export class PremiumLevyReturnService {
     return savedAssessment;
   }
 
-  private async ensureDefaultLevyRule(
-    user: AuthenticatedUser,
-    authority: RegulatoryAuthorityProfile,
-    levyRate: string,
-  ) {
-    let rule = await this.levyRuleRepository.findOne({
-      where: {
-        company_id: user.companyId!,
-        levy_code: 'PREMIUM_LEVY',
-        version_number: 1,
-      },
-    });
-
-    const snapshot = {
-      levy_code: 'PREMIUM_LEVY',
-      levy_name: 'Premium levy',
-      basis_type: 'GROSS_WRITTEN_PREMIUM',
-      rate_type: 'PERCENTAGE',
-      rate_value: levyRate,
-      authority_profile_id: authority.id,
-    };
-
-    if (!rule) {
-      rule = this.levyRuleRepository.create({
-        company_id: user.companyId!,
-        authority_profile_id: authority.id,
-        levy_code: 'PREMIUM_LEVY',
-        levy_name: 'Premium levy',
-        basis_type: 'GROSS_WRITTEN_PREMIUM',
-        rate_type: 'PERCENTAGE',
-        rate_value: levyRate,
-        minimum_amount: null,
-        maximum_amount: null,
-        currency_code: 'TZS',
-        effective_from: '2020-01-01',
-        effective_to: null,
-        calculation_configuration: {
-          source: 'premium-ledger',
-          basis_field: 'gross_written_premium',
-        },
-        version_number: 1,
-        rule_snapshot: snapshot,
-        rule_snapshot_hash: this.hashPayload(snapshot),
-        active: true,
-        created_by: user.id,
-      });
-    } else if (levyRate && rule.rate_value !== levyRate) {
-      rule.rate_value = levyRate;
-      rule.rule_snapshot = snapshot;
-      rule.rule_snapshot_hash = this.hashPayload(snapshot);
-    }
-
-    return this.levyRuleRepository.save(rule);
-  }
-
   private async findAuthorityProfile(companyId: string) {
     return this.authorityRepository.findOne({
-      where: { company_id: companyId, active: true },
+      where: { company_id: companyId, active: true, authority_code: 'TIRA' },
       order: { updated_at: 'DESC' },
     });
   }

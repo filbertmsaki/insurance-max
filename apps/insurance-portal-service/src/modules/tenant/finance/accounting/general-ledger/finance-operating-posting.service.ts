@@ -388,7 +388,11 @@ export class FinanceOperatingPostingService {
         kind === 'RECEIPT'
           ? !!dr.units
           : kind === 'REINSURANCE_SETTLEMENT'
-            ? doc.settlement_type === 'CLAIM_RECOVERY'
+            ? (
+                doc.cash_direction
+                  ? doc.cash_direction === 'IN'
+                  : doc.settlement_type === 'CLAIM_RECOVERY'
+              )
               ? !!dr.units
               : !!cr.units
             : ['REFUND', 'COMMISSION_PAYMENT', 'CLAIM_DISBURSEMENT'].includes(

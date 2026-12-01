@@ -12,7 +12,12 @@ export type ActivePostingBook = Parameters<typeof operatingDimensions>[1] & {
   book_role: 'PRIMARY' | 'SECONDARY';
   timezone: string;
   controls: Parameters<typeof operatingDimensions>[1]['controls'] & {
-    paymentMethods: { accountCode: string }[];
+    paymentMethods: {
+      accountCode: string;
+      method?: string;
+      direction?: 'INCOMING' | 'OUTGOING' | 'BOTH';
+      referenceRequired?: boolean;
+    }[];
   };
   context_id: string;
   context_hash: string;

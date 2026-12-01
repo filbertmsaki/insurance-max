@@ -4,7 +4,7 @@ export async function withPostingStatus<
   T extends { id: string; company_id: string },
 >(manager: EntityManager, type: 'INVOICE' | 'RECEIPT', document: T) {
   const [schema] = await manager.query(
-    "SELECT to_regclass('public.finance_operating_postings') IS NOT NULL AS deployed,to_regclass('public.finance_gl_premium_memos') IS NOT NULL AS premiums",
+    "SELECT to_regclass('public.finance_operating_postings') IS NOT NULL AS deployed,to_regclass('public.finance_gl_premium_memos') IS NOT NULL AS premiums,to_regclass('public.finance_cycle_suspense_applications') IS NOT NULL AS suspense",
   );
   if (!schema?.deployed) return document;
   if (
@@ -22,6 +22,18 @@ export async function withPostingStatus<
           ? 'VOIDED_OPENING'
           : 'CERTIFIED_OPENING',
         opening_invoice: opening,
+      });
+  }
+  if (type === 'RECEIPT' && schema.suspense) {
+    const [application] = await manager.query(
+      'SELECT d.journal_id,d.candidate_id,d.reference FROM finance_cycle_suspense_applications a JOIN finance_cycle_documents d ON d.id=a.id WHERE a.receipt_id=$1 AND d.company_id=$2',
+      [document.id, document.company_id],
+    );
+    if (application)
+      return Object.assign(document, {
+        accounting_status: 'POSTED',
+        journal_id: application.journal_id,
+        journal_candidate_id: application.candidate_id,
       });
   }
   const [row] = await manager.query(

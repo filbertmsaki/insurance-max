@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { getApiErrorMessage } from '@/lib/api-error';
+import { SettlementForm } from './SettlementForm';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Activity, RefreshCcw } from 'lucide-react';
 
@@ -158,7 +161,37 @@ function getDeclarationId(record: ReinsuranceRecord): string | null {
 export function ReinsuranceWorkbenchPage() {
   const queryClient = useQueryClient();
   const hasPermission = useAuthStore((state) => state.hasPermission);
-  const [view, setView] = useState<View>('treaties');
+  const identity = useAuthStore((state) =>
+    [
+      state.user?.companyId,
+      state.user?.id,
+      state.authorizationContext?.sessionId,
+    ].join('/'),
+  );
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('view') as View;
+  const view: View = [
+    'treaties',
+    'cessions',
+    'settlements',
+    'offers',
+    'recoveries',
+    'capacity',
+  ].includes(requested)
+    ? requested
+    : 'treaties';
+  const setView = (value: View) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('view', value);
+      return next;
+    });
+  const [paymentReferences, setPaymentReferences] = useState<
+    Record<string, string>
+  >({});
+  const [rejectionReasons, setRejectionReasons] = useState<
+    Record<string, string>
+  >({});
   const [offerShares, setOfferShares] = useState<Record<string, string>>({});
   const [settlementNumbers, setSettlementNumbers] = useState<
     Record<string, string>
@@ -211,7 +244,10 @@ export function ReinsuranceWorkbenchPage() {
         submitDeclaration: reinsuranceApi.submitDeclarationToTiramis,
         submitSettlement: reinsuranceApi.submitSettlement,
         approveSettlement: reinsuranceApi.approveSettlement,
-        paySettlement: reinsuranceApi.paySettlement,
+        paySettlement: (id) =>
+          reinsuranceApi.paySettlement(id, paymentReferences[id]),
+        rejectSettlement: (id) =>
+          reinsuranceApi.rejectSettlement(id, rejectionReasons[id]),
       };
 
       if (action === 'submitDeclaration') {
@@ -532,44 +568,106 @@ export function ReinsuranceWorkbenchPage() {
             </>
           )}
           {view === 'settlements' && (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  actionMutation.mutate({
-                    action: 'submitSettlement',
-                    id: record.id,
-                  })
-                }
-              >
-                Submit
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  actionMutation.mutate({
-                    action: 'approveSettlement',
-                    id: record.id,
-                  })
-                }
-              >
-                Approve
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  actionMutation.mutate({
-                    action: 'paySettlement',
-                    id: record.id,
-                  })
-                }
-              >
-                Pay
-              </Button>
-            </>
+            <div className="flex flex-wrap items-center gap-2">
+              {record.status === 'DRAFT' &&
+                hasPermission('reinsurance:settlement-create') && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={actionMutation.isPending}
+                    onClick={() =>
+                      actionMutation.mutate({
+                        action: 'submitSettlement',
+                        id: record.id,
+                      })
+                    }
+                  >
+                    Submit
+                  </Button>
+                )}
+              {record.status === 'SUBMITTED' &&
+                hasPermission('reinsurance:settlement-approve') && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={actionMutation.isPending}
+                      onClick={() =>
+                        actionMutation.mutate({
+                          action: 'approveSettlement',
+                          id: record.id,
+                        })
+                      }
+                    >
+                      Approve
+                    </Button>
+                    <Input
+                      className="w-40"
+                      aria-label="Settlement rejection reason"
+                      placeholder="Reason for rejection"
+                      value={rejectionReasons[record.id] ?? ''}
+                      onChange={(e) =>
+                        setRejectionReasons((all) => ({
+                          ...all,
+                          [record.id]: e.target.value,
+                        }))
+                      }
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={
+                        actionMutation.isPending ||
+                        !rejectionReasons[record.id]?.trim()
+                      }
+                      onClick={() =>
+                        actionMutation.mutate({
+                          action: 'rejectSettlement',
+                          id: record.id,
+                        })
+                      }
+                    >
+                      Reject
+                    </Button>
+                  </>
+                )}
+              {record.status === 'APPROVED' &&
+                hasPermission('reinsurance:settlement-pay') && (
+                  <>
+                    <Input
+                      className="w-40"
+                      aria-label="Settlement bank reference"
+                      placeholder="Bank reference"
+                      maxLength={150}
+                      value={paymentReferences[record.id] ?? ''}
+                      onChange={(e) =>
+                        setPaymentReferences((all) => ({
+                          ...all,
+                          [record.id]: e.target.value,
+                        }))
+                      }
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={actionMutation.isPending}
+                      onClick={() =>
+                        actionMutation.mutate({
+                          action: 'paySettlement',
+                          id: record.id,
+                        })
+                      }
+                    >
+                      {(record.cash_direction ??
+                        (record.settlement_type === 'CLAIM_RECOVERY'
+                          ? 'IN'
+                          : 'OUT')) === 'IN'
+                        ? 'Confirm receipt'
+                        : 'Confirm payment'}
+                    </Button>
+                  </>
+                )}
+            </div>
           )}
           {view === 'recoveries' && (
             <div className="flex min-w-[300px] flex-wrap items-center gap-2">
@@ -727,6 +825,13 @@ export function ReinsuranceWorkbenchPage() {
         </Select>
       </div>
 
+      {view === 'settlements' &&
+        hasPermission('reinsurance:settlement-create') && (
+          <SettlementForm key={identity} identity={identity} />
+        )}
+      {actionMutation.error && (
+        <p role="alert">{getApiErrorMessage(actionMutation.error)}</p>
+      )}
       {view === 'capacity' ? (
         <div className="grid gap-4 lg:grid-cols-[420px_1fr]">
           <Card>

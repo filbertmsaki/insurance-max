@@ -27,6 +27,9 @@ import { TradePayablesController } from '../../src/modules/tenant/finance/payabl
 import { FixedAssetsController } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-assets.controller';
 import { FixedAssetsService } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-assets.service';
 import { CashBankService } from '../../src/modules/tenant/finance/cash-bank/cash-bank.service';
+import { CyclesController } from '../../src/modules/tenant/finance/cycles/cycles.controller';
+import { CyclesService } from '../../src/modules/tenant/finance/cycles/cycles.service';
+import { FiscalDeliveryService } from '../../src/modules/tenant/finance/cycles/fiscal-delivery';
 import { PlanningController } from '../../src/modules/tenant/finance/planning/planning.controller';
 import { PlanningService } from '../../src/modules/tenant/finance/planning/planning.service';
 import { FinancialReportingController } from '../../src/modules/tenant/finance/financial-reporting/financial-reporting.controller';
@@ -56,6 +59,8 @@ import { FinanceOutboxService } from '../../src/modules/tenant/finance/integrati
 import { InvoiceBalanceService } from '../../src/modules/tenant/finance/receivables/outstanding-balances/invoice-balance.service';
 import { PaymentReferenceService } from '../../src/modules/tenant/finance/receivables/payment-transactions/payment-reference.service';
 import { FinancePostingPolicyService } from '../../src/modules/tenant/finance/accounting/posting-rules/finance-posting-policy.service';
+import { ReinsuranceController } from '../../src/modules/tenant/reinsurance/reinsurance.controller';
+import { ReinsuranceSettlementService } from '../../src/modules/tenant/reinsurance/services/reinsurance-settlement.service';
 import { ReinsuranceRecoveryService } from '../../src/modules/tenant/reinsurance/services/reinsurance-recovery.service';
 import { BusinessReferenceService } from '../../src/modules/shared/identifiers/business-reference.service';
 import { IdentifierGeneratorService } from '../../src/modules/shared/identifiers/identifier-generator.service';
@@ -68,6 +73,7 @@ export async function withNewCompany(
   work: (f: Awaited<ReturnType<typeof financeSession>>) => Promise<void>,
   insurer = false,
   assuranceReviewer = false,
+  nativeSettlements = false,
 ) {
   await withFinanceTestDatabase(
     async ({ dataSource: empty }) => {
@@ -107,7 +113,12 @@ export async function withNewCompany(
       });
       await db.initialize();
       try {
-        const session = await financeSession(db, insurer, assuranceReviewer);
+        const session = await financeSession(
+          db,
+          insurer,
+          assuranceReviewer,
+          nativeSettlements,
+        );
         try {
           await work(session);
         } finally {
@@ -151,6 +162,8 @@ async function startFinancePortal(db: DataSource) {
       FixedAssetsController,
       CashBankController,
       FinancialReportingController,
+      CyclesController,
+      ReinsuranceController,
       PlanningController,
       FinanceController,
     ],
@@ -168,6 +181,7 @@ async function startFinancePortal(db: DataSource) {
       IdentifierGeneratorService,
       BusinessReferenceService,
       ReinsuranceRecoveryService,
+      ReinsuranceSettlementService,
       ProductDefinitionHashService,
       FinanceSetupService,
       FinanceSetupConfigurationService,
@@ -185,6 +199,9 @@ async function startFinancePortal(db: DataSource) {
       FixedAssetsService,
       CashBankService,
       FinancialReportingService,
+      CyclesService,
+      FiscalDeliveryService,
+      { provide: 'FIN_CYCLE_POSTING', useExisting: CyclesService },
       PlanningService,
       { provide: 'FIN06_POSTING', useExisting: CashBankService },
       { provide: 'FIN05_POSTING', useExisting: FixedAssetsService },
@@ -296,10 +313,17 @@ async function financeSession(
   db: DataSource,
   insurer = false,
   assuranceReviewer = false,
+  nativeSettlements = false,
 ) {
   const portal = await startFinancePortal(db);
   try {
-    return await provisionCompany(db, portal, insurer, assuranceReviewer);
+    return await provisionCompany(
+      db,
+      portal,
+      insurer,
+      assuranceReviewer,
+      nativeSettlements,
+    );
   } catch (error) {
     await portal.app.close();
     throw error;
@@ -311,6 +335,7 @@ async function provisionCompany(
   { app, signIn, request }: Awaited<ReturnType<typeof startFinancePortal>>,
   insurer: boolean,
   assuranceReviewer: boolean,
+  nativeSettlements: boolean,
 ) {
   const companyType = insurer ? 'INSURANCE_COMPANY' : 'BROKER';
   const adminRoleName = insurer ? 'INSURANCE_ADMIN' : 'BROKER_ADMIN';
@@ -337,7 +362,17 @@ async function provisionCompany(
     "INSERT INTO roles(name,display_name,scope,is_administrative) VALUES($1,'Company administrator','tenant_template',true) ON CONFLICT(name) WHERE company_id IS NULL DO UPDATE SET scope=EXCLUDED.scope,is_administrative=true RETURNING id",
     [adminRoleName],
   );
-  const permissions = Object.values(FinancePermissions);
+  const permissions = [
+    ...Object.values(FinancePermissions),
+    ...(nativeSettlements
+      ? [
+          'reinsurance:read',
+          'reinsurance:settlement-create',
+          'reinsurance:settlement-approve',
+          'reinsurance:settlement-pay',
+        ]
+      : []),
+  ];
   await grantFixturePermissions(db, adminRole.id, [
     ...permissions,
     'update_company_data',
@@ -485,6 +520,13 @@ async function provisionCompany(
         ? [
             FinancePermissions.FOUNDATION_READ,
             FinancePermissions.FOUNDATION_ACCEPT_JOURNAL,
+            ...(nativeSettlements && user === deputy
+              ? [
+                  'reinsurance:read',
+                  'reinsurance:settlement-create',
+                  'data-scope:company-all',
+                ]
+              : []),
             ...(assuranceReviewer
               ? [
                   'data-scope:company-all',
@@ -512,6 +554,19 @@ async function provisionCompany(
     app,
     db,
     call,
+    reinsurance: (
+      user: string,
+      path: string,
+      body?: unknown,
+      status?: number,
+    ) =>
+      request(
+        tokens.get(user)!,
+        body ? 'POST' : 'GET',
+        '/tenant/reinsurance/' + path,
+        body,
+        status,
+      ),
     branchPost: async (
       branch: string,
       path: string,

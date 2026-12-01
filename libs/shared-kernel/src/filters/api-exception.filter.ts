@@ -19,6 +19,15 @@ import {
 import type { RequestWithContext } from '../interfaces';
 import { RequestContextService } from '../context';
 
+const financeConflicts = new Map([
+  ['P0101', 'FINANCE_SETUP_REQUIRED'],
+  ['P0401', 'RECEIVABLES_CONTROL_CONFLICT'],
+  ['P0601', 'CASH_BANK_CONTROL_CONFLICT'],
+  ['P1001', 'INSURANCE_ACCOUNTING_CONTROL_CONFLICT'],
+  ['P1101', 'STATUTORY_CONTROL_CONFLICT'],
+  ['P1201', 'PERIOD_CLOSE_CONFLICT'],
+]);
+
 interface HttpErrorBody {
   statusCode?: number;
   code?: string;
@@ -49,22 +58,14 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (
       exception instanceof Error &&
       'code' in exception &&
-      (exception.code === 'P0101' ||
-        exception.code === 'P0401' ||
-        exception.code === 'P0601')
+      typeof exception.code === 'string'
     ) {
-      exception = new HttpException(
-        {
-          code:
-            exception.code === 'P0601'
-              ? 'CASH_BANK_CONTROL_CONFLICT'
-              : exception.code === 'P0401'
-                ? 'RECEIVABLES_CONTROL_CONFLICT'
-                : 'FINANCE_SETUP_REQUIRED',
-          message: exception.message,
-        },
-        HttpStatus.CONFLICT,
-      );
+      const code = financeConflicts.get(exception.code);
+      if (code)
+        exception = new HttpException(
+          { code, message: exception.message },
+          HttpStatus.CONFLICT,
+        );
     }
     const http = host.switchToHttp();
 

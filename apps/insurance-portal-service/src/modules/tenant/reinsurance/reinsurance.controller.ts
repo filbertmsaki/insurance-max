@@ -18,6 +18,7 @@ import {
   CreateFacultativePlacementDto,
   CreatePolicyCessionDto,
   CreateReinsuranceSettlementDto,
+  ConfirmReinsurancePaymentDto,
   CreateTreatyDto,
   CreateTreatyEligibilityRuleDto,
   CreateTreatyParticipantDto,
@@ -427,6 +428,12 @@ export class ReinsuranceController {
     return this.settlementService.findAll(user, query);
   }
 
+  @Get('settlements/options')
+  @Permissions(ReinsurancePermissions.SETTLEMENT_CREATE)
+  settlementOptions(@CurrentUser() user: AuthenticatedUser) {
+    return this.settlementService.options(user);
+  }
+
   @Post('settlements')
   @Permissions(ReinsurancePermissions.SETTLEMENT_CREATE)
   createSettlement(
@@ -469,7 +476,12 @@ export class ReinsuranceController {
   paySettlement(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ConfirmReinsurancePaymentDto,
   ) {
-    return this.settlementService.confirmPayment(user, id);
+    return this.settlementService.confirmPayment(
+      user,
+      id,
+      dto?.payment_reference,
+    );
   }
 }

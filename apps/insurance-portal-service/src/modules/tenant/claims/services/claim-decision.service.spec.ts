@@ -24,6 +24,8 @@ function makeDecision(overrides: Record<string, unknown> = {}) {
 function makeClaim() {
   return {
     id: 'claim-1',
+    company_id: 'company-1',
+    paid_amount: '0.00',
     liability_status: 'PENDING',
     approved_amount: '0.00',
     claim_stage: ClaimStage.ASSESSMENT,
@@ -32,7 +34,11 @@ function makeClaim() {
   } as any;
 }
 
-function makeHarness(decision: any, claim: any) {
+function makeHarness(
+  decision: any,
+  claim: any,
+  assessment: Record<string, unknown> | null = null,
+) {
   const decisionRepo = {
     createQueryBuilder: () => ({
       setLock: jest.fn().mockReturnThis(),
@@ -55,7 +61,11 @@ function makeHarness(decision: any, claim: any) {
 
   const manager = {
     getRepository: (entity: any) =>
-      entity?.name === 'ClaimDecision' ? decisionRepo : claimRepo,
+      entity?.name === 'ClaimDecision'
+        ? decisionRepo
+        : entity?.name === 'ClaimAssessment'
+          ? { findOne: jest.fn().mockResolvedValue(assessment) }
+          : claimRepo,
   };
 
   const dataSource = {
@@ -78,6 +88,42 @@ function makeHarness(decision: any, claim: any) {
 }
 
 describe('ClaimDecisionService.approve', () => {
+  it('caps an 8,000,000 gross assessment with a 500,000 excess at 7,500,000', async () => {
+    const assessment = {
+      assessment_amount: '8000000',
+      deductible_amount: '500000',
+      approved_claim_amount: '7500000',
+    };
+    const checker = { id: 'checker-user', companyId: 'company-1' } as any;
+    const rejected = makeHarness(
+      makeDecision({
+        amount_admitted: '8000000',
+        assessment_id: 'assessment-1',
+      }),
+      makeClaim(),
+      assessment,
+    );
+    await expect(
+      rejected.service.approve(checker, 'decision-1'),
+    ).rejects.toThrow('net assessment');
+    const allowed = makeHarness(
+      makeDecision({
+        amount_admitted: '7500000',
+        assessment_id: 'assessment-1',
+      }),
+      makeClaim(),
+      assessment,
+    );
+    await expect(
+      allowed.service.approve(checker, 'decision-1'),
+    ).resolves.toMatchObject({
+      decision: {
+        status: ClaimDecisionStatus.APPROVED,
+        amount_admitted: '7500000',
+      },
+      claim: { approved_amount: '7500000' },
+    });
+  });
   it('rejects the maker approving their own decision', async () => {
     const { service } = makeHarness(makeDecision(), makeClaim());
 
