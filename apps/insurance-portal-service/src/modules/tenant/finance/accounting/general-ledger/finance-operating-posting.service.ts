@@ -1,3 +1,4 @@
+import { isPremiumBilling } from '../../taxation/tax-calculation/premium-invoice-tax';
 import {
   ConflictException,
   ForbiddenException,
@@ -186,7 +187,7 @@ export class FinanceOperatingPostingService {
     );
     if (
       kind === 'INVOICE' &&
-      doc.invoice_type === 'PREMIUM' &&
+      isPremiumBilling(doc) &&
       usesInsuranceMeasurement(book)
     ) {
       if (deployment?.action !== 'ENABLE')
@@ -237,11 +238,11 @@ export class FinanceOperatingPostingService {
     const config = book.context;
     const premiumCash =
       kind === 'RECEIPT' &&
-      doc.invoice_type === 'PREMIUM' &&
+      isPremiumBilling(doc) &&
       usesInsuranceMeasurement(book);
     const premiumRefund =
       kind === 'REFUND' &&
-      doc.invoice_type === 'PREMIUM' &&
+      isPremiumBilling(doc) &&
       usesInsuranceMeasurement(book);
     const premiumReceiptRoles = premiumRefund
       ? config.allowedComponents
@@ -276,9 +277,7 @@ export class FinanceOperatingPostingService {
     );
     if (
       matches.length !== 1 ||
-      (kind === 'INVOICE' &&
-        doc.invoice_type === 'PREMIUM' &&
-        config.basis === 'IFRS')
+      (kind === 'INVOICE' && isPremiumBilling(doc) && config.basis === 'IFRS')
     )
       throw new ConflictException(
         'An exact reviewed accounting component for this document and accounting basis is required.',
@@ -854,6 +853,10 @@ export class FinanceOperatingPostingService {
             'Review a dated exchange rate before posting.',
           );
       }
+      const nativeCorrection =
+        p.source_type === 'GL_REVERSAL' &&
+        p.snapshot.originalSourceType === 'REINSURANCE_SETTLEMENT';
+      const bookVoucher = p.source_type.startsWith('GL_') && !nativeCorrection;
       return this.ledger.acceptCandidate(
         actor,
         scope,
@@ -867,12 +870,12 @@ export class FinanceOperatingPostingService {
           transactionDate: p.snapshot.transactionDate,
           mode: 'LIVE',
           source: {
-            kind: p.source_type.startsWith('GL_')
-              ? 'BOOK_VOUCHER'
-              : 'OPERATING_DOCUMENT',
-            reference: p.source_type.startsWith('GL_')
+            kind: bookVoucher ? 'BOOK_VOUCHER' : 'OPERATING_DOCUMENT',
+            reference: bookVoucher
               ? p.snapshot.reference
-              : p.source_id,
+              : nativeCorrection
+                ? p.snapshot.sourceId
+                : p.source_id,
             evidenceHash: p.snapshot_hash,
           },
         },

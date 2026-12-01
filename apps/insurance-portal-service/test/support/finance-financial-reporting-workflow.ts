@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
-import { createTransport } from 'nodemailer';
+import { receiveTestReport } from './finance-smtp-fixture';
 import { PDFDocument } from 'pdf-lib';
 import { Workbook } from 'exceljs';
 import type { SupportingFact } from '@insurance-max/contracts';
@@ -320,8 +320,12 @@ export async function exerciseFinancialReporting(f: Fixture) {
   });
   expect((await view(prior)).issues).toEqual([]);
   await approve(prior);
-  const [product] = await db.query(
-    'SELECT id FROM insurance_products WHERE company_id=$1',
+  const [product, secondProduct] = await db.query(
+    "SELECT id FROM insurance_products WHERE company_id=$1 AND product_code IN ('PROP','MAR') ORDER BY product_code DESC",
+    [f.company],
+  );
+  const [secondDepartment] = await db.query(
+    "SELECT id FROM departments WHERE company_id=$1 AND code='FINQA_OPS'",
     [f.company],
   );
   const dim = {
@@ -335,6 +339,7 @@ export async function exerciseFinancialReporting(f: Fixture) {
     amounts: [string, number][],
     date = f.today,
     accept = true,
+    dimensions = dim,
   ) {
     const candidate = await post(maker, 'foundation/gl/vouchers', {
       input: {
@@ -347,7 +352,7 @@ export async function exerciseFinancialReporting(f: Fixture) {
           role,
           debit: String(Math.max(n, 0)),
           credit: String(Math.max(-n, 0)),
-          dimensions: dim,
+          dimensions,
         })),
       },
     });
@@ -357,6 +362,36 @@ export async function exerciseFinancialReporting(f: Fixture) {
     await post(deputy, url, body);
     return (await post(checker, url, body)).journalId;
   }
+  const allocation = await post(maker, 'foundation/gl/vouchers', {
+    input: {
+      reference: 'FR portfolio cost split',
+      description: 'Allocate shared IT cost to Marine operations',
+      date: f.today,
+      currency: 'TZS',
+      evidence: f.document,
+      lines: [
+        {
+          role: 'INTERNET',
+          debit: '1000',
+          credit: '0',
+          dimensions: {
+            ...dim,
+            PRODUCT: secondProduct.id,
+            DEPARTMENT: secondDepartment.id,
+            COST_CENTRE: 'WEST',
+          },
+        },
+        { role: 'INTERNET', debit: '0', credit: '1000', dimensions: dim },
+      ],
+    },
+  });
+  const allocatePath =
+    'foundation/operating-postings/' + allocation.id + '/approve';
+  await post(deputy, allocatePath, { subjectHash: allocation.hash });
+  const allocated = await post(checker, allocatePath, {
+    subjectHash: allocation.hash,
+  });
+  expect(allocated.journalId).toBeTruthy();
   const j = await voucher('FR sample insurer posting', [
     ['INSURANCE_REVENUE', -2500000000],
     ['SERVICE_COST', 1600000000],
@@ -440,7 +475,10 @@ export async function exerciseFinancialReporting(f: Fixture) {
   expect(
     report.tables.ledger.some((r: any) => r.label === 'FR unapproved journal'),
   ).toBe(false);
-  expect(amount('product', product.id)).toBe('300999900');
+  expect(amount('product', product.id)).toBe('301000900');
+  expect(amount('product', secondProduct.id)).toBe('-1000');
+  expect(amount('department', secondDepartment.id)).toBe('-1000');
+  expect(amount('costCentre', 'WEST')).toBe('-1000');
   expect(
     report.tables.department.find((r: any) => r.key === f.department),
   ).toBeDefined();
@@ -581,17 +619,10 @@ export async function exerciseFinancialReporting(f: Fixture) {
     frequency: 'MONTHLY',
     recipients: [checker],
   });
-  const transport = createTransport({ streamTransport: true, buffer: true }),
-    messages: Buffer[] = [];
+  const messages: Buffer[] = [];
   const mail = {
       sendMail: jest.fn(async (options: any) => {
-        const sent = await transport.sendMail({
-          from: 'finance@example.test',
-          ...options,
-        });
-        if (!Buffer.isBuffer(sent.message))
-          throw Error('Expected a buffered message');
-        messages.push(sent.message);
+        messages.push(await receiveTestReport(options));
       }),
     },
     dist = new FinancialReportDistribution(

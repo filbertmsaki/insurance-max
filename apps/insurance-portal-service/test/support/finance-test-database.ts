@@ -240,10 +240,10 @@ export async function withFinanceTestDatabase<T>(
         'Finance fixture connection identity differs from the owned test database.',
       );
     }
-    if (schema !== 'legacy-journal') {
-      await dataSource.runMigrations({ transaction: 'all' });
-    } else {
+    if (schema === 'legacy-journal') {
       await dataSource.synchronize();
+    } else if (schema !== 'empty') {
+      await dataSource.runMigrations({ transaction: 'all' });
     }
     result = await work({ dataSource, database });
   } catch (error) {

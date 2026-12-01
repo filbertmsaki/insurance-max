@@ -56,27 +56,40 @@ async function main() {
   const argument = process.argv.indexOf('--evidence-dir');
   if (argument >= 0 && !process.argv[argument + 1])
     throw new Error('--evidence-dir requires a directory.');
-  const selected = process.argv.flatMap((arg, index) =>
+  const insurance = process.argv.includes('--insurance-journeys');
+  const journeys = [
+    'claims/claims-lifecycle.e2e-spec.ts',
+    'underwrite/motor-quotation-journey.e2e-spec.ts',
+    'portal/payment-proof-review-lock.e2e-spec.ts',
+    'jobs/returning-rows-jobs.e2e-spec.ts',
+  ];
+  const files = process.argv.flatMap((arg, index) =>
     arg === '--test-file' ? [process.argv[index + 1]] : [],
   );
+  const selected = insurance && !files.length ? journeys : files;
+  const testRoot = insurance ? path.join(__dirname, '..') : __dirname;
   if (
     selected.some(
       (file) =>
         !file ||
-        !/^finance-[a-z-]+\.finance-integration\.ts$/.test(file) ||
-        !fs.existsSync(path.join(__dirname, file)),
+        !(insurance
+          ? journeys.includes(file)
+          : /^finance-[a-z-]+\.finance-integration\.ts$/.test(file)) ||
+        !fs.existsSync(path.join(testRoot, file)),
     )
   )
-    throw new Error(
-      '--test-file requires an existing dedicated Finance integration filename.',
-    );
+    throw Error('Select an existing test file for the chosen finance suite.');
   const nameFlag = process.argv.indexOf('--test-name');
   const testName = nameFlag < 0 ? undefined : process.argv[nameFlag + 1];
   if (nameFlag >= 0 && !testName)
     throw new Error('--test-name requires a Jest test name pattern.');
+  const dateFlag = process.argv.indexOf('--expect-business-date');
+  const expectedDay = dateFlag < 0 ? undefined : process.argv[dateFlag + 1];
+  if (dateFlag >= 0 && !/^\d{4}-\d{2}-\d{2}$/.test(expectedDay ?? ''))
+    throw Error('--expect-business-date requires a date in YYYY-MM-DD format.');
   const timeFlag = process.argv.indexOf('--timeout-ms');
   const testTimeout =
-    timeFlag < 0 ? 600000 : Number(process.argv[timeFlag + 1]);
+    timeFlag < 0 ? 3600000 : Number(process.argv[timeFlag + 1]);
   if (
     !Number.isSafeInteger(testTimeout) ||
     testTimeout < 1000 ||
@@ -111,7 +124,7 @@ async function main() {
     testProcessTimeoutMs: testTimeout,
     testProcessErrorCode: null,
   };
-  function pg(name, args) {
+  function pg(name, args, env = process.env) {
     const log = path.join(evidence, 'postgres-lifecycle.log');
     fs.appendFileSync(log, `${name}\n`);
     const offset = fs.statSync(log).size;
@@ -123,8 +136,9 @@ async function main() {
       // the server's lifetime. It also retains startup failures for review.
       result = spawnSync(path.join(bin, executable(name)), args, {
         stdio: ['ignore', descriptor, descriptor],
+        env,
         windowsHide: true,
-        timeout: 60000,
+        timeout: 150000,
       });
     } finally {
       fs.closeSync(descriptor);
@@ -157,58 +171,121 @@ async function main() {
       '-l',
       path.join(ownedRoot, 'postgres.log'),
       '-o',
-      `-h 127.0.0.1 -p ${port}`,
+      `-h 127.0.0.1 -p ${port}` +
+        (process.platform === 'win32' ? '' : " -c unix_socket_directories=''"),
       '-w',
       '-t',
       '30',
       'start',
     ]);
     record.started = true;
-    const result = spawnSync(
-      process.execPath,
-      [
-        path.join(repo, 'node_modules/jest/bin/jest.js'),
-        '--config',
-        path.join(__dirname, '../jest-finance-integration.json'),
-        '--runInBand',
-        ...(selected.length
-          ? [
-              '--runTestsByPath',
-              ...selected.map((file) => path.join(__dirname, file)),
-            ]
-          : []),
-        ...(testName ? ['--testNamePattern', testName] : []),
-        '--passWithNoTests=false',
-        '--coverage=false',
-        '--cacheDirectory',
-        path.join(ownedRoot, 'jest-cache'),
-        '--json',
-        '--outputFile',
-        path.join(evidence, 'jest-results.json'),
-      ],
-      {
-        cwd: repo,
-        encoding: 'utf8',
-        windowsHide: true,
-        // B12 adds owned-exception databases to the B11 compatibility coverage.
-        timeout: testTimeout,
-        env: {
-          ...process.env,
-          NODE_ENV: 'test',
-          APP_ENV: 'test',
-          FINANCE_TEST_PG_ENABLED: '1',
-          FINANCE_TEST_PG_HOST: '127.0.0.1',
-          FINANCE_TEST_PG_PORT: String(port),
-          FINANCE_TEST_PG_USER: 'finance_test_admin',
-          FINANCE_TEST_PG_PASSWORD: password,
-          FINANCE_TEST_PG_CLUSTER_DIRECTORY: cluster,
+    if (expectedDay) {
+      const nodeDay = new Intl.DateTimeFormat('en-CA', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        timeZone: 'Africa/Dar_es_Salaam',
+      }).format(new Date());
+      const databaseDay = pg(
+        'psql',
+        [
+          '-XAtw',
+          '-h',
+          '127.0.0.1',
+          '-p',
+          String(port),
+          '-U',
+          'finance_test_admin',
+          '-d',
+          'postgres',
+          '-c',
+          "SELECT (clock_timestamp() AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text",
+        ],
+        { ...process.env, PGPASSWORD: password },
+      ).trim();
+      record.businessDate = { expectedDay, nodeDay, databaseDay };
+      if (nodeDay !== expectedDay || databaseDay !== expectedDay)
+        throw Error(
+          'The application and private PostgreSQL clocks must both match --expect-business-date.',
+        );
+    }
+    const testLog = fs.openSync(path.join(evidence, 'jest-run.log'), 'w');
+    let result;
+    try {
+      result = spawnSync(
+        process.execPath,
+        [
+          path.join(repo, 'node_modules/jest/bin/jest.js'),
+          '--config',
+          path.join(
+            __dirname,
+            insurance ? '../jest-e2e.json' : '../jest-finance-integration.json',
+          ),
+          '--runInBand',
+          ...(selected.length
+            ? [
+                '--runTestsByPath',
+                ...selected.map((file) => path.join(testRoot, file)),
+              ]
+            : []),
+          ...(testName ? ['--testNamePattern', testName] : []),
+          '--passWithNoTests=false',
+          '--coverage=false',
+          '--cacheDirectory',
+          path.join(ownedRoot, 'jest-cache'),
+          '--json',
+          '--outputFile',
+          path.join(evidence, 'jest-results.json'),
+        ],
+        {
+          cwd: repo,
+          stdio: ['ignore', testLog, testLog],
+          windowsHide: true,
+          // B12 adds owned-exception databases to the B11 compatibility coverage.
+          timeout: testTimeout,
+          env: {
+            ...process.env,
+            NODE_ENV: 'test',
+            APP_ENV: 'test',
+            FINANCE_TEST_PG_ENABLED: '1',
+            FINANCE_TEST_PG_HOST: '127.0.0.1',
+            FINANCE_TEST_PG_PORT: String(port),
+            FINANCE_TEST_PG_USER: 'finance_test_admin',
+            FINANCE_TEST_PG_PASSWORD: password,
+            ...(insurance
+              ? {
+                  NODE_ENV: 'test',
+                  APP_ENV: 'test',
+                  DB_HOST: '127.0.0.1',
+                  DB_PORT: String(port),
+                  DB_USERNAME: 'finance_test_admin',
+                  DB_PASSWORD: password,
+                  DB_SSL: 'false',
+                  DB_LOGGING: 'false',
+                  TEST_DB_ADMIN_DATABASE: 'postgres',
+                  TIRAMIS_BASE_URL: 'http://127.0.0.1:9',
+                  SMTP_HOST: '127.0.0.1',
+                  SMTP_PORT: '9',
+                }
+              : {}),
+            FINANCE_TEST_PG_BIN: bin,
+            FINANCE_TEST_BROWSER_DIR: process.argv.includes(
+              '--browser-journeys',
+            )
+              ? evidence
+              : '',
+            FINANCE_TEST_RESTORE_DIR: process.argv.includes(
+              '--restore-rehearsal',
+            )
+              ? evidence
+              : '',
+            FINANCE_TEST_PG_CLUSTER_DIRECTORY: cluster,
+          },
         },
-      },
-    );
-    fs.writeFileSync(
-      path.join(evidence, 'jest-run.log'),
-      (result.stdout || '') + (result.stderr || ''),
-    );
+      );
+    } finally {
+      fs.closeSync(testLog);
+    }
     record.testExitCode = result.status ?? 1;
     record.testProcessErrorCode = result.error?.code ?? null;
     if (result.error)
@@ -225,7 +302,24 @@ async function main() {
     // Only this invocation's private cluster. No stale/global DB cleanup.
     if (fs.existsSync(path.join(cluster, 'postmaster.pid'))) {
       try {
-        pg('pg_ctl', ['-D', cluster, '-m', 'fast', '-w', '-t', '30', 'stop']);
+        try {
+          pg('pg_ctl', ['-D', cluster, '-m', 'fast', '-w', '-t', '60', 'stop']);
+        } catch (shutdownError) {
+          if (fs.existsSync(path.join(cluster, 'postmaster.pid'))) {
+            pg('pg_ctl', [
+              '-D',
+              cluster,
+              '-m',
+              'immediate',
+              '-w',
+              '-t',
+              '90',
+              'stop',
+            ]);
+          } else if (!record.started) {
+            throw shutdownError;
+          }
+        }
         record.stopped = true;
       } catch (error) {
         record.cleanupError = error.message;

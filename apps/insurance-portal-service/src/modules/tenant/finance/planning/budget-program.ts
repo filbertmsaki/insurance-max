@@ -364,6 +364,7 @@ export async function normalizePlan(
     }
   } else if (kind === 'BUDGET' || kind === 'TEMPLATE') {
     let source = raw.lines;
+    let typeId = raw.typeId;
     if (raw.template) {
       const [t] = await m.query(
         "SELECT body FROM finance_plan_documents WHERE id=$1 AND book_id=$2 AND kind='TEMPLATE' AND state='APPROVED'",
@@ -371,13 +372,14 @@ export async function normalizePlan(
       );
       if (!t) bad('Choose an approved template.');
       source = source ?? t.body.lines;
+      typeId ??= t.body.typeId;
     }
     const lines = await validateLines(m, b, source, scale);
     body = { lines, template: raw.template ?? null };
-    if (raw.typeId) {
+    if (typeId) {
       const [type] = await m.query(
         "SELECT id,body FROM finance_plan_documents WHERE id=$1 AND book_id=$2 AND kind='TYPE' AND state='APPROVED'",
-        [id(raw.typeId), b.book_id],
+        [id(typeId), b.book_id],
       );
       if (!type || lines.some((l) => l.category !== type.body.category))
         bad('Choose an approved type matching the budget lines.');

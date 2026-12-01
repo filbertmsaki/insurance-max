@@ -1,3 +1,4 @@
+import { isPremiumBilling } from '../../taxation/tax-calculation/premium-invoice-tax';
 import type { EntityManager } from 'typeorm';
 import { DecimalUtil } from '../../../../shared/finance/decimal.util';
 import {
@@ -418,7 +419,7 @@ export async function prepareAr(
           reference.toUpperCase() === i.invoice_no.toUpperCase())
       )
         conflict('The underlying billing transaction already has an invoice.');
-      data.memo = i.invoice_type === 'PREMIUM' && usesInsuranceMeasurement(b);
+      data.memo = isPremiumBilling(i) && usesInsuranceMeasurement(b);
       if (data.memo) {
         if (
           !(
@@ -459,7 +460,7 @@ export async function prepareAr(
           conflict('The application exceeds the open invoice.');
         pair(
           'advance',
-          i.invoice_type === 'PREMIUM' && usesInsuranceMeasurement(b)
+          isPremiumBilling(i) && usesInsuranceMeasurement(b)
             ? 'premiumCash'
             : 'ar',
         );
@@ -477,8 +478,7 @@ export async function prepareAr(
           DecimalUtil.value(i.balance_amount).lt(amount)
         )
           conflict('Choose another open invoice with sufficient balance.');
-        const premium =
-          i.invoice_type === 'PREMIUM' && usesInsuranceMeasurement(b);
+        const premium = isPremiumBilling(i) && usesInsuranceMeasurement(b);
         if (!!credit.data.memo !== premium)
           conflict(
             'Apply credits within the same premium measurement or trade control population.',
@@ -497,7 +497,7 @@ export async function prepareAr(
       }
     } else if (k === 'WRITE_OFF') {
       const i = await invoice(v.invoiceId);
-      if (i.invoice_type === 'PREMIUM' && usesInsuranceMeasurement(b))
+      if (isPremiumBilling(i) && usesInsuranceMeasurement(b))
         conflict('Premium derecognition requires an insurance measurement.');
       const loss = await invoiceLossAt(m, b, i.id, date);
       if (
@@ -517,7 +517,7 @@ export async function prepareAr(
       data.target = covered.neg().toFixed();
     } else if (k === 'IMPAIRMENT') {
       const i = await invoice(v.invoiceId);
-      if (i.invoice_type === 'PREMIUM' && usesInsuranceMeasurement(b))
+      if (isPremiumBilling(i) && usesInsuranceMeasurement(b))
         conflict(
           'This premium belongs to the insurance measurement population.',
         );

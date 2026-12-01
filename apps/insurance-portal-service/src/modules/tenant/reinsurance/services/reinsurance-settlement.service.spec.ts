@@ -35,7 +35,12 @@ function makeHarness(settlement: any) {
 
   const scopeService = {
     assertRequestedBranchAllowed: jest.fn(),
-    resolve: jest.fn().mockReturnValue({ companyId: 'company-1' }),
+    resolve: jest.fn().mockReturnValue({
+      companyId: 'company-1',
+      canViewAllBranches: true,
+      allowedBranchIds: [],
+      ownRecordsOnly: false,
+    }),
   };
 
   const referenceService = {
@@ -77,12 +82,39 @@ function makeHarness(settlement: any) {
     audit as any,
   );
 
-  return { service, financeJournalService, manager, readSettlement, audit };
+  return {
+    service,
+    financeJournalService,
+    manager,
+    readSettlement,
+    audit,
+    scopeService,
+  };
 }
 
 describe('ReinsuranceSettlementService', () => {
   const submitter = { id: 'maker-user', companyId: 'company-1' } as any;
   const approver = { id: 'checker-user', companyId: 'company-1' } as any;
+
+  it('requires a company-wide grant to approve or pay a branchless historical settlement', async () => {
+    const { service, scopeService, financeJournalService } =
+      makeHarness(makeSettlement());
+    scopeService.resolve.mockReturnValue({
+      companyId: 'company-1',
+      canViewAllBranches: false,
+      allowedBranchIds: ['assigned-branch'],
+      ownRecordsOnly: false,
+    });
+    await expect(
+      service.approve(approver, 'settlement-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.confirmPayment(approver, 'settlement-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(
+      financeJournalService.postReinsuranceSettlement,
+    ).not.toHaveBeenCalled();
+  });
 
   it.each(['IN', 'OUT'] as const)(
     'records a net settlement in its declared %s cash direction',

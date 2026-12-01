@@ -107,7 +107,12 @@ export async function createAppointedBook(
     throw new BadRequestException(
       'Select up to nine additional company journal reviewers.',
     );
-  const staffIds = [user.id, input.preparerUserId, ...additional];
+  const preparers = input.additionalPreparerUserIds ?? [];
+  if (!Array.isArray(preparers) || !preparers.every(setupUuid))
+    throw new BadRequestException(
+      'Select active company members as additional journal preparers.',
+    );
+  const staffIds = [user.id, input.preparerUserId, ...preparers, ...additional];
   if (new Set(staffIds).size !== staffIds.length)
     throw new BadRequestException(
       'Assign each appointment to a different person.',
@@ -156,7 +161,7 @@ export async function createAppointedBook(
   const persons = new Set<string>();
   for (const staff of people) {
     const releaseOfficer = staff.id === user.id;
-    const reviewer = staff.id !== input.preparerUserId;
+    const reviewer = releaseOfficer || additional.includes(staff.id);
     const known = await m.query(
       'SELECT DISTINCT natural_person_id FROM finance_foundation_identity_bindings WHERE source_user_id=$1',
       [staff.id],
@@ -183,7 +188,7 @@ export async function createAppointedBook(
       VALUES($1,$2,$3,$4,$5,$6,statement_timestamp(),$7::date,$8,$4)`,
       [...args, company.id],
     );
-    if (releaseOfficer || !reviewer)
+    if (releaseOfficer || staff.id === input.preparerUserId)
       await m.query(
         `INSERT INTO finance_configuration_authorities(tenant_id,legal_entity_id,book_id,subject_id,natural_person_id,authority_reference,valid_from,valid_to,state,permission)
       VALUES($1,$2,$3,$4,$5,$6,statement_timestamp(),$7::date,'ENABLED',$8)`,

@@ -9,20 +9,29 @@ import { QuotationApprovalPolicyService } from '../../src/modules/tenant/quotati
 import { normalizeApprovalPolicy } from '../../src/modules/tenant/quotations/approval-policy/quotation-approval-policy';
 import { UnderwriteQuotationCommandService } from '../../src/modules/tenant/underwrite/common/underwrite-quotation-command.service';
 import { FinanceCommandService } from '../../src/modules/tenant/finance/receivables/payment-transactions/finance-command.service';
-import { FinancePostingPolicyService } from '../../src/modules/tenant/finance/accounting/posting-rules/finance-posting-policy.service';
+
 import { QuotationStatusTransitionAction } from '../../src/modules/tenant/quotations/enums/quotation-status-transition-action.enum';
 import { UnderwriteQueryService } from '../../src/modules/tenant/underwrite/common/underwrite-query.service';
 import { FleetRegisterService } from '../../src/modules/tenant/underwrite/fleet/fleet-register.service';
 import { TiramisClientService } from '../../src/modules/tiramis/services/tiramis-client.service';
 import { TiramisIntegrationService } from '../../src/modules/tenant/tiramis-integration/tiramis-integration.service';
 import { motorJourneyPayload } from '../support/motor-journey-payload';
-import { provisionSyntheticJournalAccounts } from '../support/synthetic-journal-accounts';
+
+import { PremiumLedgerService } from '../../src/modules/tenant/regulatory-compliance/services/premium-ledger.service';
+import { PremiumLevyReturnService } from '../../src/modules/tenant/regulatory-compliance/services/premium-levy-return.service';
+import { DecimalUtil } from '../../src/modules/shared/finance/decimal.util';
+import { CancellationService } from '../../src/modules/tenant/policy-transactions/services/cancellation.service';
+import { PolicyTransactionLifecycleService } from '../../src/modules/tenant/policy-transactions/services/policy-transaction-lifecycle.service';
+import { PolicyTransactionApplyService } from '../../src/modules/tenant/policy-transactions/services/policy-transaction-apply.service';
+import { fixtureBank } from '../support/finance-bank-observation-fixture';
+import { approveOperationalInsurer } from '../support/finance-approved-book';
 
 jest.setTimeout(180_000);
 
 /** Real migrated database and application services. External gateway cases are added below; no working database is used. */
 describe('Single Motor and Fleet business acceptance (real database)', () => {
   let app: INestApplication;
+  let book: Awaited<ReturnType<typeof approveOperationalInsurer>>;
   let db: DataSource;
   let quotations: QuotationsService;
   let commands: UnderwriteQuotationCommandService;
@@ -45,11 +54,7 @@ describe('Single Motor and Fleet business acceptance (real database)', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      // Posting-policy activation is tested separately from this synthetic journey.
-      .overrideProvider(FinancePostingPolicyService)
-      .useValue({ requireEligible: jest.fn().mockResolvedValue(undefined) })
-      .compile();
+    }).compile();
     app = module.createNestApplication();
     await app.init();
     db = app.get(DataSource);
@@ -62,7 +67,6 @@ describe('Single Motor and Fleet business acceptance (real database)', () => {
       )
     )[0];
     if (!product) throw new Error('Seeded motor product missing');
-    await provisionSyntheticJournalAccounts(db, product.company_id);
     const branch = (
       await db.query(
         `SELECT b.id, s.sale_point_code FROM branches b JOIN tiramis_sale_points s ON s.branch_id=b.id WHERE b.company_id=$1 AND s.is_default AND s.is_active LIMIT 1`,
@@ -134,8 +138,10 @@ describe('Single Motor and Fleet business acceptance (real database)', () => {
     }
     maker = await actor('maker');
     checker = await actor('checker');
+    book = await approveOperationalInsurer(db, product.company_id, [maker.id]);
   });
   afterAll(async () => {
+    await book?.session.app.close();
     await app?.close();
   });
   afterEach(() => jest.restoreAllMocks());
@@ -234,6 +240,7 @@ describe('Single Motor and Fleet business acceptance (real database)', () => {
     if (invoice.status === 'DRAFT')
       invoice = await finance.issue(maker, invoice.id, {
         expected_state_version: invoice.state_version,
+        finance_dimensions: { BRANCH: fx.branchId, COST_CENTRE: 'HQ' },
         idempotency_key: randomUUID(),
       });
     expect(invoice.status).toBe('ISSUED');
@@ -269,6 +276,15 @@ describe('Single Motor and Fleet business acceptance (real database)', () => {
     };
     await finance.allocate(maker, receipt.id, allocation);
     await finance.allocate(maker, receipt.id, allocation);
+    const journal = await book.approveNative(receipt.id, 'RECEIPT');
+    const [balance] = await db.query(
+      'SELECT sum(transaction_debit)::float debit,sum(transaction_credit)::float credit FROM finance_foundation_lines WHERE journal_id=$1',
+      [journal],
+    );
+    expect(balance).toEqual({
+      debit: Number(invoice.total_amount),
+      credit: Number(invoice.total_amount),
+    });
   }
 
   async function submitAndIssue(
@@ -387,6 +403,224 @@ describe('Single Motor and Fleet business acceptance (real database)', () => {
       });
     }
     expect((await row(journey.id)).tira_status).toBe('SUCCESS');
+    return policies[0].id as string;
+  }
+
+  async function cancelPaidPolicy(policyId: string, invoice: string) {
+    const [policy] = await db.query(
+      'SELECT (start_date+1)::text effective FROM policies WHERE company_id=$1 AND id=$2',
+      [fx.companyId, policyId],
+    );
+    const service = app.get(CancellationService),
+      lifecycle = app.get(PolicyTransactionLifecycleService);
+    const request = {
+      effective_date: policy.effective,
+      reason_type: 'CUSTOMER_REQUEST' as const,
+      reason: 'Customer requested cancellation',
+      idempotency_key: randomUUID(),
+    };
+    const tx = await service.create(maker, policyId, request);
+    expect((await service.create(maker, policyId, request)).id).toBe(tx.id);
+    const completed = await service.complete(maker, tx.id);
+    if (completed.approval_required) {
+      await lifecycle.submitForApproval(fx.companyId, tx.id, {
+        changedBy: maker.id,
+      });
+      await lifecycle.approveTransaction(fx.companyId, tx.id, {
+        changedBy: checker.id,
+      });
+    }
+    await lifecycle.startSubmission(fx.companyId, tx.id, {
+      changedBy: maker.id,
+    });
+    await lifecycle.markSubmissionAccepted(fx.companyId, tx.id, {
+      changedBy: checker.id,
+    });
+    const apply = app.get(PolicyTransactionApplyService);
+    const applied = await apply.applyCancellation(fx.companyId, tx.id);
+    expect((await apply.applyCancellation(fx.companyId, tx.id)).id).toBe(
+      applied.id,
+    );
+    const [issued] = await db.query(
+      "SELECT v.id,(v.policy_snapshot#>>'{totals,basicPremium}')::text premium,p.issue_date::text AS day FROM policy_versions v JOIN policies p ON p.id=v.policy_id WHERE p.company_id=$1 AND p.id=$2 AND v.version_number=1",
+      [fx.companyId, policyId],
+    );
+    const population = app.get(PremiumLedgerService);
+    const summarize = () =>
+      population.summarizeGrossPremium(
+        fx.companyId,
+        issued.day,
+        policy.effective,
+        'TZS',
+      );
+    const total = await summarize();
+    const sourceRows = total.population.filter((r) => r.policy === policyId);
+    expect(sourceRows).toHaveLength(2);
+    const retained = DecimalUtil.value(issued.premium).minus(
+      String(applied.pricing_snapshot?.unearnedPremium),
+    );
+    expect(
+      sourceRows
+        .reduce((sum, row) => sum.plus(row.amount!), DecimalUtil.value(0))
+        .eq(retained),
+    ).toBe(true);
+    const [legacy] = await db.query(
+      "INSERT INTO premium_ledger_entries(company_id,policy_id,entry_type,transaction_date,period_year,period_month,gross_written_premium,source_id) VALUES($1,$2,'NEW_POLICY',$3,extract(year from $3::date),extract(month from $3::date),$4,$5) RETURNING id",
+      [fx.companyId, policyId, issued.day, issued.premium, issued.id],
+    );
+    expect((await summarize()).populationHash).toBe(total.populationHash);
+    await db.query(
+      'UPDATE premium_ledger_entries SET gross_written_premium=gross_written_premium+1 WHERE id=$1',
+      [legacy.id],
+    );
+    await expect(summarize()).rejects.toThrow('Reconcile the original policy');
+    await db.query(
+      'UPDATE premium_ledger_entries SET gross_written_premium=gross_written_premium-1 WHERE id=$1',
+      [legacy.id],
+    );
+    await db.query(
+      "UPDATE premium_ledger_entries SET currency='USD' WHERE id=$1",
+      [legacy.id],
+    );
+    await expect(summarize()).rejects.toThrow('Reconcile the original policy');
+    await expect(
+      population.summarizeGrossPremium(
+        fx.companyId,
+        issued.day,
+        policy.effective,
+        'USD',
+      ),
+    ).rejects.toThrow('Reconcile the original policy');
+    await db.query(
+      "UPDATE premium_ledger_entries SET currency='TZS' WHERE id=$1",
+      [legacy.id],
+    );
+    const levyRule = await book.post(book.session.maker, 'cycles/documents', {
+      input: {
+        kind: 'TAX_RULE',
+        day: issued.day,
+        currency: 'TZS',
+        reference: 'MOTOR-LEVY-ACCEPTANCE',
+        dimensions: { BRANCH: book.branches[0].id, COST_CENTRE: 'HQ' },
+        evidence: book.session.document,
+        fields: {
+          code: 'MOTOR-LEVY',
+          family: 'LEVY',
+          method: 'PERCENT',
+          rate: '2',
+          recoverable: '0',
+          ends: policy.effective,
+          basis: 'EXCLUSIVE',
+          rounding: 'DOWN',
+          authority: 'TIRA',
+          legalReference: 'Acceptance test policy',
+          jurisdiction: 'TZ',
+          applies: 'GROSS_WRITTEN_PREMIUM',
+          roles: {
+            payable: 'TRADE_AP',
+            receivable: 'PREPAID',
+            expense: 'TAX_COST',
+            counterparty: 'CLEARING',
+          },
+        },
+      },
+    });
+    await book.post(
+      book.session.checker,
+      'cycles/documents/' + levyRule.id + '/review',
+      {
+        input: { action: 'APPROVE' },
+        reason: 'Verify test levy and currency precision',
+      },
+    );
+    const [form] = await db.query(
+      "INSERT INTO regulatory_return_definitions(code,name,generator_key,frequency,is_premium_levy) VALUES('MOTOR-TEST-LEVY','Motor test return','PREMIUM_LEVY','MONTHLY',true) RETURNING id",
+    );
+    const [filing] = await db.query(
+      "INSERT INTO regulatory_returns(company_id,definition_id,return_no,period_start,period_end,currency,currency_code) VALUES($1,$2,$3,$4,$5,'TZS','TZS') RETURNING id",
+      [
+        fx.companyId,
+        form.id,
+        'LEVY-' + randomUUID(),
+        issued.day,
+        policy.effective,
+      ],
+    );
+    const levy = app.get(PremiumLevyReturnService);
+    const first = await levy.calculate(maker, filing.id, {});
+    expect(first.regulatory_return.data?.premium_levy).toMatchObject({
+      population_hash: total.populationHash,
+      gross_premium: total.gross_premium,
+    });
+    expect(Number(first.levy_return.levy_amount)).toBe(
+      Number(
+        DecimalUtil.value(total.gross_premium)
+          .mul('0.02')
+          .toDecimalPlaces(2, 1),
+      ),
+    );
+    const attempts = await Promise.all([
+      levy.calculate(maker, filing.id, {}),
+      levy.calculate(maker, filing.id, {}),
+    ]);
+    expect(attempts.map((r) => r.levy_return.id)).toEqual([
+      first.levy_return.id,
+      first.levy_return.id,
+    ]);
+    await db.query(
+      "UPDATE regulatory_returns SET status='APPROVED' WHERE id=$1",
+      [filing.id],
+    );
+    await expect(levy.calculate(maker, filing.id, {})).rejects.toThrow(
+      'before review',
+    );
+    await expect(
+      levy.addAdjustment(maker, filing.id, {
+        amount: '1',
+        description: 'Late correction',
+        evidence_reference: 'TEST',
+      }),
+    ).rejects.toThrow('before review');
+    const refunds = await db.query(
+      "SELECT * FROM finance_refunds WHERE company_id=$1 AND policy_id=$2 AND source_type='CANCELLATION' AND source_record_id=$3",
+      [fx.companyId, policyId, tx.id],
+    );
+    expect(refunds).toHaveLength(1);
+    const refund = refunds[0];
+    expect(refund).toMatchObject({
+      invoice_id: invoice,
+      status: 'REQUESTED',
+      settlement_account_code: '112001',
+    });
+    expect(Number(refund.amount)).toBeGreaterThan(0);
+    expect(Number(refund.amount)).toBe(Number(applied.return_premium));
+    const approval = { idempotency_key: randomUUID() };
+    await expect(
+      finance.approveRefund(maker, refund.id, approval),
+    ).rejects.toThrow('requester');
+    await finance.approveRefund(checker, refund.id, approval);
+    const bank = fixtureBank(db, fx.companyId, book.scope.bookId, '112001');
+    try {
+      const payment = {
+        idempotency_key: randomUUID(),
+        settlement_observation: await bank.observe('REFUND', refund.id),
+      };
+      const paid = await finance.payRefund(maker, refund.id, payment);
+      expect((await finance.payRefund(maker, refund.id, payment)).id).toBe(
+        paid.id,
+      );
+      const journal = await book.approveNative(refund.id, 'REFUND');
+      const lines = await db.query(
+        'SELECT role_code role,transaction_debit::float debit,transaction_credit::float credit FROM finance_foundation_lines WHERE journal_id=$1 ORDER BY transaction_debit DESC',
+        [journal],
+      );
+      expect(lines).toEqual([
+        { role: 'LRC', debit: Number(refund.amount), credit: 0 },
+        { role: 'CRDB', debit: 0, credit: Number(refund.amount) },
+      ]);
+    } finally {
+      bank.restore();
+    }
   }
 
   function changePremium(body: any, fleet: boolean) {
@@ -431,7 +665,8 @@ describe('Single Motor and Fleet business acceptance (real database)', () => {
         await pay(journey.invoice);
         expect((await row(journey.id)).payment_status).toBe('PAID');
         await quotations.replace(fx.companyId, journey.id, journey.body, maker);
-        await submitAndIssue(journey, fleet);
+        const issuedPolicy = await submitAndIssue(journey, fleet);
+        if (!fleet) await cancelPaidPolicy(issuedPolicy, journey.invoice.id);
         if (fleet) {
           const register = app.get(FleetRegisterService);
           const first = await register.syncFromQuotation(

@@ -27,6 +27,7 @@ import { assetReport } from '../assets/fixed-assets/fixed-asset-reports';
 import { Money, invalid, cashMappingIssues } from './report-validation';
 import { documentDimensionFields } from '../foundation/finance-setup/finance-operating-dimensions';
 import { statements } from './report-statements';
+import { filedTaxRows } from './report-tax-filings';
 import {
   supportingFacts,
   supportingEvidence,
@@ -446,6 +447,15 @@ export async function capture(
   );
   const rates = Object.fromEntries(quotes.map((q) => [q.currency, q.rate]));
   const scale = b.context.currencyScales[trial.currency];
+  tables.tax.push(
+    ...supportingAmounts(
+      await filedTaxRows(m, b.book_id, from, to),
+      trial.currency,
+      rates,
+      scale,
+      issues,
+    ),
+  );
   for (const section of supportingSections) {
     if (b.book_role !== 'PRIMARY')
       tables[section] = supportingRows(section, facts, from, to);

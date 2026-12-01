@@ -1,3 +1,4 @@
+import { closingCheck } from './finance-close-check-fixture';
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
 import { restoreLeaseLife } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-asset-leases';
@@ -356,10 +357,49 @@ export async function exerciseFixedAssets(f: {
   expect(swap.plan.asset.cost).toBe(improvement.plan.asset.cost);
   await finish('REVERSE', 'AST-000001', { original: swap.id });
   await finish('REVERSE', 'AST-000001', { original: improvement.id });
-  await finish('ASSIGN', 'AST-000001', { custodian: maker });
-  await finish('VERIFY', 'AST-000001', {
+  const originalCustody = await finish('ASSIGN', 'AST-000001', {
+    custodian: maker,
+  });
+  const transferredCustody = await finish('ASSIGN', 'AST-000001', {
+    custodian: deputy,
+  });
+  const custody = (await call(checker, root + '?' + q)).documents.filter(
+    (d: any) =>
+      d.code === 'AST-000001' && d.kind === 'ASSIGN' && d.state === 'POSTED',
+  );
+  expect(
+    custody.map((d: any) => [
+      d.id,
+      d.plan.asset.custodian,
+      d.input.evidence.id,
+    ]),
+  ).toEqual([
+    [transferredCustody.id, deputy, evidence.id],
+    [originalCustody.id, maker, evidence.id],
+  ]);
+  const missing = await finish('VERIFY', 'AST-000001', {
+    result: 'MISSING',
+    note: 'Serial absent during physical count',
+  });
+  await post(
+    maker,
+    root,
+    {
+      input: input('VERIFY', 'AST-000001', {
+        result: 'FOUND',
+        note: 'No inspection reference',
+      }),
+    },
+    409,
+  );
+  const found = await finish('VERIFY', 'AST-000001', {
+    resolvesVerification: missing.reference,
     result: 'FOUND',
     note: 'Serial inspected',
+  });
+  expect(found.plan.asset.verified).toMatchObject({
+    result: 'FOUND',
+    resolves: missing.reference,
   });
   await finish('MAINTENANCE_PLAN', 'AST-000001', {
     due: f.today,
@@ -597,6 +637,8 @@ export async function exerciseFixedAssets(f: {
       evidence,
       codes: ['AST-000002'],
     };
+    const closeEvidence = await closingCheck(f, q, run.date, dim);
+    await closeEvidence.blocked('ASSETS', /AST-000002 has depreciation due/);
     const [dep] = await post(maker, root + '/depreciation-run', { input: run });
     expect(
       (await post(maker, root + '/depreciation-run', { input: run }))[0].id,
@@ -606,6 +648,9 @@ export async function exerciseFixedAssets(f: {
     });
     const cand = await post(maker, root + '/' + dep.id + '/post', {});
     const jid = await ledger(cand.candidate_id);
+    expect(
+      (await closeEvidence.section('ASSETS')).issues.join(' '),
+    ).not.toMatch(/AST-000002 has depreciation due/);
     const lines = await db.query(
       'SELECT role_code,functional_debit,functional_credit FROM finance_foundation_lines WHERE journal_id=$1 ORDER BY line_key',
       [jid],
@@ -1040,6 +1085,38 @@ export async function exerciseFixedAssets(f: {
       sourceLine: 'L2',
       note: 'Approved sale',
     });
+    const retirement = {
+      date: f.today,
+      note: 'Damaged network equipment approved for retirement',
+    };
+    const dayBeforeRetirement = shiftDay(f.today, -1);
+    if (monthEnd(later) < dayBeforeRetirement) {
+      const blocked = await post(
+        maker,
+        root,
+        { input: input('WRITE_OFF', 'AST-AFTER', retirement) },
+        409,
+      );
+      expect(blocked.error.message).toMatch(
+        /outstanding monthly depreciation/i,
+      );
+    }
+    for (
+      let closingDay = monthEnd(later);
+      closingDay < dayBeforeRetirement;
+      closingDay = monthEnd(shiftDay(closingDay, 1))
+    ) {
+      await finish('DEPRECIATE', 'AST-AFTER', { date: closingDay });
+    }
+    const writtenOff = await finish('WRITE_OFF', 'AST-AFTER', retirement);
+    const reportAt = (to: string) =>
+      call(checker, root + '/reports?' + q + '&from=' + start + '&to=' + to);
+    const statusAt = async (day: string) =>
+      (await reportAt(day)).assets.find((a: any) => a.code === 'AST-AFTER')
+        ?.status;
+    expect(await statusAt(shiftDay(f.today, -1))).toBe('ACTIVE');
+    expect(await statusAt(f.today)).toBe('WRITTEN_OFF');
+    expect(writtenOff.journal_id).toBeTruthy();
     expect(disposed.plan.asset.status).toBe('DISPOSED');
     expect(await branchBalances(disposed.journal_id)).toEqual(balanced);
   }

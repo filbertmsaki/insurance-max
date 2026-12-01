@@ -39,6 +39,23 @@ function makeService() {
   const assessmentRepository = makeRepository();
   const levyRepository = makeRepository();
   const lineRepository = makeRepository();
+  const repositories: Record<string, ReturnType<typeof makeRepository>> = {
+    RegulatoryReturn: returnRepository,
+    RegulatoryObligationInstance: instanceRepository,
+    RegulatoryAuthorityProfile: authorityRepository,
+    RegulatoryLevyRule: levyRuleRepository,
+    RegulatoryLevyAssessment: assessmentRepository,
+    PremiumLevyReturn: levyRepository,
+    PremiumLevyReturnLine: lineRepository,
+  };
+  const manager = {
+    getRepository: (entity: { name: string }) => repositories[entity.name],
+  };
+  Object.assign(returnRepository, {
+    manager: {
+      transaction: (work: (m: typeof manager) => unknown) => work(manager),
+    },
+  });
   const premiumLedgerService = {
     summarizeGrossPremium: jest
       .fn()
@@ -152,7 +169,7 @@ describe('PremiumLevyReturnService', () => {
     expect(result.regulatory_return.status).toBe(
       RegulatoryReturnStatus.CALCULATED,
     );
-    expect(result.regulatory_return.data.premium_levy).toEqual(
+    expect(result.regulatory_return.data?.premium_levy).toEqual(
       expect.objectContaining({
         gross_premium: '100000.00',
         adjustments_amount: '500.00',
@@ -298,7 +315,9 @@ describe('PremiumLevyReturnService', () => {
   });
 
   it('persists adjustment lines with required evidence', async () => {
-    const { service, levyRepository, lineRepository } = makeService();
+    const { service, returnRepository, levyRepository, lineRepository } =
+      makeService();
+    returnRepository.findOne.mockResolvedValue({ ...regulatoryReturn });
     levyRepository.findOne.mockResolvedValue({
       id: 'levy-return-1',
       company_id: 'company-1',

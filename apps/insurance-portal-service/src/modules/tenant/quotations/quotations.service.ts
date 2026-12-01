@@ -5273,6 +5273,15 @@ export class QuotationsService {
     return factors;
   }
 
+  private pricingTaxCode(value: unknown): string {
+    const code = typeof value === 'string' ? value.trim().toUpperCase() : '';
+    if (!code)
+      throw new BadRequestException(
+        'A tax code is required for each selected quotation tax. Correct the tax selection before pricing.',
+      );
+    return code;
+  }
+
   private pricingExemptions(
     taxes: ReadonlyArray<{
       tax_code: string;
@@ -5284,7 +5293,7 @@ export class QuotationsService {
     return taxes
       .filter((t) => t.is_tax_exempted === 'Y' || t.is_tax_exempted === true)
       .map((t) => ({
-        tax_code: t.tax_code.trim().toUpperCase(),
+        tax_code: this.pricingTaxCode(t.tax_code),
         type: t.tax_exemption_type?.trim() ?? '',
         reference: t.tax_exemption_reference?.trim() ?? '',
       }));
@@ -5312,7 +5321,7 @@ export class QuotationsService {
     return [
       ...new Set(
         (risk.taxes_charged ?? [])
-          .map((tax) => tax.tax_code.trim().toUpperCase())
+          .map((tax) => this.pricingTaxCode(tax.tax_code))
           .filter(Boolean),
       ),
     ];
@@ -5385,7 +5394,7 @@ export class QuotationsService {
     const activeTaxes = await this.taxesService.list(companyId, true);
     const defaultTax = activeTaxes.find((tax) => tax.is_default);
     const taxByCode = new Map(
-      activeTaxes.map((tax) => [tax.tax_code.trim().toUpperCase(), tax]),
+      activeTaxes.map((tax) => [this.pricingTaxCode(tax.tax_code), tax]),
     );
 
     for (const entry of this.resolveEntries(payload)) {
@@ -5505,7 +5514,7 @@ export class QuotationsService {
 
     return [
       {
-        tax_code: defaultTax.tax_code.trim().toUpperCase(),
+        tax_code: this.pricingTaxCode(defaultTax.tax_code),
         is_tax_exempted: (useBooleanExemptionFlag ? false : 'N') as unknown as
           | 'Y'
           | 'N',
@@ -5538,7 +5547,7 @@ export class QuotationsService {
 
     const header = this.resolveHeader(payload);
     const codes = (addon.taxes_charged ?? [])
-      .map((t) => t.tax_code.trim().toUpperCase())
+      .map((t) => this.pricingTaxCode(t.tax_code))
       .filter(Boolean);
     const exemptions = this.pricingExemptions(addon.taxes_charged);
     const day =
@@ -5563,7 +5572,7 @@ export class QuotationsService {
     );
     addon.taxes_charged = await Promise.all(
       (addon.taxes_charged ?? []).map(async (tax) => {
-        const code = tax.tax_code.trim().toUpperCase();
+        const code = this.pricingTaxCode(tax.tax_code);
         if (!code) return tax;
         if (seenCodes.has(code)) {
           throw new BadRequestException(
@@ -5683,7 +5692,7 @@ export class QuotationsService {
         tax.is_tax_exempted === 'Y'
           ? 0
           : (result.charges?.find(
-              (c) => c.charge_code === tax.tax_code.trim().toUpperCase(),
+              (c) => c.charge_code === this.pricingTaxCode(tax.tax_code),
             )?.computed_amount ??
             roundMoney(premiumAfterDiscount * tax.tax_rate)),
     }));
@@ -6101,7 +6110,7 @@ export class QuotationsService {
     const seenCodes = new Set<string>();
     context.risk.taxes_charged = (context.risk.taxes_charged ?? []).map(
       (tax) => {
-        const code = tax.tax_code.trim().toUpperCase();
+        const code = this.pricingTaxCode(tax.tax_code);
         if (seenCodes.has(code))
           throw new BadRequestException(
             'Tax ' +
@@ -8363,7 +8372,7 @@ export class QuotationsService {
             quotation.cover_note?.cover_note_start_date,
           ),
           tax_exemptions: exemptions,
-          tax_codes: taxes.map((t) => t.tax_code),
+          tax_codes: taxes.map((t) => this.pricingTaxCode(t.tax_code)),
           basic_premium: premiumBeforeDiscount,
           gross_premium: premiumBeforeDiscount,
           net_premium: premiumAfterDiscount,
@@ -8371,7 +8380,7 @@ export class QuotationsService {
       : null;
     const recalculatedTaxes = taxes.map((tax) => {
       const charge = recomputed?.charges.find(
-        (c) => c.charge_code === tax.tax_code.trim().toUpperCase(),
+        (c) => c.charge_code === this.pricingTaxCode(tax.tax_code),
       );
       if (!charge)
         throw new BadRequestException(
@@ -10097,7 +10106,7 @@ export class QuotationsService {
         taxRepository.create({
           risk_id: risk.id,
           sequence_no: index + 1,
-          tax_code: tax.tax_code.trim().toUpperCase(),
+          tax_code: this.pricingTaxCode(tax.tax_code),
           is_tax_exempted: tax.is_tax_exempted,
           tax_exemption_type: tax.tax_exemption_type?.trim() ?? null,
           tax_exemption_reference: tax.tax_exemption_reference?.trim() ?? null,
@@ -10176,7 +10185,7 @@ export class QuotationsService {
         taxRepository.create({
           addon_id: addon.id,
           sequence_no: index + 1,
-          tax_code: tax.tax_code.trim().toUpperCase(),
+          tax_code: this.pricingTaxCode(tax.tax_code),
           is_tax_exempted: tax.is_tax_exempted,
           tax_exemption_type: tax.tax_exemption_type?.trim() ?? null,
           tax_exemption_reference: tax.tax_exemption_reference?.trim() ?? null,

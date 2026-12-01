@@ -28,6 +28,7 @@ import { PolicyTransaction } from '../entities/policy-transaction.entity';
 import { PolicyTransactionEvent } from '../entities/policy-transaction-event.entity';
 import { PolicyCancellation } from '../entities/policy-cancellation.entity';
 import { PolicyTransactionEligibilityService } from './policy-transaction-eligibility.service';
+import { policyCurrencyScale } from './policy-currency-scale';
 import { CancellationPricingService } from './cancellation-pricing.service';
 import { PolicyTransactionLifecycleService } from './policy-transaction-lifecycle.service';
 import { PolicyTransactionInvoiceService } from './policy-transaction-invoice.service';
@@ -186,6 +187,11 @@ export class CancellationService {
 
       const refundablePremiumBase = this.resolveRefundablePremiumBase(policy);
       const pricing = this.pricingService.calculate({
+        currencyScale: await policyCurrencyScale(
+          manager,
+          policy.company_id,
+          policy.currency,
+        ),
         policyStartDate: policy.start_date,
         policyEndDate: policy.end_date,
         cancellationEffectiveDate: dto.effective_date,

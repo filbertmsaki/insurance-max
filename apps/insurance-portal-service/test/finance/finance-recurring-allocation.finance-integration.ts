@@ -1,3 +1,4 @@
+import { allocationTestDate } from '../support/finance-test-calendar';
 import {
   createPublicKey,
   generateKeyPairSync,
@@ -56,8 +57,14 @@ describe('dedicated recurring allocation worker', () => {
         [hq, east, west, company],
       );
       const [map] = await f.source.query(
-        `INSERT INTO finance_legal_entity_source_maps(tenant_id,legal_entity_id,source_system,source_company_id,legal_role,business_profile,mapping_version,valid_from,valid_to,state) VALUES($1,$2,'INSURANCE_PORTAL_FINANCE',$3,'INSURER','GENERAL_INSURER',1,'2026-01-01','2027-01-01','DRAFT') RETURNING id`,
-        [f.tenantId, f.scope.legalEntityId, company],
+        `INSERT INTO finance_legal_entity_source_maps(tenant_id,legal_entity_id,source_system,source_company_id,legal_role,business_profile,mapping_version,valid_from,valid_to,state) VALUES($1,$2,'INSURANCE_PORTAL_FINANCE',$3,'INSURER','GENERAL_INSURER',1,$4,$5,'DRAFT') RETURNING id`,
+        [
+          f.tenantId,
+          f.scope.legalEntityId,
+          company,
+          allocationTestDate(f.calendar.start, -10, 1),
+          f.calendar.end,
+        ],
       );
       const assoc = await config.createDraft(
         f.maker,
@@ -66,8 +73,8 @@ describe('dedicated recurring allocation worker', () => {
           kind: 'SOURCE_ASSOCIATIONS',
           key: 'WORKER-SOURCE',
           version: 1,
-          effectiveFrom: '2026-01-01',
-          effectiveTo: '2027-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -10, 1),
+          effectiveTo: f.calendar.end,
           dependencyRefs: [],
           sourceMapIds: [map.id],
         },
@@ -98,8 +105,8 @@ describe('dedicated recurring allocation worker', () => {
             productIds: [],
           },
         },
-        '2026-01-01',
-        '2027-01-01',
+        allocationTestDate(f.calendar.start, -10, 1),
+        f.calendar.end,
         true,
       );
       const master = await config.createDraft(
@@ -109,8 +116,8 @@ describe('dedicated recurring allocation worker', () => {
           kind: 'DIMENSIONS',
           key: 'WORKER-MASTER',
           version: 1,
-          effectiveFrom: '2026-01-01',
-          effectiveTo: '2027-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -10, 1),
+          effectiveTo: f.calendar.end,
           dependencyRefs: [],
           payload: masterPayload,
         },
@@ -138,8 +145,8 @@ describe('dedicated recurring allocation worker', () => {
           kind: 'DIMENSIONS',
           key: 'RECURRING-RULE',
           version: 1,
-          effectiveFrom: '2026-01-01',
-          effectiveTo: '2027-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -10, 1),
+          effectiveTo: f.calendar.end,
           dependencyRefs: [],
           payload: {
             schema: 'FINANCE_ALLOCATION_RULE_V1',
@@ -179,8 +186,8 @@ describe('dedicated recurring allocation worker', () => {
           kind: 'DIMENSIONS',
           key: 'RECURRING-SCHEDULE',
           version: 1,
-          effectiveFrom: '2026-11-01',
-          effectiveTo: '2027-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, 0, 1),
+          effectiveTo: f.calendar.end,
           dependencyRefs: [],
           payload: {
             schema: 'FINANCE_ALLOCATION_SCHEDULE_V2',
@@ -206,7 +213,7 @@ describe('dedicated recurring allocation worker', () => {
           kind: 'DIMENSIONS',
           key: 'RULE',
           version: 1,
-          effectiveFrom: '2026-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -10, 1),
           dependencyRefs: [],
           payload: rule.payload,
         }),
@@ -216,7 +223,7 @@ describe('dedicated recurring allocation worker', () => {
           kind: 'DIMENSIONS',
           key: 'SCHEDULE',
           version: 1,
-          effectiveFrom: '2026-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -10, 1),
           dependencyRefs: [],
           payload: schedule.payload,
         }),
@@ -235,10 +242,20 @@ describe('dedicated recurring allocation worker', () => {
         ],
       );
       const scheduler = new FinanceAllocationSchedulerService(f.source);
-      expect(await scheduler.runDue(stranger, '2026-11-15')).toEqual([]);
-      expect((await scheduler.runDue(worker, '2026-11-15'))[0].state).toBe(
-        'HELD',
-      );
+      expect(
+        await scheduler.runDue(
+          stranger,
+          allocationTestDate(f.calendar.start, 0, 15),
+        ),
+      ).toEqual([]);
+      expect(
+        (
+          await scheduler.runDue(
+            worker,
+            allocationTestDate(f.calendar.start, 0, 15),
+          )
+        )[0].state,
+      ).toBe('HELD');
       await config.submit(
         f.maker,
         f.scope,
@@ -615,12 +632,17 @@ describe('dedicated recurring allocation worker', () => {
           else process.env[name] = previous[name];
         }
       }
-      expect((await scheduler.runDue(worker, '2026-11-14'))[0].state).toBe(
-        'NOT_DUE',
-      );
+      expect(
+        (
+          await scheduler.runDue(
+            worker,
+            allocationTestDate(f.calendar.start, 0, 14),
+          )
+        )[0].state,
+      ).toBe('NOT_DUE');
       const concurrent = await Promise.all([
-        scheduler.runDue(worker, '2026-11-16'),
-        scheduler.runDue(worker, '2026-11-16'),
+        scheduler.runDue(worker, allocationTestDate(f.calendar.start, 0, 16)),
+        scheduler.runDue(worker, allocationTestDate(f.calendar.start, 0, 16)),
       ]);
       expect(concurrent.map((result) => result[0].state).sort()).toEqual([
         'CREATED',
@@ -630,7 +652,7 @@ describe('dedicated recurring allocation worker', () => {
         'SELECT *, occurrence_date::text AS day FROM finance_allocation_preview_occurrences',
       );
       expect(occurrence).toMatchObject({
-        day: '2026-11-15',
+        day: allocationTestDate(f.calendar.start, 0, 15),
         worker_subject_id: worker,
         authority_id: authority.id,
       });
@@ -642,6 +664,11 @@ describe('dedicated recurring allocation worker', () => {
         ),
       ).toContain(occurrence.id);
       const { lines: _lines, ...candidateTemplate } = f.input();
+      candidateTemplate.accountingDate = allocationTestDate(
+        f.calendar.start,
+        0,
+        15,
+      );
       candidateTemplate.decimalScale = 2;
       const allocation = {
         sourceBranch: hq,
@@ -749,8 +776,8 @@ describe('dedicated recurring allocation worker', () => {
           kind: 'DIMENSIONS',
           key: 'RECOVERY-SCHEDULE',
           version: 1,
-          effectiveFrom: '2026-08-01',
-          effectiveTo: '2027-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -3, 1),
+          effectiveTo: f.calendar.end,
           dependencyRefs: [],
           payload: schedule.payload,
         },
@@ -785,17 +812,22 @@ describe('dedicated recurring allocation worker', () => {
       );
       for (let n = 0; n < 4; n++)
         expect(
-          (await scheduler.runDue(recoveryWorker, '2026-11-20'))[0].state,
+          (
+            await scheduler.runDue(
+              recoveryWorker,
+              allocationTestDate(f.calendar.start, 0, 20),
+            )
+          )[0].state,
         ).toBe('CREATED');
       const recovered = await f.source.query(
         `SELECT occurrence_date::text AS date FROM finance_allocation_preview_occurrences WHERE schedule_release_id=$1 ORDER BY occurrence_date`,
         [recovery.id],
       );
       expect(recovered.map((row: { date: string }) => row.date)).toEqual([
-        '2026-08-15',
-        '2026-09-15',
-        '2026-10-15',
-        '2026-11-15',
+        allocationTestDate(f.calendar.start, -3, 15),
+        allocationTestDate(f.calendar.start, -2, 15),
+        allocationTestDate(f.calendar.start, -1, 15),
+        allocationTestDate(f.calendar.start, 0, 15),
       ]);
       for (const branch of [hq, east, west]) {
         expect(
@@ -820,9 +852,14 @@ describe('dedicated recurring allocation worker', () => {
         `UPDATE branches SET status='inactive' WHERE id=$1`,
         [hq],
       );
-      expect((await scheduler.runDue(worker, '2026-12-16'))[0].state).toBe(
-        'HELD',
-      );
+      expect(
+        (
+          await scheduler.runDue(
+            worker,
+            allocationTestDate(f.calendar.start, 1, 16),
+          )
+        )[0].state,
+      ).toBe('HELD');
       await f.source.query(`UPDATE branches SET status='active' WHERE id=$1`, [
         hq,
       ]);
@@ -830,7 +867,12 @@ describe('dedicated recurring allocation worker', () => {
         "UPDATE finance_allocation_worker_authorities SET state='REVOKED',revoked_at=statement_timestamp() WHERE id=$1",
         [authority.id],
       );
-      expect(await scheduler.runDue(worker, '2026-12-16')).toEqual([]);
+      expect(
+        await scheduler.runDue(
+          worker,
+          allocationTestDate(f.calendar.start, 1, 16),
+        ),
+      ).toEqual([]);
       expect(
         (
           await f.source.query(

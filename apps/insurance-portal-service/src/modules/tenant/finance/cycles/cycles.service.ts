@@ -210,6 +210,13 @@ export class CyclesService {
                 "SELECT id,invoice_no label FROM invoices WHERE company_id=$1 AND status IN ('ISSUED','PARTIALLY_PAID','PAID') ORDER BY invoice_no",
                 [b.company_id],
               );
+        const policies =
+          area === 'statutory'
+            ? await m.query(
+                'SELECT p.id,p.policy_no label FROM policies p JOIN policy_versions v ON v.company_id=p.company_id AND v.policy_id=p.id AND v.version_number=1 WHERE p.company_id=$1 AND v.regulatory_reference IS NOT NULL ORDER BY p.policy_no',
+                [b.company_id],
+              )
+            : [];
         const counterparties =
           area !== 'insurance'
             ? []
@@ -234,6 +241,7 @@ export class CyclesService {
           today: calendar.today,
           registers: await cycleRegisters(m, b.book_id, area),
           invoices,
+          policies,
           deposits,
           incomingMethods:
             area === 'insurance' ? incomingPaymentMethods(b) : [],

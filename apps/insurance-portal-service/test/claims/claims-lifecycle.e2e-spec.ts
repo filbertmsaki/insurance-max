@@ -17,11 +17,12 @@ import { TiramisSubmissionTrackingRepository } from '../../src/modules/tiramis/r
 import { TiramisBusinessRecordSyncService } from '../../src/modules/tiramis/services/tiramis-business-record-sync.service';
 import { TiramisClientService } from '../../src/modules/tiramis/services/tiramis-client.service';
 import { FinanceJournalService } from '../../src/modules/tenant/finance/accounting/journal-entries/finance-journal.service';
-import { FinancePostingPolicyService } from '../../src/modules/tenant/finance/accounting/posting-rules/finance-posting-policy.service';
-import { provisionSyntheticJournalAccounts } from '../support/synthetic-journal-accounts';
+
 import { DocumentStorageService } from '../../src/modules/tenant/insurance-documents/document-storage.service';
 import { ClaimFxGovernanceService } from '../../src/modules/tenant/claims/services/claim-fx-governance.service';
 import type { AuthenticatedUser } from '@insurance-max/portal-shared/interfaces/authenticated-user.interface';
+
+import { approveOperationalInsurer } from '../support/finance-approved-book';
 
 jest.setTimeout(300_000);
 
@@ -38,6 +39,7 @@ jest.setTimeout(300_000);
  */
 describe('Claims lifecycle with mock TIRA (real database)', () => {
   let app: INestApplication;
+  let book: Awaited<ReturnType<typeof approveOperationalInsurer>>;
   let dataSource: DataSource;
   let tracking: TiramisSubmissionTrackingRepository;
   let recordSync: TiramisBusinessRecordSyncService;
@@ -159,6 +161,16 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
         `${method.toUpperCase()} ${path} → ${response.status}: ${JSON.stringify(response.body)}`,
       );
     }
+    const transfer = path.match(
+      /^\/disbursements\/([^/]+)\/(confirm|reverse)$/,
+    );
+    if (transfer && response.status < 300)
+      await book.approveNative(
+        transfer[1],
+        transfer[2] === 'confirm'
+          ? 'CLAIM_DISBURSEMENT'
+          : 'CLAIM_DISBURSEMENT_REVERSAL',
+      );
     return response.body?.data ?? response.body;
   }
 
@@ -257,12 +269,7 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      // These claims lifecycle tests exercise journal transactions, not policy activation.
-      // Finance posting authorization has dedicated integration tests.
-      .overrideProvider(FinancePostingPolicyService)
-      .useValue({ requireEligible: jest.fn().mockResolvedValue(undefined) })
-      .compile();
+    }).compile();
 
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api', {
@@ -320,14 +327,14 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
         LIMIT 1`,
     );
     companyId = insurer[0].id;
-    await provisionSyntheticJournalAccounts(dataSource, companyId);
     const branch = await dataSource.query(
       `SELECT id FROM branches WHERE company_id = $1 AND status = 'active' ORDER BY created_at ASC LIMIT 1`,
       [companyId],
     );
     branchId = branch[0].id;
     const product = await dataSource.query(
-      `SELECT id, category_id FROM insurance_products LIMIT 1`,
+      `SELECT id, category_id FROM insurance_products WHERE company_id=$1 AND product_code='SP014001000000' LIMIT 1`,
+      [companyId],
     );
 
     const customer = await dataSource.query(
@@ -380,6 +387,7 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
     policyId = await createPolicy(`POL-CLM-A-${suffix}`);
     otherPolicyId = await createPolicy(`POL-CLM-B-${suffix}`);
 
+    const originators: string[] = [];
     for (const [label, role] of [
       ['Officer', 'CLAIMS_OFFICER'],
       ['Manager', 'CLAIMS_MANAGER'],
@@ -388,8 +396,13 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
       ['FinanceConfirmer', 'CLAIMS_MANAGER'],
       ['Assessor', 'CLAIMS_ASSESSOR'],
     ] as const) {
-      await addMembership(await createUser(label), companyId, branchId, role);
+      const user = await createUser(label);
+      await addMembership(user, companyId, branchId, role);
+      if (['Finance', 'FinanceConfirmer'].includes(label))
+        originators.push(user);
     }
+
+    book = await approveOperationalInsurer(dataSource, companyId, originators);
 
     // A claims officer of another insurer must never see this company's claims.
     const other = await dataSource.query(
@@ -474,6 +487,7 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
 
   afterAll(async () => {
     jest.restoreAllMocks();
+    await book?.session.app.close();
     await app?.close();
   });
 
@@ -897,7 +911,7 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
         converted_amount: '520000.00',
       });
       const [reverseJournal] = await dataSource.query(
-        `SELECT count(*)::int AS count FROM finance_journal_entries WHERE source_id=$1 AND source_type='CLAIM_DISBURSEMENT_REVERSAL'`,
+        `SELECT count(*)::int AS count FROM finance_operating_postings p JOIN finance_foundation_journals j ON j.candidate_id=p.candidate_id AND j.mode='LIVE' WHERE p.source_id=$1 AND p.source_type='CLAIM_DISBURSEMENT_REVERSAL'`,
         [payout.id],
       );
       expect(reverseJournal.count).toBe(1);
@@ -1313,7 +1327,7 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
       'post',
       `/disbursements/${disbursement.id}/confirm`,
       {
-        payment_method: 'EFT / bank transfer',
+        payment_method: 'EFT',
         provider_reference: `FT${suffix}`,
       },
       [403],
@@ -1323,7 +1337,7 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
       'post',
       `/disbursements/${disbursement.id}/confirm`,
       {
-        payment_method: 'EFT / bank transfer',
+        payment_method: 'EFT',
         provider_reference: `FT${suffix}`,
       },
     );
@@ -1370,7 +1384,7 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
     expect(Number(claim.paid_amount)).toBe(400000);
     expect(claim.status).toBe('PARTIALLY_PAID');
     const [journal] = await dataSource.query(
-      `SELECT count(*)::int AS count FROM finance_journal_entries WHERE source_id = $1 AND source_type = 'CLAIM_DISBURSEMENT_REVERSAL'`,
+      `SELECT count(*)::int AS count FROM finance_operating_postings p JOIN finance_foundation_journals j ON j.candidate_id=p.candidate_id AND j.mode='LIVE' WHERE p.source_id=$1 AND p.source_type='CLAIM_DISBURSEMENT_REVERSAL'`,
       [disbursement.id],
     );
     expect(journal.count).toBe(1);
@@ -1423,7 +1437,7 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
     let claim = await claimDetail(claimId);
     expect(Number(claim.paid_amount)).toBe(850000);
     const [posted] = await dataSource.query(
-      `SELECT count(*)::int AS count FROM finance_journal_entries WHERE source_id = $1 AND source_type = 'CLAIM_DISBURSEMENT'`,
+      `SELECT count(*)::int AS count FROM finance_operating_postings p JOIN finance_foundation_journals j ON j.candidate_id=p.candidate_id AND j.mode='LIVE' WHERE p.source_id=$1 AND p.source_type='CLAIM_DISBURSEMENT'`,
       [second.id],
     );
     expect(posted.count).toBe(1);
@@ -1487,5 +1501,54 @@ describe('Claims lifecycle with mock TIRA (real database)', () => {
       },
     );
     expect(closed.status).toBe('CLOSED');
+  });
+  it('reconciles native salvage, subrogation, contribution and other recoveries to posted cash', async () => {
+    for (const kind of ['SALVAGE', 'SUBROGATION', 'CONTRIBUTION', 'OTHER']) {
+      const recovery = await call(
+        managerToken,
+        'post',
+        '/' + claimId + '/recoveries',
+        { recovery_type: kind, expected_amount: '19.50' },
+      );
+      await call(
+        managerToken,
+        'post',
+        '/recoveries/' + recovery.id + '/request',
+      );
+      await call(
+        financeConfirmerToken,
+        'post',
+        '/recoveries/' + recovery.id + '/record-receipt',
+        { received_amount: '12.50', notes: 'Bank receipt ' + kind },
+      );
+      const [event] = await dataSource.query(
+        "SELECT id FROM claim_events WHERE company_id=$1 AND claim_id=$2 AND subject_id=$3 AND event_type='RECOVERY_RECEIPT_RECORDED'",
+        [companyId, claimId, recovery.id],
+      );
+      const journal = await book.approveNative(
+        event.id,
+        'CLAIM_RECOVERY_RECEIPT',
+      );
+      const [balance] = await dataSource.query(
+        'SELECT sum(transaction_debit)::float debit,sum(transaction_credit)::float credit FROM finance_foundation_lines WHERE journal_id=$1',
+        [journal],
+      );
+      expect(balance).toEqual({ debit: 12.5, credit: 12.5 });
+      await call(
+        managerToken,
+        'post',
+        '/recoveries/' + recovery.id + '/write-off',
+        { reason: 'Documented unrecoverable residual' },
+      );
+      const [closed] = await dataSource.query(
+        'SELECT status,expected_amount::float expected,received_amount::float received FROM claim_recoveries WHERE id=$1',
+        [recovery.id],
+      );
+      expect(closed).toMatchObject({
+        status: 'WRITTEN_OFF',
+        expected: 19.5,
+        received: 12.5,
+      });
+    }
   });
 });

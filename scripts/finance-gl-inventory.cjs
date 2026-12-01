@@ -30,7 +30,7 @@ async function inventory(client) {
     const {
       rows: [schema],
     } = await client.query(
-      "SELECT to_regclass('public.finance_operating_setups') IS NOT NULL fin01,to_regclass('public.finance_gl_deployments') IS NOT NULL fin02,to_regclass('public.finance_gl_premium_memos') IS NOT NULL gl_completion,to_regclass('public.finance_gl_schedule_holds') IS NOT NULL AND to_regclass('public.finance_gl_fx_opening_sets') IS NOT NULL gl_period_balances",
+      "SELECT to_regclass('public.finance_operating_setups') IS NOT NULL fin01,to_regclass('public.finance_gl_deployments') IS NOT NULL fin02,to_regclass('public.finance_gl_premium_memos') IS NOT NULL gl_completion,to_regclass('public.finance_gl_schedule_holds') IS NOT NULL AND to_regclass('public.finance_gl_fx_opening_sets') IS NOT NULL gl_period_balances,to_regclass('public.finance_cb_statement_lines') IS NOT NULL AND to_regclass('public.reinsurance_settlements') IS NOT NULL reinsurance_cash,to_regprocedure('public.finance_cycle_manages_periods(uuid)') IS NOT NULL AS close_controls",
     );
     const { rows: companies } = await client.query(
       'SELECT id,name,company_type FROM companies ORDER BY name,id',
@@ -43,6 +43,55 @@ async function inventory(client) {
           'Install FIN-01 after inventory and approve the company primary book.',
         );
         continue;
+      }
+      c.closeCalendars = schema.close_controls
+        ? (
+            await client.query(
+              `SELECT b.book_id,b.book_role,finance_cycle_manages_periods(b.book_id) AS formal_closing,
+            p.period_code,p.starts_on::text,p.ends_before::text,p.state,p.revision,
+            cal.id AS approved_calendar,cal.data->>'owner' AS close_owner,cal.data->>'deadline' AS deadline
+          FROM finance_operating_setups b
+          LEFT JOIN finance_foundation_periods p ON p.book_id=b.book_id AND p.mode='LIVE' AND p.period_kind='REGULAR'
+          LEFT JOIN finance_cycle_documents cal ON cal.book_id=b.book_id AND cal.kind='CALENDAR' AND cal.state='APPROVED'
+            AND cal.data->>'period'=p.id::text AND (cal.data->>'revision')::int=p.revision
+          WHERE b.company_id=$1 AND b.withdrawn_at IS NULL ORDER BY b.book_role,b.book_id,p.starts_on`,
+              [c.id],
+            )
+          ).rows
+        : null;
+      if (schema.reinsurance_cash) {
+        const { rows } = await client.query(
+          `WITH cash AS (
+          SELECT s.id,s.settlement_no,s.currency,s.settlement_account_code account,s.paid_amount,
+            upper(btrim(s.payment_reference)) reference,(to_jsonb(s)->>'bank_statement_line_id')::uuid link,
+            coalesce(to_jsonb(s)->>'cash_direction',CASE WHEN s.settlement_type='CLAIM_RECOVERY' THEN 'IN' ELSE 'OUT' END) direction
+          FROM reinsurance_settlements s WHERE s.company_id=$1 AND s.status='PAID' AND s.deleted_at IS NULL
+            AND NOT EXISTS(SELECT 1 FROM finance_cb_accounts a JOIN finance_operating_setups cfg ON cfg.book_id=a.book_id
+                           WHERE cfg.company_id=$1 AND a.account_code=s.settlement_account_code AND a.currency=s.currency AND a.kind='TILL' AND s.payment_method='CASH')
+            AND (s.payment_method IS DISTINCT FROM 'CASH' OR to_jsonb(s)->>'bank_statement_line_id' IS NOT NULL
+                 OR EXISTS(SELECT 1 FROM finance_cb_accounts a JOIN finance_operating_setups cfg ON cfg.book_id=a.book_id
+                            WHERE cfg.company_id=$1 AND a.account_code=s.settlement_account_code AND a.currency=s.currency AND a.kind IN ('BANK','WALLET')))
+            AND NOT EXISTS(SELECT 1 FROM finance_operating_postings op JOIN finance_foundation_journals j ON j.candidate_id=op.candidate_id AND j.mode='LIVE'
+              JOIN finance_foundation_journals rev ON rev.reversal_of=j.id AND rev.mode='LIVE' WHERE op.company_id=$1 AND op.source_type='REINSURANCE_SETTLEMENT' AND op.source_id=s.id)
+        ), candidates AS (
+          SELECT c.*,l.id line,abs(l.amount) capacity FROM cash c LEFT JOIN LATERAL(
+            SELECT l.id,l.amount FROM finance_cb_statement_lines l JOIN finance_cb_statements s ON s.id=l.statement_id
+            JOIN finance_cb_accounts a ON a.id=s.account_id WHERE EXISTS(SELECT 1 FROM finance_operating_setups cfg WHERE cfg.book_id=a.book_id AND cfg.company_id=$1)
+              AND s.withdrawn_id IS NULL AND a.account_code=c.account AND a.currency=c.currency AND
+              ((c.link IS NOT NULL AND c.link=l.id) OR (c.link IS NULL AND upper(btrim(l.reference))=c.reference AND (l.amount>0)=(c.direction='IN')))
+          ) l ON true
+        ), measured AS (
+          SELECT *,count(line) OVER(PARTITION BY id) matches,sum(paid_amount) OVER(PARTITION BY line) allocated FROM candidates
+        ) SELECT settlement_no,currency,account,reference,paid_amount::text,line,capacity::text,allocated::text,
+            CASE WHEN matches=0 THEN 'NO_BANK_MOVEMENT' WHEN matches>1 THEN 'AMBIGUOUS_REFERENCE' ELSE 'EXCESS_ALLOCATION' END issue
+          FROM measured WHERE matches<>1 OR allocated>capacity ORDER BY account,currency,settlement_no,line`,
+          [c.id],
+        );
+        c.reinsuranceBankExceptions = rows;
+        if (rows.length)
+          c.required.push(
+            'Reconcile the listed reinsurance settlements to the original bank movements before cutover.',
+          );
       }
       const {
         rows: [b],

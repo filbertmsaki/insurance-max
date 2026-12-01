@@ -271,6 +271,12 @@ export function present(
     rates[c] = new Money(r).times(spec.closingRate).toFixed();
   rates[pack.currency] = spec.closingRate;
   rates[spec.currency] = '1';
+  const filingRows = (pack.tables.tax ?? [])
+    .filter((r) => r.key.startsWith('filing/'))
+    .map((r) => ({ ...r, supportingRate: undefined }));
+  tables.tax.push(
+    ...supportingAmounts(filingRows, spec.currency, rates, scale, issues),
+  );
   for (const section of supportingSections)
     tables[section] = supportingAmounts(
       (pack.tables[section] ?? []).map((r) => ({

@@ -1,3 +1,4 @@
+import { isPremiumBilling } from '../taxation/tax-calculation/premium-invoice-tax';
 import { CYCLE_ROLES } from '@insurance-max/contracts';
 import {
   usesInsuranceMeasurement,
@@ -268,7 +269,7 @@ export async function insurancePlan(w: Work) {
       stale('Allocation exceeds the remaining unidentified deposit.');
     const i = await one(
       w,
-      `SELECT id,invoice_no,customer_id,invoice_type,balance_amount::text,branch_id FROM invoices WHERE company_id=$1 AND id=$2 AND currency=$3 AND status IN ('ISSUED','PARTIALLY_PAID') AND issued_at::date<=$4 FOR UPDATE`,
+      `SELECT id,invoice_no,customer_id,invoice_type,source_type,balance_amount::text,branch_id FROM invoices WHERE company_id=$1 AND id=$2 AND currency=$3 AND status IN ('ISSUED','PARTIALLY_PAID') AND issued_at::date<=$4 FOR UPDATE`,
       [b.company_id, uid(f.source, 'invoice'), v.currency, v.day],
       'outstanding invoice',
     );
@@ -282,7 +283,7 @@ export async function insurancePlan(w: Work) {
     )
       stale('The invoice branch or available balance differs.');
     const credit =
-      i.invoice_type === 'PREMIUM' && usesInsuranceMeasurement(b)
+      isPremiumBilling(i) && usesInsuranceMeasurement(b)
         ? roles.premiumLiability
         : roles.receivable;
     return result(
@@ -361,21 +362,36 @@ export async function insurancePlan(w: Work) {
             ['PREMIUM', 'REFUND', 'COMMISSION', 'REMITTANCE'] as const,
             'statement item',
           );
+    const sourceQuote = `coalesce(i.quotation_id, CASE WHEN i.source_type='QUOTATION' THEN i.source_record_id END)`;
+    const quotation = `LEFT JOIN quotations q ON q.id=${sourceQuote}`;
+    const partnerInvoice = `i.company_id=$1 AND (i.invoice_type='PREMIUM' OR i.source_type IN ('QUOTATION','ENDORSEMENT')) AND
+      ((${sourceQuote} IS NULL AND i.intermediary_company_id=$3) OR
+       (q.intermediary_company_id=$3 AND coalesce(q.insurer_company_id,q.company_id)=i.company_id
+        AND (i.intermediary_company_id IS NULL OR i.intermediary_company_id=$3)))`;
     const sql: Record<string, string> = {
-      PREMIUM:
-        "SELECT i.id,i.total_amount::text amount,i.gross_amount::text premium FROM invoices i JOIN quotations q ON q.id=i.source_record_id WHERE i.company_id=$1 AND i.id=$2 AND q.intermediary_company_id=$3 AND i.currency=$4 AND i.status NOT IN ('VOIDED','DRAFT')",
-      REFUND:
-        "SELECT r.id,r.amount::text FROM finance_refunds r JOIN invoices i ON i.id=r.invoice_id JOIN quotations q ON q.id=i.source_record_id WHERE r.company_id=$1 AND r.id=$2 AND q.intermediary_company_id=$3 AND r.currency_code=$4 AND r.status='PAID'",
-      COMMISSION:
-        "SELECT t.id,t.commission_amount::text amount FROM commission_transactions t JOIN invoices i ON i.id=t.invoice_id WHERE t.company_id=$1 AND t.id=$2 AND t.intermediary_company_id=$3 AND i.currency=$4 AND t.status<>'REVERSED'",
-      REMITTANCE:
-        "SELECT r.id,r.amount::text FROM receipts r JOIN invoices i ON i.id=r.invoice_id JOIN quotations q ON q.id=i.source_record_id WHERE r.company_id=$1 AND r.id=$2 AND q.intermediary_company_id=$3 AND r.currency=$4 AND r.status<>'REVERSED'",
+      PREMIUM: `SELECT i.id,i.total_amount::text amount,i.gross_amount::text premium FROM invoices i ${quotation}
+        WHERE ${partnerInvoice} AND i.id=$2 AND i.currency=$4 AND i.status IN ('ISSUED','PARTIALLY_PAID','PAID')
+          AND (i.issued_at AT TIME ZONE $6)::date<=$5`,
+      REFUND: `SELECT r.id,r.amount::text FROM finance_refunds r JOIN invoices i ON i.id=r.invoice_id AND i.company_id=r.company_id
+        ${quotation} WHERE ${partnerInvoice} AND r.id=$2 AND r.currency_code=$4 AND r.status='PAID' AND (r.paid_at AT TIME ZONE $6)::date<=$5`,
+      COMMISSION: `SELECT t.id,t.commission_amount::text amount FROM commission_transactions t JOIN invoices i ON i.id=t.invoice_id AND i.company_id=t.company_id
+        WHERE t.company_id=$1 AND t.id=$2 AND t.intermediary_company_id=$3 AND i.currency=$4 AND t.status<>'REVERSED' AND (t.accrued_at AT TIME ZONE $6)::date<=$5`,
+      REMITTANCE: `SELECT r.id,sum(a.amount)::text amount FROM receipts r JOIN receipt_allocations a ON a.receipt_id=r.id AND a.company_id=r.company_id
+        JOIN invoices i ON i.id=a.invoice_id AND i.company_id=r.company_id ${quotation} WHERE ${partnerInvoice} AND r.id=$2 AND r.currency=$4
+          AND r.status<>'REVERSED' AND a.status='ACTIVE' AND (a.allocated_at AT TIME ZONE $6)::date<=$5 AND (r.posted_at AT TIME ZONE $6)::date<=$5 GROUP BY r.id`,
     };
     const source = uid(f.source, 'source transaction');
     const r = await one(
       w,
       sql[k === 'COMMISSION_EARNED' ? 'PREMIUM' : entry],
-      [b.company_id, source, agreement.data.party, v.currency],
+      [
+        b.company_id,
+        source,
+        agreement.data.party,
+        v.currency,
+        v.day,
+        b.timezone,
+      ],
       'intermediary source',
     );
     if (k === 'COMMISSION_EARNED') {
@@ -392,6 +408,14 @@ export async function insurancePlan(w: Work) {
       );
       if (prior) stale('A commission was already accrued for this invoice.');
     }
+    if (entry === 'REMITTANCE') {
+      const [prior] = await m.query(
+        "SELECT id FROM finance_cycle_documents WHERE book_id=$1 AND id<>$2 AND kind='PARTNER_ITEM' AND state NOT IN ('WITHDRAWN','REJECTED') AND data->>'source'=$3 AND data->>'entry'='REMITTANCE' AND data->>'party'=$4",
+        [b.book_id, w.id, source, agreement.data.party],
+      );
+      if (prior)
+        stale('The remittance already appears on this intermediary statement.');
+    }
     const amount =
       k === 'COMMISSION_EARNED'
         ? round(w, money(w, r.premium).mul(agreement.data.rate).div(100))
@@ -400,7 +424,11 @@ export async function insurancePlan(w: Work) {
     return result(
       {
         source,
-        sourceKey: entry + '/' + source,
+        sourceKey:
+          entry +
+          '/' +
+          source +
+          (entry === 'REMITTANCE' ? '/' + agreement.data.party : ''),
         agreement: agreement.id,
         party: agreement.data.party,
         entry,
@@ -530,8 +558,8 @@ async function netSettlement(w: Work) {
     ) {
       const type = d.data.entry === 'REMITTANCE' ? 'RECEIPT' : 'REFUND';
       const [cash] = await m.query(
-        "SELECT j.id FROM finance_operating_postings o JOIN finance_foundation_journals j ON j.candidate_id=o.candidate_id AND j.mode='LIVE' WHERE o.book_id=$1 AND o.source_type=$2 AND o.source_id=$3 AND j.accounting_date<=$4 AND NOT EXISTS(SELECT 1 FROM finance_foundation_journals rev WHERE rev.reversal_of=j.id AND rev.mode='LIVE' AND rev.accounting_date<=$4)",
-        [b.book_id, type, d.data.source, v.day],
+        "SELECT j.id FROM finance_operating_postings o JOIN finance_foundation_journals j ON j.candidate_id=o.candidate_id AND j.mode='LIVE' WHERE o.book_id=$1 AND o.source_type=$2 AND o.source_id=$3 AND j.accounting_date<=$4 AND EXISTS(SELECT 1 FROM finance_foundation_lines l WHERE l.journal_id=j.id AND l.account_code=$5 AND CASE WHEN $2='RECEIPT' THEN l.transaction_debit ELSE l.transaction_credit END>0) AND NOT EXISTS(SELECT 1 FROM finance_foundation_journals rev WHERE rev.reversal_of=j.id AND rev.mode='LIVE' AND rev.accounting_date<=$4)",
+        [b.book_id, type, d.data.source, v.day, bank.account_code],
       );
       if (!cash)
         stale(

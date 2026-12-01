@@ -7,6 +7,8 @@ import { AppModule } from '../../src/app.module';
 import { PortalRequestsService } from '../../src/modules/tenant/portal/services/portal-requests.service';
 import { PortalPaymentProofStatus } from '../../src/modules/tenant/portal/enums/portal.enums';
 
+import { approveOperationalInsurer } from '../support/finance-approved-book';
+
 jest.setTimeout(180_000);
 
 /**
@@ -16,6 +18,7 @@ jest.setTimeout(180_000);
  */
 describe('Payment proof review locking (real database)', () => {
   let app: INestApplication;
+  let book: Awaited<ReturnType<typeof approveOperationalInsurer>>;
   let dataSource: DataSource;
   let service: PortalRequestsService;
 
@@ -53,23 +56,27 @@ describe('Payment proof review locking (real database)', () => {
 
   /** An issued invoice plus a submitted payment proof ready for review. */
   async function createPendingProof(amount = '1000.00') {
-    const invoiceRows = await dataSource.query(
-      `
-      INSERT INTO invoices (
-        company_id, insurer_company_id, customer_id, invoice_no, invoice_type,
-        currency, gross_amount, total_amount, balance_amount, status
-      )
-      VALUES ($1, $1, $2, $3, 'PREMIUM', 'TZS', 5000, 5000, 5000, 'ISSUED')
-      RETURNING id
-      `,
-      [
-        insurerCompanyId,
-        customerId,
-        `INV-LOCK-${suffix}-${randomUUID().slice(0, 6)}`,
+    const { maker, call } = book.session;
+    const draft = await call(maker, 'invoices', {
+      ...book.feeInput,
+      customer_id: customerId,
+      invoice_type: 'PREMIUM',
+      items: [
+        {
+          item_type: 'PREMIUM',
+          item_name: 'Payment proof cover',
+          quantity: 1,
+          unit_amount: 5000,
+          total_amount: 5000,
+        },
       ],
-    );
-    const invoiceId = invoiceRows[0].id as string;
-
+    });
+    const invoiceId = draft.id;
+    await call(maker, 'invoices/' + invoiceId + '/issue', {
+      expected_state_version: draft.state_version,
+      idempotency_key: randomUUID(),
+      finance_dimensions: { BRANCH: book.branches[0].id, COST_CENTRE: 'HQ' },
+    });
     const requestRows = await dataSource.query(
       `
       INSERT INTO portal_service_requests (
@@ -169,6 +176,11 @@ describe('Payment proof review locking (real database)', () => {
     portalUserId = await insertUser('Portal', 'CUSTOMER');
     financeUserAId = await insertUser('FinanceA', 'COMPANY_USER');
     financeUserBId = await insertUser('FinanceB', 'COMPANY_USER');
+    await dataSource.query(
+      'INSERT INTO company_users(company_id,user_id) VALUES ($1,$2),($1,$3)',
+      [insurerCompanyId, financeUserAId, financeUserBId],
+    );
+    book = await approveOperationalInsurer(dataSource, insurerCompanyId, []);
 
     const account = await dataSource.query(
       `
@@ -184,6 +196,7 @@ describe('Payment proof review locking (real database)', () => {
   });
 
   afterAll(async () => {
+    await book?.session.app.close();
     await app?.close();
   });
 

@@ -214,7 +214,30 @@ export async function prepareAsset(
   } else if (k === 'VERIFY') {
     if (!['FOUND', 'DAMAGED', 'MISSING'].includes(v.result!))
       invalid('Choose a verification outcome.');
+    const previous = a.verified;
+    const hasException =
+      !!previous && ['MISSING', 'DAMAGED'].includes(previous.result);
+    if (hasException || v.resolvesVerification) {
+      // Older snapshots have no reference. Retrieve the original posted inspection.
+      const [inspection] = await m.query(
+        `SELECT d.reference FROM finance_fa_documents d WHERE d.book_id=$1 AND d.code=$2 AND d.kind='VERIFY'
+         AND d.state='POSTED' AND d.effective_date<=$3 AND NOT EXISTS (SELECT 1 FROM finance_fa_documents r
+           WHERE r.reversal_of=d.id AND r.state='POSTED' AND r.effective_date<=$3)
+         ORDER BY d.sequence DESC LIMIT 1`,
+        [b.book_id, a.code, v.date],
+      );
+      if (
+        !hasException ||
+        !inspection ||
+        v.resolvesVerification !== inspection.reference
+      )
+        conflict(
+          'Reference the outstanding inspection and attach evidence of the follow-up.',
+        );
+    }
     a.verified = {
+      reference: v.reference,
+      ...(v.resolvesVerification ? { resolves: v.resolvesVerification } : {}),
       date: v.date,
       result: v.result!,
       note: str(v.note, 'inspection findings', 1000),

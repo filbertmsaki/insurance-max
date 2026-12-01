@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { SettlementForm } from './SettlementForm';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -186,6 +186,9 @@ export function ReinsuranceWorkbenchPage() {
       next.set('view', value);
       return next;
     });
+  const [statementLines, setStatementLines] = useState<Record<string, string>>(
+    {},
+  );
   const [paymentReferences, setPaymentReferences] = useState<
     Record<string, string>
   >({});
@@ -245,7 +248,11 @@ export function ReinsuranceWorkbenchPage() {
         submitSettlement: reinsuranceApi.submitSettlement,
         approveSettlement: reinsuranceApi.approveSettlement,
         paySettlement: (id) =>
-          reinsuranceApi.paySettlement(id, paymentReferences[id]),
+          reinsuranceApi.paySettlement(
+            id,
+            paymentReferences[id],
+            statementLines[id],
+          ),
         rejectSettlement: (id) =>
           reinsuranceApi.rejectSettlement(id, rejectionReasons[id]),
       };
@@ -637,7 +644,7 @@ export function ReinsuranceWorkbenchPage() {
                     <Input
                       className="w-40"
                       aria-label="Settlement bank reference"
-                      placeholder="Bank reference"
+                      placeholder="Imported bank reference"
                       maxLength={150}
                       value={paymentReferences[record.id] ?? ''}
                       onChange={(e) =>
@@ -647,6 +654,30 @@ export function ReinsuranceWorkbenchPage() {
                         }))
                       }
                     />
+                    <details>
+                      <summary>Repeated bank reference</summary>
+                      <Input
+                        aria-label="Imported statement line ID"
+                        placeholder="Statement line ID"
+                        value={statementLines[record.id] ?? ''}
+                        onChange={(e) =>
+                          setStatementLines((all) => ({
+                            ...all,
+                            [record.id]: e.target.value,
+                          }))
+                        }
+                      />
+                      {hasPermission('finance-foundation:read') && (
+                        <Link
+                          className="text-sm underline"
+                          to="/apps/finance/cash-bank?view=statements-and-reconciliation"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Find the line in bank reconciliation
+                        </Link>
+                      )}
+                    </details>
                     <Button
                       size="sm"
                       variant="ghost"

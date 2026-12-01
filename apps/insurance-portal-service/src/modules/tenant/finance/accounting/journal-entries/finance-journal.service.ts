@@ -887,7 +887,11 @@ export class FinanceJournalService {
         });
       }
     const lines = reverse
-      ? vector.map((l) => ({ ...l, debit: l.credit, credit: l.debit }))
+      ? vector.map(({ debit, credit, ...line }) => ({
+          ...line,
+          ...(credit !== undefined ? { debit: credit } : {}),
+          ...(debit !== undefined ? { credit: debit } : {}),
+        }))
       : vector;
     return this.postJournal(
       manager,

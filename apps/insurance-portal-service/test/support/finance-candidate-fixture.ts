@@ -18,6 +18,7 @@ import { AICL_UAT_CHART } from './aicl-uat-baseline';
 export async function createCandidateFixture(
   source: DataSource,
   options: {
+    calendar?: { start: string; end: string; today: string };
     quorum?: number;
     ttlSeconds?: number;
     aiclBookCode?: string;
@@ -106,7 +107,7 @@ export async function createCandidateFixture(
       kind: 'ACCOUNT_ROLES',
       key: 'TEST',
       version: 1,
-      effectiveFrom: '2026-01-01',
+      effectiveFrom: options.calendar?.start ?? '2026-01-01',
       effectiveTo: options.chartEffectiveTo ?? null,
       dependencyRefs: ['DEC-01', 'DEC-05', 'DEC-06', 'DEC-12'],
       payload: {
@@ -221,7 +222,7 @@ export async function createCandidateFixture(
       kind: 'APPROVAL_RULES',
       key: 'SYNTHETIC-APPROVAL',
       version: 1,
-      effectiveFrom: '2026-01-01',
+      effectiveFrom: options.calendar?.start ?? '2026-01-01',
       dependencyRefs: ['DEC-11', 'DEC-14'],
       payload: {
         schema: 'FINANCE_APPROVAL_PROFILE_V1',
@@ -284,7 +285,11 @@ export async function createCandidateFixture(
   const sealed = await service.createDraftPeriod(
     controller,
     scope,
-    { code: 'TEST-2026-11', startsOn: '2026-11-01', endsBefore: '2026-12-01' },
+    {
+      code: 'TEST-DRAFT',
+      startsOn: options.calendar?.start ?? '2026-11-01',
+      endsBefore: options.calendar?.end ?? '2026-12-01',
+    },
     'draft dates only',
   );
   const period = await service.fenceDraftPeriod(
@@ -299,7 +304,7 @@ export async function createCandidateFixture(
     schema: 'FINANCE_JOURNAL_CANDIDATE_V1',
     periodId: period.id,
     periodRevision: period.revision,
-    accountingDate: '2026-11-15',
+    accountingDate: options.calendar?.today ?? '2026-11-15',
     chartReleaseId: chart.id,
     chartReleaseHash: chart.release_hash,
     currency: 'USD',

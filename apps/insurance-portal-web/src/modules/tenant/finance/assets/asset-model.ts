@@ -79,7 +79,13 @@ export interface Asset {
   end: string | null;
   policy: { method: string; life: number; rate: string };
   maintenance: { due: string; note: string } | null;
-  verified: { date: string; result: string; note: string } | null;
+  verified: {
+    date: string;
+    result: string;
+    note: string;
+    reference?: string;
+    resolves?: string;
+  } | null;
   exemption?: { basis: string; end: string; expense: string };
   ownership?: { date: string; basis: 'TITLE_TRANSFER' | 'PURCHASE_OPTION' };
   lease: {

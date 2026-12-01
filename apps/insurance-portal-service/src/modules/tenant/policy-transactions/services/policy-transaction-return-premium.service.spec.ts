@@ -16,6 +16,7 @@ describe('PolicyTransactionReturnPremiumService', () => {
       getMany: jest.fn().mockResolvedValue([]),
     };
     const manager = {
+      query: jest.fn().mockResolvedValue([{ scale: 4 }]),
       getRepository: (entity: { name: string }) => {
         if (entity.name === 'FinanceRefund') {
           return {
@@ -109,6 +110,7 @@ describe('PolicyTransactionReturnPremiumService', () => {
       getRawOne: jest.fn().mockResolvedValue({ amount: '10' }),
     });
     const manager = {
+      query: jest.fn().mockResolvedValue([{ scale: 4 }]),
       getRepository: (entity: { name: string }) => {
         if (entity.name === 'Invoice')
           return {

@@ -171,7 +171,13 @@ export interface Asset {
     expense: string;
   };
   maintenance: { due: string; note: string } | null;
-  verified: { date: string; result: string; note: string } | null;
+  verified: {
+    date: string;
+    result: string;
+    note: string;
+    reference?: string;
+    resolves?: string;
+  } | null;
 }
 export interface Master {
   name: string;
@@ -192,6 +198,7 @@ export interface Input {
   location?: string;
   branch?: string;
   custodian?: string;
+  resolvesVerification?: string;
   serial?: string;
   dimensions?: Dimensions;
   method?: Policy['method'];

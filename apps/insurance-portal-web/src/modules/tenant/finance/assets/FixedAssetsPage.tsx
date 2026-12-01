@@ -273,6 +273,49 @@ function Workspace({
                   ],
                 ]}
               />
+              {w.documents.some(
+                (d) =>
+                  d.code === asset.code &&
+                  d.kind === 'ASSIGN' &&
+                  d.state === 'POSTED',
+              ) && (
+                <details>
+                  <summary>Custody history</summary>
+                  <Table
+                    head={[
+                      'Effective date',
+                      'Reference',
+                      'Assigned custodian',
+                      'Evidence version',
+                    ]}
+                    rows={w.documents
+                      .filter(
+                        (d) =>
+                          d.code === asset.code &&
+                          d.kind === 'ASSIGN' &&
+                          d.state === 'POSTED',
+                      )
+                      .map((d) => [
+                        d.effective_date,
+                        d.reference,
+                        w.staff.find((s) => s.id === d.plan.asset?.custodian)
+                          ?.label ?? d.plan.asset?.custodian,
+                        d.input.evidence.id,
+                      ])}
+                  />
+                </details>
+              )}
+              {asset.verified &&
+                ['MISSING', 'DAMAGED'].includes(asset.verified.result) && (
+                  <p role="status">
+                    Verification follow-up required ? {asset.verified.note}
+                  </p>
+                )}
+              {asset.verified?.resolves && (
+                <p>
+                  Follow-up to {asset.verified.resolves} ? {asset.verified.note}
+                </p>
+              )}
               {asset.exemption && (
                 <p>
                   {asset.exemption.basis.replace('_', ' ')} lease through{' '}

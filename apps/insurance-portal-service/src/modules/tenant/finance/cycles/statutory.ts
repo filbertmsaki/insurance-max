@@ -1,5 +1,10 @@
 import { TAX_FAMILIES } from '@insurance-max/contracts';
-import Decimal from 'decimal.js';
+import type Decimal from 'decimal.js';
+import {
+  calculateTax,
+  taxRounding,
+} from '../taxation/tax-calculation/approved-tax-amount';
+export { calculateTax } from '../taxation/tax-calculation/approved-tax-amount';
 import { bookChart } from '../accounting/general-ledger/finance-book-request';
 import { companyRegulatoryAuthority } from '../../regulatory-compliance/services/company-regulatory-authority';
 import { financeConfigurationHash as hash } from '../foundation/finance-configuration/finance-configuration.types';
@@ -15,6 +20,7 @@ import {
   pair,
   parent,
   result,
+  round,
   roleMap,
   settlement,
   stale,
@@ -32,25 +38,6 @@ const taxRoles = {
   expense: ['EXPENSE'],
   counterparty: ['ASSET', 'LIABILITY', 'EXPENSE', 'INCOME'],
 };
-const rounding = {
-  HALF_UP: Decimal.ROUND_HALF_UP,
-  HALF_EVEN: Decimal.ROUND_HALF_EVEN,
-  DOWN: Decimal.ROUND_DOWN,
-} as const;
-export function calculateTax(basis: Decimal, rule: Fields, scale: number) {
-  const raw =
-    rule.method === 'FIXED'
-      ? new Money(rule.rate)
-      : rule.method === 'EXEMPT'
-        ? new Money(0)
-        : rule.basis === 'INCLUSIVE'
-          ? basis.mul(rule.rate).div(new Money(100).plus(rule.rate))
-          : basis.mul(rule.rate).div(100);
-  return raw.toDecimalPlaces(
-    scale,
-    rounding[rule.rounding as keyof typeof rounding],
-  );
-}
 async function effective(w: Work, code: string, on: string) {
   return one(
     w,
@@ -122,7 +109,7 @@ export async function statutoryPlan(w: Work) {
         ['EXCLUSIVE', 'INCLUSIVE', 'PROFIT'] as const,
         'tax basis',
       ),
-      rounding: choice(f.rounding, Object.keys(rounding), 'rounding method'),
+      rounding: choice(f.rounding, Object.keys(taxRounding), 'rounding method'),
       recoverable: recoverable.toFixed(),
       roles,
       authority: word(f.authority, 'authority'),
@@ -294,6 +281,9 @@ export async function statutoryPlan(w: Work) {
         rule: origin.data.rule,
         version: origin.data.version,
         source: origin.data.source,
+        ...(origin.data.bookedJournal
+          ? { bookedJournal: origin.data.bookedJournal }
+          : {}),
         sourceKey: supersedes ? 'correction/' + supersedes.id : origin.id,
         supersedes: supersedes?.id ?? null,
         authorityReference: word(f.authorityReference, 'certificate reference'),
@@ -303,16 +293,60 @@ export async function statutoryPlan(w: Work) {
   }
   if (k !== 'TAX_ASSESS') no('Unsupported statutory operation.');
   const code = word(f.code, 'tax code'),
-    r = await effective(w, code, v.day),
-    def = r.definition;
-  const transaction = word(f.transaction, 'transaction class');
-  if (def.applies !== 'ALL' && def.applies !== transaction)
-    no('The tax rule does not cover this transaction class.');
+    transaction = word(f.transaction, 'transaction class');
   const sourceType = choice(
     f.sourceType,
-    ['INVOICE', 'PURCHASE', 'GL', 'TAXABLE_PROFIT'] as const,
+    [
+      'INVOICE',
+      'POLICY',
+      'PURCHASE',
+      'AP_PAYMENT',
+      'GL',
+      'TAXABLE_PROFIT',
+    ] as const,
     'tax source',
   );
+  const sourceId =
+    sourceType === 'TAXABLE_PROFIT'
+      ? undefined
+      : uid(f.source, 'taxable source');
+  const dateQueries = {
+    INVOICE:
+      'SELECT (issued_at AT TIME ZONE $4)::date::text AS day FROM invoices WHERE company_id=$1 AND id=$2 AND currency=$3',
+    POLICY:
+      'SELECT issue_date::text AS day FROM policies WHERE company_id=$1 AND id=$2 AND currency=$3',
+    PURCHASE:
+      'SELECT doc_date::text AS day FROM finance_ap_records WHERE book_id=$1 AND id=$2 AND currency=$3',
+    AP_PAYMENT:
+      "SELECT j.accounting_date::text AS day FROM finance_ap_records a JOIN finance_foundation_journals j ON j.book_id=a.book_id AND j.candidate_id=a.candidate_id AND j.mode='LIVE' WHERE a.book_id=$1 AND a.id=$2 AND a.currency=$3",
+    GL: "SELECT accounting_date::text AS day FROM finance_foundation_journals WHERE book_id=$1 AND id=$2 AND transaction_currency=$3 AND mode='LIVE'",
+  };
+  const taxPoint =
+    sourceType === 'TAXABLE_PROFIT'
+      ? v.day
+      : (
+          await one(
+            w,
+            dateQueries[sourceType],
+            [
+              ['INVOICE', 'POLICY'].includes(sourceType)
+                ? b.company_id
+                : b.book_id,
+              sourceId,
+              v.currency,
+              ...(sourceType === 'INVOICE' ? [b.timezone] : []),
+            ],
+            'dated taxable source',
+          )
+        ).day;
+  if (!taxPoint || taxPoint > v.day)
+    stale('The tax point must be on or before the assessment date.');
+  const r = await effective(w, code, taxPoint),
+    def = r.definition;
+  if (def.applies !== 'ALL' && def.applies !== transaction)
+    no('The tax rule does not cover this transaction class.');
+  if (sourceType === 'POLICY' && def.family !== 'STAMP')
+    no('Use an issued policy as the source of a stamp-duty assessment.');
   const direction = choice(
       f.direction,
       ['OUTPUT', 'INPUT'] as const,
@@ -324,6 +358,14 @@ export async function statutoryPlan(w: Work) {
         : word(f.party, 'taxpayer identifier');
   let basis: Decimal, source: string;
   let sourceParties: string[] = [];
+  let booked:
+    | { tax: Decimal; recoverable?: Decimal; journal: string }
+    | undefined;
+  let sourceKey: string | undefined;
+  let policyVersion: string | undefined;
+  let profitComputation:
+    | { from: string; profitBeforeTax: string; adjustments: string }
+    | undefined;
   let priorTax = new Money(0);
   let coveredAssessments: string[] = [];
   if (sourceType === 'TAXABLE_PROFIT') {
@@ -349,21 +391,27 @@ export async function statutoryPlan(w: Work) {
         .map((x) => x.accountCode),
     );
     const accounts = chart.accounts
-      .filter(
-        (x) =>
-          x.posting &&
-          ['INCOME', 'EXPENSE'].includes(x.type) &&
-          !taxExpenseAccounts.has(x.code),
-      )
+      .filter((x) => x.posting && ['INCOME', 'EXPENSE'].includes(x.type))
       .map((x) => x.code);
+    // Keep other assessed expenses when stamp duty and income tax share a control account.
     const [p] = await m.query(
-      `SELECT coalesce(sum(l.functional_credit-l.functional_debit),0) profit FROM finance_foundation_journals j JOIN finance_foundation_lines l ON l.journal_id=j.id WHERE j.book_id=$1 AND j.mode='LIVE' AND j.accounting_date BETWEEN $2 AND $3 AND l.account_code=ANY($4) AND NOT EXISTS(SELECT 1 FROM finance_cycle_documents d WHERE d.journal_id=j.id AND d.kind='YEAR_END')`,
-      [b.book_id, from, v.day, accounts],
+      `SELECT coalesce(sum(l.functional_credit-l.functional_debit),0) profit
+       FROM finance_foundation_journals j JOIN finance_foundation_lines l ON l.journal_id=j.id
+       LEFT JOIN finance_cycle_documents tax ON tax.journal_id=coalesce(j.reversal_of,j.id) AND tax.kind='TAX_ASSESS' AND tax.book_id=j.book_id
+       WHERE j.book_id=$1 AND j.mode='LIVE' AND j.accounting_date BETWEEN $2 AND $3 AND l.account_code=ANY($4)
+         AND (l.account_code<>ALL($5::text[]) OR (tax.id IS NOT NULL AND tax.data->>'family'<>'INCOME_TAX'))
+         AND NOT EXISTS(SELECT 1 FROM finance_cycle_documents d WHERE d.journal_id=coalesce(j.reversal_of,j.id) AND d.kind='YEAR_END')`,
+      [b.book_id, from, v.day, accounts, [...taxExpenseAccounts]],
     );
     const adjustments = dec(f.adjustments ?? 0, w.scale, {
       zero: true,
       signed: true,
     });
+    profitComputation = {
+      from,
+      profitBeforeTax: new Money(p.profit).toFixed(),
+      adjustments: adjustments.toFixed(),
+    };
     basis = Money.max(0, new Money(p.profit).plus(adjustments));
     const prior = await m.query(
       "SELECT id,day::text,data,amount::text,state,financial FROM finance_cycle_documents WHERE book_id=$1 AND id<>$2 AND kind='TAX_ASSESS' AND currency=$3 AND data->>'code'=$4 AND data->>'sourceType'='TAXABLE_PROFIT' AND state NOT IN ('REJECTED','WITHDRAWN') AND split_part(data->>'source','/',1)::date<=$5 AND day>=$6 ORDER BY day,id",
@@ -388,38 +436,141 @@ export async function statutoryPlan(w: Work) {
     coveredAssessments = prior.map((a: Fields) => a.id);
     source = from + '/' + v.day;
   } else {
-    source = uid(f.source, 'taxable source');
+    source = sourceId!;
     const queries = {
       INVOICE:
-        "SELECT i.gross_amount AS base,i.total_amount AS gross,c.id::text AS party,c.tin FROM invoices i JOIN customers c ON c.id=i.customer_id AND c.company_id=i.company_id WHERE i.id=$1 AND i.company_id=$2 AND i.currency=$3 AND i.status IN ('ISSUED','PAID','PARTIALLY_PAID') AND i.issued_at::date<=$4",
-      PURCHASE:
-        "SELECT (SELECT sum((x->>'net')::numeric) FROM jsonb_array_elements(a.data->'details'->'lines') x) base,a.amount gross,substring(a.party from 3) AS party,(SELECT s.data#>>\'{details,tin}\' FROM finance_ap_records s WHERE s.book_id=a.book_id AND s.id::text=substring(a.party from 3)) tin FROM finance_ap_records a WHERE a.id=$1 AND a.book_id=$2 AND a.currency=$3 AND a.doc_date<=$4 AND EXISTS(SELECT 1 FROM finance_foundation_journals j WHERE j.candidate_id=a.candidate_id AND j.mode='LIVE' AND j.accounting_date<=$4) AND a.kind='BILL'",
-      GL: "SELECT sum(l.transaction_debit) base,sum(l.transaction_debit) gross FROM finance_foundation_journals j JOIN finance_foundation_lines l ON l.journal_id=j.id WHERE j.id=$1 AND j.book_id=$2 AND j.mode='LIVE' AND j.transaction_currency=$3 AND j.accounting_date<=$4 GROUP BY j.id",
+        "SELECT i.gross_amount AS base,i.total_amount AS gross,c.id::text AS party,c.tin FROM invoices i JOIN customers c ON c.id=i.customer_id AND c.company_id=i.company_id WHERE i.id=$1 AND i.company_id=$2 AND i.currency=$3 AND i.status IN ('ISSUED','PAID','PARTIALLY_PAID') AND (i.issued_at AT TIME ZONE $5)::date<=$4",
+      POLICY:
+        "SELECT (v.policy_snapshot#>>'{totals,basicPremium}')::numeric base,(v.policy_snapshot#>>'{totals,totalPremium}')::numeric gross,c.id::text party,c.tin,v.id policy_version FROM policies p JOIN customers c ON c.company_id=p.company_id AND c.id=p.customer_id JOIN policy_versions v ON v.company_id=p.company_id AND v.policy_id=p.id AND v.version_number=1 WHERE p.id=$1 AND p.company_id=$2 AND p.currency=$3 AND p.issue_date<=$4 AND v.regulatory_reference IS NOT NULL",
+      PURCHASE: `SELECT a.amount gross, l.net base, l.vat, l.recoverable, l.total, j.id journal,
+          substring(a.party from 3) party,s.data#>>'{details,tin}' tin
+          FROM finance_ap_records a JOIN finance_foundation_journals j ON j.candidate_id=a.candidate_id AND j.mode='LIVE'
+          JOIN finance_ap_records s ON s.book_id=a.book_id AND s.id::text=substring(a.party from 3)
+          CROSS JOIN LATERAL (SELECT sum((x->>'net')::numeric) net,sum((x->>'vat')::numeric) vat,
+            sum((x->>'recoverableVat')::numeric) recoverable,sum((x->>'net')::numeric+(x->>'vat')::numeric) total
+            FROM jsonb_array_elements(a.data#>'{details,lines}') x
+            WHERE $5::text IS NULL OR x->>'transactionClass'=$5) l
+          WHERE a.id=$1 AND a.book_id=$2 AND a.currency=$3 AND a.doc_date<=$4 AND a.kind='BILL' AND l.net IS NOT NULL
+            AND j.accounting_date<=$4 AND NOT EXISTS(SELECT 1 FROM finance_foundation_journals rev WHERE rev.reversal_of=j.id AND rev.mode='LIVE' AND rev.accounting_date<=$4)`,
+      AP_PAYMENT: `SELECT v.id,v.party,substring(v.party from 3) supplier,s.data#>>'{details,tin}' tin,j.id journal,
+            sum(-mv.withholding) tax,sum(-mv.amount*basis.taxable/i.amount) base
+          FROM finance_ap_records v JOIN finance_foundation_journals j ON j.candidate_id=v.candidate_id AND j.mode='LIVE'
+          JOIN finance_ap_movements mv ON mv.book_id=v.book_id AND mv.document_id=v.id AND mv.withholding<0
+          JOIN finance_ap_records i ON i.id=mv.item_id AND i.kind='BILL' AND i.book_id=v.book_id
+          JOIN finance_ap_records s ON s.id::text=substring(v.party from 3) AND s.book_id=v.book_id
+          CROSS JOIN LATERAL(SELECT sum(coalesce((row->>'withholdingBase')::numeric,(row->>'net')::numeric)) taxable
+            FROM jsonb_array_elements(i.data#>'{details,lines}') row WHERE (row->>'withholding')::numeric>0) basis
+          WHERE v.book_id=$2 AND v.id=$1 AND v.kind='PAYMENT' AND v.currency=$3 AND j.accounting_date<=$4
+            AND NOT EXISTS(SELECT 1 FROM finance_foundation_journals rev WHERE rev.reversal_of=j.id AND rev.mode='LIVE' AND rev.accounting_date<=$4)
+          GROUP BY v.id,s.id,j.id`,
+      GL: `SELECT sum(l.transaction_debit) base,sum(l.transaction_debit) gross,
+          array_remove(array_agg(DISTINCT coalesce(l.dimensions->>'TAXPAYER',l.dimensions->>'CUSTOMER',l.dimensions->>'SUPPLIER')),NULL) parties
+          FROM finance_foundation_journals j JOIN finance_foundation_lines l ON l.journal_id=j.id WHERE j.id=$1 AND j.book_id=$2
+          AND j.mode='LIVE' AND j.transaction_currency=$3 AND j.accounting_date<=$4 GROUP BY j.id`,
     };
     const row = await one(
       w,
       queries[sourceType],
       [
         source,
-        sourceType === 'INVOICE' ? b.company_id : b.book_id,
+        ['INVOICE', 'POLICY'].includes(sourceType) ? b.company_id : b.book_id,
         v.currency,
         v.day,
+        ...(sourceType === 'INVOICE' ? [b.timezone] : []),
+        ...(sourceType === 'PURCHASE'
+          ? [def.family === 'VAT' ? transaction : null]
+          : []),
       ],
       'posted taxable source',
     );
-    sourceParties = [row.party, row.tin].filter(Boolean);
+    sourceParties = [
+      ...(row.parties ?? []),
+      row.supplier ?? row.party,
+      row.tin,
+    ].filter(Boolean);
+    if (sourceType === 'POLICY') {
+      if (direction !== 'OUTPUT' || row.base === null || row.gross === null)
+        stale(
+          'Select the issued policy version with its original premium and output tax.',
+        );
+      policyVersion = row.policy_version;
+    }
+    // The issuance and its premium invoice represent one stampable document.
+    if (
+      def.family === 'STAMP' &&
+      direction === 'OUTPUT' &&
+      (sourceType === 'POLICY' || sourceType === 'INVOICE')
+    ) {
+      const targets = await m.query(
+        `WITH policy_bills AS (
+          SELECT p.id AS policy, i.id AS invoice
+          FROM policies p JOIN invoices i ON i.company_id=p.company_id
+           AND ((i.policy_id=p.id AND (i.source_type='QUOTATION' OR (i.invoice_type='PREMIUM' AND i.source_type<>'ENDORSEMENT')))
+             OR (i.policy_id IS NULL AND i.source_type='QUOTATION' AND i.quotation_id=p.quotation_id
+                 AND (i.source_revision IS NULL OR p.source_quotation_revision IS NULL OR i.source_revision=p.source_quotation_revision)))
+          WHERE p.company_id=$1
+        ), target AS (
+          SELECT id FROM policies WHERE company_id=$1 AND id=$2 AND $3='POLICY'
+          UNION SELECT policy FROM policy_bills WHERE invoice=$2 AND $3='INVOICE'
+        )
+        SELECT t.id,ARRAY(SELECT invoice::text FROM policy_bills WHERE policy=t.id) AS invoices FROM target t`,
+        [b.company_id, source, sourceType],
+      );
+      if (targets.length > 1)
+        stale(
+          'Match the premium invoice to its issued policy revision before assessing stamp duty.',
+        );
+      const [issued] = targets;
+      if (issued) {
+        sourceKey = ['POLICY', issued.id, code, direction].join('/');
+        const [prior] = await m.query(
+          "SELECT id FROM finance_cycle_documents WHERE book_id=$1 AND id<>$2 AND kind='TAX_ASSESS' AND state NOT IN ('REJECTED','WITHDRAWN') AND data->>'code'=$3 AND data->>'direction'=$4 AND (data->>'sourceKey'=$5 OR (data->>'sourceType'='INVOICE' AND data->>'source'=ANY($6::text[])))",
+          [b.book_id, w.id, code, direction, sourceKey, issued.invoices],
+        );
+        if (prior)
+          stale(
+            'Stamp duty is already assessed on the policy or its premium invoice.',
+          );
+      }
+    }
+    if (sourceType === 'AP_PAYMENT') {
+      if (def.family !== 'WITHHOLDING' || direction !== 'OUTPUT')
+        no('Use supplier settlement evidence for output withholding.');
+      booked = { tax: money(w, row.tax), journal: row.journal };
+      sourceKey = 'AP_PAYMENT/' + source + '/WITHHOLDING';
+      row.gross = row.base = round(w, new Money(row.base)).toFixed();
+    }
+    if (sourceType === 'PURCHASE' && def.family === 'VAT') {
+      if (direction !== 'INPUT') no('Register purchase VAT as input tax.');
+      booked = {
+        tax: money(w, row.vat),
+        recoverable: money(w, row.recoverable),
+        journal: row.journal,
+      };
+      sourceKey = 'PURCHASE/' + source + '/VAT/' + transaction;
+      row.gross = row.total;
+    }
+    if (sourceType === 'PURCHASE' && def.family === 'WITHHOLDING')
+      no('Select the posted supplier payment that withheld the tax.');
+    if (
+      sourceType !== 'GL' &&
+      sourceParties.length &&
+      !sourceParties.includes(party)
+    )
+      stale('The assessment taxpayer must match the posted source.');
     basis = money(w, def.basis === 'INCLUSIVE' ? row.gross : row.base);
   }
   let exemption: null | string = null;
   if (f.exemption) {
     const e = await parent(w, f.exemption, ['EXEMPTION']);
-    if (sourceParties.length && !sourceParties.includes(party))
+    if (!sourceParties.includes(party))
       stale('The exemption belongs to a different taxpayer from the source.');
     if (
       e.data.rule !== r.id ||
       e.data.code !== code ||
       e.data.party !== party ||
-      e.data.ends < v.day
+      e.day > taxPoint ||
+      e.data.ends < taxPoint
     )
       stale('Exemption does not cover this taxpayer, code and date.');
     exemption = e.id;
@@ -434,7 +585,7 @@ export async function statutoryPlan(w: Work) {
           .div(100)
           .toDecimalPlaces(
             w.scale,
-            rounding[def.rounding as keyof typeof rounding],
+            taxRounding[def.rounding as keyof typeof taxRounding],
           )
       : new Money(0);
   const mode = choice(
@@ -442,6 +593,31 @@ export async function statutoryPlan(w: Work) {
     ['REGISTER', 'ACCRUE'] as const,
     'accounting treatment',
   );
+  if (booked) {
+    if (mode !== 'REGISTER')
+      stale(
+        'This tax is already accounted for in the posted supplier journal. Register the assessment.',
+      );
+    const role =
+      sourceType === 'PURCHASE' ? def.roles.receivable : def.roles.payable;
+    const expected = booked.recoverable ?? booked.tax;
+    const [posted] = await m.query(
+      `SELECT coalesce(sum(CASE WHEN $3 THEN transaction_debit-transaction_credit ELSE transaction_credit-transaction_debit END),0)::text amount
+       FROM finance_foundation_lines WHERE journal_id=$1 AND role_code=$2`,
+      [booked.journal, role, sourceType === 'PURCHASE'],
+    );
+    if (new Money(posted.amount).lt(expected))
+      stale(
+        'The approved statutory role does not reconcile to the posted supplier tax account.',
+      );
+    if (
+      !booked.tax.eq(amount) ||
+      (booked.recoverable && !booked.recoverable.eq(recoverable))
+    )
+      stale(
+        'The statutory amount differs from the tax recorded by Accounts Payable. Reconcile the source classification and rate.',
+      );
+  }
   const lines =
     mode === 'ACCRUE' && !amount.isZero()
       ? direction === 'OUTPUT'
@@ -487,7 +663,10 @@ export async function statutoryPlan(w: Work) {
       code,
       sourceType,
       source,
-      sourceKey: [sourceType, source, code, direction].join('/'),
+      taxPoint,
+      ...(policyVersion ? { policyVersion } : {}),
+      sourceKey: sourceKey ?? [sourceType, source, code, direction].join('/'),
+      ...(booked ? { bookedJournal: booked.journal } : {}),
       rule: r.id,
       version: r.version,
       party,
@@ -496,6 +675,7 @@ export async function statutoryPlan(w: Work) {
       grossTax: grossTax.toFixed(),
       priorTax: priorTax.toFixed(),
       coveredAssessments,
+      ...(profitComputation ? { profitComputation } : {}),
       taxSign: incremental.isNegative() ? -1 : 1,
       direction,
       exemption,
@@ -547,8 +727,16 @@ async function taxReturn(w: Work) {
       [b.book_id, v.currency, from, end, code],
     );
     const versions = await m.query(
-      "SELECT DISTINCT definition#>>'{roles,payable}' payable,definition#>>'{roles,receivable}' receivable FROM finance_statutory_rules WHERE company_id=$1 AND book_id=$2 AND code=$3 AND currency=$4 AND starts<=$5 AND ends>=$6 ORDER BY 1,2",
-      [b.company_id, b.book_id, code, v.currency, end, from],
+      "SELECT DISTINCT definition#>>'{roles,payable}' payable,definition#>>'{roles,receivable}' receivable FROM finance_statutory_rules WHERE company_id=$1 AND book_id=$2 AND code=$3 AND currency=$4 AND ((starts<=$5 AND ends>=$6) OR id=ANY($7::uuid[])) ORDER BY 1,2",
+      [
+        b.company_id,
+        b.book_id,
+        code,
+        v.currency,
+        end,
+        from,
+        rows.map((a: CycleDoc) => a.data.rule).filter(Boolean),
+      ],
     );
     if (!versions.length)
       stale('No approved tax rule covers the filing period for ' + code + '.');

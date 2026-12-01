@@ -1,3 +1,4 @@
+import { closingCheck } from './finance-close-check-fixture';
 import { fixtureBank } from './finance-bank-observation-fixture';
 import { exerciseNativeJournals } from './finance-native-journal-workflow';
 import type { DataSource } from 'typeorm';
@@ -6,6 +7,7 @@ import type { FinanceJournalService } from '../../src/modules/tenant/finance/acc
 import { randomUUID } from 'node:crypto';
 
 export async function exerciseGeneralLedger(f: {
+  formalClose?: boolean;
   since: string;
   monthStart: string;
   netOpening: number;
@@ -316,7 +318,15 @@ export async function exerciseGeneralLedger(f: {
     creditRole: 'ACCRUED',
     releaseRole: 'CRDB',
   });
+  const closeEvidence = f.formalClose
+    ? await closingCheck(f, query, today, dims)
+    : undefined;
+  await closeEvidence?.blocked('GL', /RENT.*recognition outstanding/);
   await run(accrual, 'INITIAL');
+  if (closeEvidence)
+    expect((await closeEvidence.section('GL')).issues.join(' ')).not.toMatch(
+      /RENT.*recognition outstanding/,
+    );
   const installment = { reference: 'RENT-A', amount: '39.99' };
   const first = await occurrence(accrual, 'SETTLE', installment);
   await occurrence(
@@ -354,6 +364,7 @@ export async function exerciseGeneralLedger(f: {
     count: 1,
   });
   await run(prepaid, 'INITIAL');
+  await closeEvidence?.blocked('GL', /PREPAY amortization due/);
   const installmentRelease = await occurrence(prepaid, 'AMORTIZE');
   await reverse(await approve(installmentRelease), 'PREPAID-REVERSE');
   await approve(
@@ -362,6 +373,10 @@ export async function exerciseGeneralLedger(f: {
       evidence: document,
     }),
   );
+  if (closeEvidence)
+    expect((await closeEvidence.section('GL')).issues.join(' ')).not.toMatch(
+      /PREPAY amortization due/,
+    );
   const transfer = await program('TRANSFER', 'INTERBRANCH', {
     amount: '45.11',
     debitRole: 'CRDB',
@@ -377,6 +392,29 @@ export async function exerciseGeneralLedger(f: {
     targets: [{ branch: branches[1].id, weight: 1000000 }],
   });
   await run(allocation, 'ALLOCATE');
+  const rounded = await program('COST-SPLIT', 'ALLOCATION', {
+    amount: '10.00',
+    debitRole: 'INTERNET',
+    clearingRole: 'CLEARING',
+    allocationBasis: 'COST_CENTRE',
+    targets: [
+      { costCentre: 'WEST', weight: 333333 },
+      { costCentre: 'NORTH', weight: 333334 },
+      { costCentre: 'EAST', weight: 333333 },
+    ].map((t) => ({ ...t, branch: branches[0].id })),
+  });
+  const allocated = await run(rounded, 'ALLOCATE');
+  const shares = await f.db.query(
+    `SELECT dimensions->>'COST_CENTRE' centre, sum(transaction_debit)::float debit, sum(transaction_credit)::float credit
+      FROM finance_foundation_lines WHERE journal_id=$1 GROUP BY 1 ORDER BY 1`,
+    [allocated],
+  );
+  expect(shares).toEqual([
+    { centre: 'EAST', debit: 3.33, credit: 0 },
+    { centre: 'HQ', debit: 0, credit: 10 },
+    { centre: 'NORTH', debit: 3.34, credit: 0 },
+    { centre: 'WEST', debit: 3.33, credit: 0 },
+  ]);
   const rate = async (version: number, quoted: string) => {
     const r = await post(maker, 'foundation/exchange-rates', {
       version,
@@ -420,7 +458,14 @@ export async function exerciseGeneralLedger(f: {
     openingForeign: '0',
     openingFunctional: '0',
   });
+  await closeEvidence?.blocked('GL', /FX-CLOSE FX valuation outstanding/);
   await run(fx, 'REVALUE');
+  if (closeEvidence)
+    expect((await closeEvidence.section('GL')).issues.join(' ')).not.toMatch(
+      /FX-CLOSE FX valuation outstanding/,
+    );
+  if (f.formalClose) return;
+
   const withdrawal = await post(maker, path + '/vouchers', {
     input: {
       ...input,

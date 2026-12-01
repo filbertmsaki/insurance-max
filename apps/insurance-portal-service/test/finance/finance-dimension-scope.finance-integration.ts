@@ -1,3 +1,4 @@
+import { allocationTestDate } from '../support/finance-test-calendar';
 import { randomUUID } from 'node:crypto';
 import { FinanceDimensionScopeFences1797700000000 } from '../../src/database/migrations/1797700000000-FinanceDimensionScopeFences';
 import { withFoundationDatabase } from '../support/finance-ledger-foundation-fixture';
@@ -37,14 +38,20 @@ describe('FIN-03 dimension scope fences', () => {
           company,
           product,
           'PUBLISHED',
-          '2026-01-01',
-          '2027-01-01',
+          allocationTestDate(f.calendar.start, -10, 1),
+          f.calendar.end,
           'synthetic',
         ],
       );
       const [map] = await s.query(
-        `INSERT INTO finance_legal_entity_source_maps(tenant_id,legal_entity_id,source_system,source_company_id,legal_role,business_profile,mapping_version,valid_from,valid_to,state) VALUES($1,$2,'INSURANCE_PORTAL_FINANCE',$3,'INSURER','GENERAL_INSURER',1,'2026-01-01','2027-01-01','DRAFT') RETURNING id`,
-        [f.tenantId, f.scope.legalEntityId, company],
+        `INSERT INTO finance_legal_entity_source_maps(tenant_id,legal_entity_id,source_system,source_company_id,legal_role,business_profile,mapping_version,valid_from,valid_to,state) VALUES($1,$2,'INSURANCE_PORTAL_FINANCE',$3,'INSURER','GENERAL_INSURER',1,$4,$5,'DRAFT') RETURNING id`,
+        [
+          f.tenantId,
+          f.scope.legalEntityId,
+          company,
+          allocationTestDate(f.calendar.start, -10, 1),
+          f.calendar.end,
+        ],
       );
       const cfg = f.chartConfiguration;
       const assoc = await cfg.createDraft(
@@ -54,8 +61,8 @@ describe('FIN-03 dimension scope fences', () => {
           kind: 'SOURCE_ASSOCIATIONS',
           key: 'DIM-SOURCE',
           version: 1,
-          effectiveFrom: '2026-01-01',
-          effectiveTo: '2027-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -10, 1),
+          effectiveTo: f.calendar.end,
           dependencyRefs: [],
           sourceMapIds: [map.id],
         },
@@ -86,8 +93,8 @@ describe('FIN-03 dimension scope fences', () => {
             productIds: [product],
           },
         },
-        '2026-01-01',
-        '2027-01-01',
+        allocationTestDate(f.calendar.start, -10, 1),
+        f.calendar.end,
         true,
       );
       const release = await cfg.createDraft(
@@ -97,8 +104,8 @@ describe('FIN-03 dimension scope fences', () => {
           kind: 'DIMENSIONS',
           key: 'COMPANY-MASTER',
           version: 1,
-          effectiveFrom: '2026-01-01',
-          effectiveTo: '2027-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -10, 1),
+          effectiveTo: f.calendar.end,
           dependencyRefs: [],
           payload,
         },
@@ -191,8 +198,8 @@ describe('FIN-03 dimension scope fences', () => {
             company,
             product,
             'PUBLISHED',
-            '2026-01-01',
-            '2027-01-01',
+            allocationTestDate(f.calendar.start, -10, 1),
+            f.calendar.end,
             'synthetic',
           ],
         );
@@ -207,8 +214,8 @@ describe('FIN-03 dimension scope fences', () => {
           q.manager,
           company,
           payload,
-          '2026-01-01',
-          '2027-01-01',
+          allocationTestDate(f.calendar.start, -10, 1),
+          f.calendar.end,
           true,
         );
         await expect(
@@ -216,8 +223,8 @@ describe('FIN-03 dimension scope fences', () => {
             q.manager,
             company,
             frozen,
-            '2026-01-01',
-            '2027-01-01',
+            allocationTestDate(f.calendar.start, -10, 1),
+            f.calendar.end,
             false,
           ),
         ).resolves.toEqual(frozen);
@@ -231,8 +238,8 @@ describe('FIN-03 dimension scope fences', () => {
                 branchIds: [otherBranch],
               },
             },
-            '2026-01-01',
-            '2027-01-01',
+            allocationTestDate(f.calendar.start, -10, 1),
+            f.calendar.end,
             true,
           ),
         ).rejects.toThrow('company-owned');
@@ -245,8 +252,8 @@ describe('FIN-03 dimension scope fences', () => {
             q.manager,
             company,
             frozen,
-            '2026-01-01',
-            '2027-01-01',
+            allocationTestDate(f.calendar.start, -10, 1),
+            f.calendar.end,
             false,
           ),
         ).rejects.toThrow('source records changed');
@@ -259,8 +266,8 @@ describe('FIN-03 dimension scope fences', () => {
             q.manager,
             company,
             frozen,
-            '2026-01-01',
-            '2027-01-01',
+            allocationTestDate(f.calendar.start, -10, 1),
+            f.calendar.end,
             false,
           ),
         ).rejects.toThrow('company-owned');
@@ -272,6 +279,7 @@ describe('FIN-03 dimension scope fences', () => {
   it('prepares and independently validates a balanced allocation without creating a ledger journal', async () => {
     await withFoundationDatabase(async (f) => {
       const { lines: _lines, ...template } = f.input();
+      template.accountingDate = allocationTestDate(f.calendar.start, 0, 15);
       const allocation = {
         sourceBranch: 'HQ',
         amountMinor: '101',
@@ -289,8 +297,8 @@ describe('FIN-03 dimension scope fences', () => {
           kind: 'DIMENSIONS',
           key: 'SYNTHETIC-ALLOCATION',
           version: 1,
-          effectiveFrom: '2026-01-01',
-          effectiveTo: '2027-01-01',
+          effectiveFrom: allocationTestDate(f.calendar.start, -10, 1),
+          effectiveTo: f.calendar.end,
           dependencyRefs: [],
           payload: {
             schema: 'FINANCE_ALLOCATION_RULE_V1',
@@ -336,7 +344,10 @@ describe('FIN-03 dimension scope fences', () => {
         f.service.prepareAllocationInactive(
           f.maker,
           f.scope,
-          { ...template, accountingDate: '2026-11-16' },
+          {
+            ...template,
+            accountingDate: allocationTestDate(f.calendar.start, 0, 16),
+          },
           allocation,
           policy,
           { CURRENCY: 'USD' },

@@ -102,6 +102,7 @@ export function consolidate(
     payables: [],
     assets: [],
   };
+  const taxFilings: ReportRow[] = [];
   const supportingFacts: NonNullable<ReportPack['supportingFacts']> = [];
   const groupFlows: NonNullable<ReportPack['flows']> = [];
   const cashFlows = new Map(cashKeys.map((k) => [k, zero()]));
@@ -186,6 +187,15 @@ export function consolidate(
         party: member.entity + '/' + f.party,
         label: label + ' · ' + f.label,
         journals: f.journals.map((j) => member.id + '/' + j),
+      });
+    }
+    for (const r of translated.tables.tax ?? []) {
+      if (!r.key.startsWith('filing/')) continue;
+      taxFilings.push({
+        ...r,
+        key: 'filing/' + member.entity + '/' + r.key.slice(7),
+        label: label + ' ? ' + r.label,
+        journals: r.journals?.map((id) => member.id + '/' + id),
       });
     }
     if (translated.translationSources)
@@ -504,6 +514,7 @@ export function consolidate(
     }
   }
   Object.assign(tables, supporting);
+  tables.tax.push(...taxFilings);
   tables.group = rows;
   tables.profit.push(
     {

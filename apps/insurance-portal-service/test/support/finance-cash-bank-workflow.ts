@@ -1,3 +1,6 @@
+import type { FinanceBrowserJourney } from './finance-browser-fixture';
+import { ReinsuranceBankEvidence1801100000000 } from '../../src/database/migrations/1801100000000-ReinsuranceBankEvidence';
+import { closingCheck } from './finance-close-check-fixture';
 import { FinanceCashBankControls1800200000000 } from '../../src/database/migrations/1800200000000-FinanceCashBankControls';
 import { FinanceCashBankSplitMatches1800300000000 } from '../../src/database/migrations/1800300000000-FinanceCashBankSplitMatches';
 import { FinanceCashOpeningCounts1800400000000 } from '../../src/database/migrations/1800400000000-FinanceCashOpeningCounts';
@@ -12,6 +15,7 @@ type Request = (
   status?: number,
 ) => Promise<any>;
 export async function exerciseCashBank(f: {
+  browserJourney: FinanceBrowserJourney;
   call: Request;
   post: Request;
   maker: string;
@@ -266,7 +270,27 @@ export async function exerciseCashBank(f: {
       (await workspace()).accounts.find((x: any) => x.id === till).balance,
     );
   const start = await cash();
-  await run('OPEN', { account: till, amount: String(start) });
+  const openedByCashier = await f.browserJourney('cash', [maker, checker], {
+    bookId: f.bookId,
+    till,
+    float: String(start),
+    evidence: f.document.id,
+  });
+  if (!openedByCashier)
+    await run('OPEN', { account: till, amount: String(start) });
+  const closeEvidence = await closingCheck(f, f.query, today, {
+    BRANCH: f.branch,
+    COST_CENTRE: 'HQ',
+  });
+  const tillEvidence = async () =>
+    (await closeEvidence.section('CASH')).evidence.find(
+      (r: any) => r.id === till,
+    );
+  expect((await tillEvidence()).open_shift).toBe(true);
+  await closeEvidence.blocked(
+    'CASH',
+    new RegExp((await tillEvidence()).code + ' needs'),
+  );
   await post(
     maker,
     'cash-bank',
@@ -567,6 +591,7 @@ export async function exerciseCashBank(f: {
     role: 'INTERNET',
   });
   await run('CLOSE', { account: till, amount: String(physical - 100) });
+  expect((await tillEvidence()).open_shift).toBe(false);
   await post(
     maker,
     'cash-bank',
@@ -904,6 +929,8 @@ export async function exerciseCashBank(f: {
     const controls = new FinanceCashBankControls1800200000000();
     const splitMatches = new FinanceCashBankSplitMatches1800300000000();
     const openingCounts = new FinanceCashOpeningCounts1800400000000();
+    const riEvidence = new ReinsuranceBankEvidence1801100000000();
+    await riEvidence.down(legacy);
     await openingCounts.down(legacy);
     await splitMatches.down(legacy);
     await controls.down(legacy);
@@ -920,6 +947,7 @@ export async function exerciseCashBank(f: {
     await controls.up(legacy);
     await splitMatches.up(legacy);
     await openingCounts.up(legacy);
+    await riEvidence.up(legacy);
     const [legacyCounts] = await legacy.query(
       'SELECT count(*)::int n FROM finance_cb_count_register WHERE shift_id IS NOT NULL AND opening_account_id IS NULL',
     );

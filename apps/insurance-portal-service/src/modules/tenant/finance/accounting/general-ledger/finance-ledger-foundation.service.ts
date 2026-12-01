@@ -827,6 +827,33 @@ export class FinanceLedgerFoundationService {
             [...c.ids, candidate.id, config.sourceCompanyId],
           );
           nativeType = document?.source_type;
+          let documentSource = document?.source_id;
+          if (nativeType === 'GL_REVERSAL') {
+            const [original] = await c.manager.query(
+              `SELECT op.source_id FROM finance_operating_postings op JOIN finance_foundation_journals j
+                ON j.candidate_id=op.candidate_id AND j.mode='LIVE'
+                WHERE op.book_id=$1 AND op.company_id=$2 AND op.source_type='REINSURANCE_SETTLEMENT'
+                  AND j.id=$3 AND j.candidate_id=$4 AND j.candidate_hash=$5`,
+              [
+                c.scope.bookId,
+                config.sourceCompanyId,
+                document.snapshot.originalJournalId,
+                p.correctionOf?.id,
+                p.correctionOf?.hash,
+              ],
+            );
+            if (
+              !original ||
+              candidate.kind !== 'REVERSAL' ||
+              document.snapshot.originalSourceType !==
+                'REINSURANCE_SETTLEMENT' ||
+              original.source_id !== document.snapshot.sourceId
+            )
+              foundationFail(
+                'A settlement reversal must reference its original posted cash journal.',
+              );
+            documentSource = original.source_id;
+          }
           if (nativeType) {
             const b = await activePostingBook(
               c.manager,
@@ -871,8 +898,8 @@ export class FinanceLedgerFoundationService {
             !document ||
             document.context_id !== context.id ||
             document.context_hash !== context.subject_hash ||
-            document.source_id !== source.reference ||
-            document.source_id !== p.economicSourceId ||
+            documentSource !== source.reference ||
+            documentSource !== p.economicSourceId ||
             document.snapshot_hash !== source.evidenceHash ||
             hash(document.snapshot) !== source.evidenceHash ||
             p.economicOrigin !==

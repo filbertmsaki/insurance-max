@@ -6,7 +6,7 @@ const specs = {
   INVOICE: [
     'INVOICE_ISSUED',
     'ORDINARY',
-    "SELECT i.invoice_no reference,i.total_amount::text amount,i.currency,i.customer_id,i.issued_at at_time,i.invoice_type,i.branch_id,i.finance_dimensions FROM invoices i WHERE i.company_id=$1 AND i.id=$2 AND i.status='ISSUED' FOR SHARE OF i",
+    "SELECT i.invoice_no reference,i.total_amount::text amount,i.currency,i.customer_id,i.issued_at at_time,i.invoice_type,i.source_type,i.branch_id,i.finance_dimensions FROM invoices i WHERE i.company_id=$1 AND i.id=$2 AND i.status='ISSUED' FOR SHARE OF i",
   ],
   INVOICE_WRITE_OFF: [
     'INVOICE_WRITTEN_OFF',
@@ -16,12 +16,12 @@ const specs = {
   RECEIPT: [
     'RECEIPT_POSTED',
     'CASH',
-    "SELECT r.receipt_no reference,r.amount::text,r.currency,r.customer_id,i.invoice_type,i.id AS billing_invoice_id,r.received_at at_time,r.settlement_account_code,coalesce(r.branch_id,i.branch_id) branch_id,coalesce(r.finance_dimensions,i.finance_dimensions) finance_dimensions FROM receipts r LEFT JOIN invoices i ON i.id=r.invoice_id AND i.company_id=r.company_id WHERE r.company_id=$1 AND r.id=$2 AND r.status='POSTED' FOR SHARE OF r",
+    "SELECT r.receipt_no reference,r.amount::text,r.currency,r.customer_id,i.invoice_type,i.source_type,i.id AS billing_invoice_id,r.received_at at_time,r.settlement_account_code,coalesce(r.branch_id,i.branch_id) branch_id,coalesce(r.finance_dimensions,i.finance_dimensions) finance_dimensions FROM receipts r LEFT JOIN invoices i ON i.id=r.invoice_id AND i.company_id=r.company_id WHERE r.company_id=$1 AND r.id=$2 AND r.status='POSTED' FOR SHARE OF r",
   ],
   REFUND: [
     'REFUND_PAID',
     'CASH',
-    "SELECT i.invoice_type,coalesce(r.invoice_id,t.invoice_id) billing_invoice_id,r.refund_no reference,r.amount::text,r.currency_code currency,r.customer_id,r.paid_at at_time,r.settlement_account_code,coalesce(i.branch_id,t.branch_id) branch_id,coalesce(i.finance_dimensions,t.finance_dimensions) finance_dimensions FROM finance_refunds r LEFT JOIN receipts t ON t.id=r.receipt_id AND t.company_id=r.company_id LEFT JOIN invoices i ON i.id=coalesce(r.invoice_id,t.invoice_id) AND i.company_id=r.company_id WHERE r.company_id=$1 AND r.id=$2 AND r.status='PAID' FOR SHARE OF r",
+    "SELECT i.invoice_type,i.source_type,coalesce(r.invoice_id,t.invoice_id) billing_invoice_id,r.refund_no reference,r.amount::text,r.currency_code currency,r.customer_id,r.paid_at at_time,r.settlement_account_code,coalesce(i.branch_id,t.branch_id) branch_id,coalesce(i.finance_dimensions,t.finance_dimensions) finance_dimensions FROM finance_refunds r LEFT JOIN receipts t ON t.id=r.receipt_id AND t.company_id=r.company_id LEFT JOIN invoices i ON i.id=coalesce(r.invoice_id,t.invoice_id) AND i.company_id=r.company_id WHERE r.company_id=$1 AND r.id=$2 AND r.status='PAID' FOR SHARE OF r",
   ],
   COMMISSION_ACCRUAL: [
     'COMMISSION_ACCRUED',
@@ -53,7 +53,7 @@ const specs = {
 export const reversalSources: Record<string, [keyof typeof specs, string]> = {
   WRITE_OFF: [
     'INVOICE',
-    "SELECT voided_at at_time,invoice_type FROM invoices WHERE company_id=$1 AND id=$2 AND status='VOIDED' FOR SHARE",
+    "SELECT voided_at at_time,invoice_type,source_type FROM invoices WHERE company_id=$1 AND id=$2 AND status='VOIDED' FOR SHARE",
   ],
   INVOICE_WRITE_OFF_REVERSAL: [
     'INVOICE_WRITE_OFF',

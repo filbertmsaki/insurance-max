@@ -631,6 +631,8 @@ function Form({
         (kind === 'TAX_ASSESS' && f.sourceType === 'INVOICE'))
     )
       opts = picks(ws.invoices);
+    if (key === 'source' && kind === 'TAX_ASSESS' && f.sourceType === 'POLICY')
+      opts = picks(ws.policies ?? []);
     if (key === 'origin' && kind === 'SUSPENSE_APPLY')
       opts = origins('SUSPENSE_RECEIPT');
     if (key === 'origin' && kind === 'SUSPENSE_UNAPPLY')
@@ -838,6 +840,8 @@ function exportStatutory(d: Row) {
       ['Tax code', v.code],
       ['Taxable basis', v.taxableBasis],
       ['Source', v.source],
+      ['Settlement journal', v.bookedJournal],
+      ['Tax rule and version', [v.rule, v.version].filter(Boolean).join(' / ')],
       ['Certificate reference', v.authorityReference],
     );
   else

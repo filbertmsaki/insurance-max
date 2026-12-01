@@ -482,6 +482,7 @@ export class ReinsuranceController {
       user,
       id,
       dto?.payment_reference,
+      dto?.bank_statement_line_id,
     );
   }
 }

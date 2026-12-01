@@ -1844,6 +1844,9 @@ describe('QuotationsService', () => {
       async (exempted) => {
         const fixture = createServiceFixture();
         const payload = stubNonPricingConcerns(fixture);
+        const holder = payload.cover_note_dtl.policy_holders![0];
+        holder.policy_holder_id_type = 6;
+        holder.policy_holder_id_number = '123456789';
         const risk = payload.cover_note_dtl.risks_covered[0];
         risk.taxes_charged = [
           {
@@ -1861,7 +1864,19 @@ describe('QuotationsService', () => {
         ).toHaveBeenCalledWith(
           'company-1',
           expect.objectContaining({
-            tax_codes: exempted ? [] : ['VAT-MAINLAND'],
+            tax_codes: ['VAT-MAINLAND'],
+            ...(exempted
+              ? {
+                  taxpayer_id: '123456789',
+                  tax_exemptions: [
+                    {
+                      tax_code: 'VAT-MAINLAND',
+                      type: '1',
+                      reference: 'EXEMPT-1',
+                    },
+                  ],
+                }
+              : {}),
           }),
           pricingUser.id,
           pricingUser,
@@ -2737,8 +2752,56 @@ describe('QuotationsService', () => {
     );
   });
 
+  it('returns an actionable validation error when a stored override has an incomplete tax code', async () => {
+    const f = createServiceFixture();
+    const risk = f.quotation.cover_note.entries[0].risks[0];
+    risk.taxes = [
+      {
+        id: 'legacy-tax',
+        tax_code: ' ',
+        tax_rate: '0.18',
+        tax_amount: '18000',
+        is_tax_exempted: 'N',
+      },
+    ];
+    risk.premium_overrides = [
+      {
+        id: 'legacy-override',
+        original_calculated_premium: '100000',
+        proposed_premium: '80000',
+        override_reason: 'Commercial retention',
+        requested_by: 'maker',
+        approval_status: 'PENDING',
+      },
+    ];
+    await expect(
+      f.service.approvePremiumOverride(
+        'company-1',
+        f.quotation.id,
+        'quotation-risk-1',
+        'legacy-override',
+        {},
+        { id: 'checker' } as any,
+      ),
+    ).rejects.toThrow('A tax code is required');
+  });
   it('approves a pending premium override and recalculates the stored risk totals', async () => {
     const fixture = createServiceFixture();
+    const vat = {
+      id: 'vat',
+      tax_code: 'VAT-MAINLAND',
+      tax_name: 'VAT',
+      tax_rate: '0.18',
+    };
+    const pricing = new PricingChargeService({
+      find: jest.fn().mockResolvedValue([vat]),
+      findOne: jest.fn().mockResolvedValue(vat),
+    } as any);
+    (
+      fixture.pricingChargeService.calculateCharges as jest.Mock
+    ).mockImplementation((company, input) =>
+      pricing.calculateCharges(company, input),
+    );
     fixture.quotation.cover_note.entries[0].risks[0].discounts = [
       {
         id: 'discount-1',
@@ -2749,6 +2812,7 @@ describe('QuotationsService', () => {
     fixture.quotation.cover_note.entries[0].risks[0].taxes = [
       {
         id: 'tax-1',
+        tax_code: 'VAT-MAINLAND',
         tax_rate: '0.18',
         tax_amount: '17100.00',
         is_tax_exempted: 'N',
@@ -2810,6 +2874,7 @@ describe('QuotationsService', () => {
       { id: 'tax-1' },
       {
         tax_amount: '13680.00',
+        tax_rate: '0.180000',
       },
     );
     expect(fixture.auditService.log).toHaveBeenCalledWith(

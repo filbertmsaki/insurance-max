@@ -28,6 +28,7 @@ import {
 import { listOrPage } from '../utils/list-query.util';
 import { ReinsuranceSettlement } from '../entities/reinsurance-settlement.entity';
 import { ReinsuranceSettlementStatus } from '../enums/reinsurance.enums';
+import { ReinsurancePermissions } from '../reinsurance.permissions';
 
 @Injectable()
 export class ReinsuranceSettlementService {
@@ -44,7 +45,7 @@ export class ReinsuranceSettlementService {
   ) {}
 
   async findAll(user: AuthenticatedUser, listQuery?: ReinsuranceListQueryDto) {
-    const scope = this.scopeService.resolve(user);
+    const scope = this.scopeService.resolve(user, ReinsurancePermissions.READ);
     const qb = this.settlementRepository
       .createQueryBuilder('settlement')
       .where(
@@ -61,6 +62,19 @@ export class ReinsuranceSettlementService {
       .andWhere('settlement.deleted_at IS NULL')
       .orderBy('settlement.created_at', 'DESC');
 
+    if (!scope.canViewAllBranches) {
+      qb.andWhere('settlement.company_id = :companyId');
+      if (scope.allowedBranchIds.length) {
+        qb.andWhere('settlement.branch_id IN (:...visibleBranches)', {
+          visibleBranches: scope.allowedBranchIds,
+        });
+      } else {
+        qb.andWhere('1 = 0');
+      }
+    }
+    if (scope.ownRecordsOnly) {
+      qb.andWhere('settlement.created_by = :viewer', { viewer: user.id });
+    }
     return listOrPage(
       qb,
       listQuery,
@@ -80,7 +94,10 @@ export class ReinsuranceSettlementService {
   }
 
   async options(user: AuthenticatedUser) {
-    const scope = this.scopeService.resolve(user);
+    const scope = this.scopeService.resolve(
+      user,
+      ReinsurancePermissions.SETTLEMENT_CREATE,
+    );
     const { companyId } = scope;
     return this.dataSource.transaction(async (m) => {
       const book = await activePostingBook(m, companyId, 'SHARE');
@@ -90,15 +107,21 @@ export class ReinsuranceSettlementService {
         );
       const counterparties = await m.query(
         `SELECT c.id,c.name FROM companies c WHERE c.id<>$1 AND c.deleted_at IS NULL AND c.id IN (
-          SELECT CASE WHEN p.company_id=$1 THEN p.participant_company_id ELSE p.company_id END FROM reinsurance_treaty_participants p
-            WHERE p.deleted_at IS NULL AND $1 IN (p.company_id,p.participant_company_id)
+          SELECT CASE WHEN p.company_id=$1 THEN p.participant_company_id ELSE p.company_id END FROM reinsurance_treaty_participants p JOIN reinsurance_treaties t ON t.id=p.treaty_id AND t.deleted_at IS NULL
+            WHERE p.deleted_at IS NULL AND $1 IN (p.company_id,p.participant_company_id) AND ($2 OR (p.company_id=$1 AND t.branch_id=ANY($3::uuid[]))) AND (NOT $4 OR p.created_by=$5)
           UNION SELECT CASE WHEN a.company_id=$1 THEN a.participant_company_id ELSE a.company_id END FROM reinsurance_premium_accounts a
-            WHERE a.deleted_at IS NULL AND $1 IN (a.company_id,a.participant_company_id)
+            WHERE a.deleted_at IS NULL AND $1 IN (a.company_id,a.participant_company_id) AND ($2 OR (a.company_id=$1 AND a.branch_id=ANY($3::uuid[]))) AND (NOT $4 OR a.created_by=$5)
           UNION SELECT CASE WHEN r.company_id=$1 THEN r.participant_company_id ELSE r.company_id END FROM reinsurance_claim_recoveries r
-            WHERE r.deleted_at IS NULL AND $1 IN (r.company_id,r.participant_company_id)
-          UNION SELECT s.counterparty_company_id FROM reinsurance_settlements s WHERE s.company_id=$1 AND s.deleted_at IS NULL
+            WHERE r.deleted_at IS NULL AND $1 IN (r.company_id,r.participant_company_id) AND ($2 OR (r.company_id=$1 AND r.branch_id=ANY($3::uuid[]))) AND (NOT $4 OR r.created_by=$5)
+          UNION SELECT s.counterparty_company_id FROM reinsurance_settlements s WHERE s.company_id=$1 AND s.deleted_at IS NULL AND ($2 OR s.branch_id=ANY($3::uuid[])) AND (NOT $4 OR s.created_by=$5)
         ) ORDER BY c.name,c.id`,
-        [companyId],
+        [
+          companyId,
+          scope.canViewAllBranches,
+          scope.allowedBranchIds,
+          scope.ownRecordsOnly,
+          user.id,
+        ],
       );
       const fields = await documentDimensionFields(m, companyId, book.book_id);
       const dimensions = fields.map((field) =>
@@ -126,7 +149,10 @@ export class ReinsuranceSettlementService {
   }
 
   async create(user: AuthenticatedUser, dto: CreateReinsuranceSettlementDto) {
-    const scope = this.scopeService.resolve(user);
+    const scope = this.scopeService.resolve(
+      user,
+      ReinsurancePermissions.SETTLEMENT_CREATE,
+    );
 
     const direction =
       dto.cash_direction ??
@@ -161,6 +187,8 @@ export class ReinsuranceSettlementService {
       );
     const branch =
       dto.finance_dimensions?.BRANCH ?? user.activeBranchId ?? null;
+    if (!scope.canViewAllBranches && !branch)
+      throw new ForbiddenException('Select one of your assigned branches.');
     this.scopeService.assertRequestedBranchAllowed(scope, branch);
     const terms = {
       finance_dimensions: dto.finance_dimensions ?? {},
@@ -310,8 +338,12 @@ export class ReinsuranceSettlementService {
     user: AuthenticatedUser,
     settlementId: string,
     paymentReference?: string,
+    bankLineId?: string,
   ) {
-    const scope = this.scopeService.resolve(user);
+    const scope = this.scopeService.resolve(
+      user,
+      ReinsurancePermissions.SETTLEMENT_PAY,
+    );
     const { companyId } = scope;
     const reference = paymentReference?.trim();
     if (reference && reference.length > 150)
@@ -327,6 +359,13 @@ export class ReinsuranceSettlementService {
       });
       if (!updated)
         throw new NotFoundException('Reinsurance settlement not found');
+      if (
+        (!scope.canViewAllBranches && !updated.branch_id) ||
+        (scope.ownRecordsOnly && updated.created_by !== user.id)
+      )
+        throw new ForbiddenException(
+          'This settlement is outside your assigned scope.',
+        );
       this.scopeService.assertRequestedBranchAllowed(scope, updated.branch_id);
       if (updated.submitted_by === user.id)
         throw new ForbiddenException(
@@ -336,7 +375,12 @@ export class ReinsuranceSettlementService {
         updated.status === ReinsuranceSettlementStatus.PAID &&
         updated.finance_event_id === sourceEventId
       ) {
-        if (reference && reference !== updated.payment_reference)
+        if (
+          (reference &&
+            reference.toUpperCase() !==
+              updated.payment_reference?.trim().toUpperCase()) ||
+          (bankLineId && bankLineId !== updated.bank_statement_line_id)
+        )
           throw new ConflictException(
             'The posted settlement has a different bank reference.',
           );
@@ -349,6 +393,7 @@ export class ReinsuranceSettlementService {
           'This settlement has no cash to confirm. Reject it and record the correct settlement.',
         );
       if (reference) updated.payment_reference = reference;
+      if (bankLineId) updated.bank_statement_line_id = bankLineId;
       updated.status = ReinsuranceSettlementStatus.PAID;
       updated.paid_amount = updated.net_amount;
       updated.balance_amount = '0.00';
@@ -359,9 +404,14 @@ export class ReinsuranceSettlementService {
       const saved = await repository.save(updated);
       const booked = await repository.findOneOrFail({
         where: { id: saved.id, company_id: saved.company_id },
-        select: { id: true, settlement_account_code: true },
+        select: {
+          id: true,
+          settlement_account_code: true,
+          bank_statement_line_id: true,
+        },
       });
       saved.settlement_account_code = booked.settlement_account_code;
+      saved.bank_statement_line_id = booked.bank_statement_line_id;
       await this.financeJournalService.postReinsuranceSettlement(
         manager,
         {
@@ -395,7 +445,12 @@ export class ReinsuranceSettlementService {
     action: 'submit' | 'approve' | 'reject',
     change: (settlement: ReinsuranceSettlement) => void,
   ) {
-    const scope = this.scopeService.resolve(user);
+    const scope = this.scopeService.resolve(
+      user,
+      action === 'submit'
+        ? ReinsurancePermissions.SETTLEMENT_CREATE
+        : ReinsurancePermissions.SETTLEMENT_APPROVE,
+    );
     return this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(ReinsuranceSettlement);
       const settlement = await repository.findOne({
@@ -404,6 +459,13 @@ export class ReinsuranceSettlementService {
       });
       if (!settlement)
         throw new NotFoundException('Reinsurance settlement not found');
+      if (
+        (!scope.canViewAllBranches && !settlement.branch_id) ||
+        (scope.ownRecordsOnly && settlement.created_by !== user.id)
+      )
+        throw new ForbiddenException(
+          'This settlement is outside your assigned scope.',
+        );
       this.scopeService.assertRequestedBranchAllowed(
         scope,
         settlement.branch_id,

@@ -1,3 +1,4 @@
+import { isPremiumBilling } from '../../taxation/tax-calculation/premium-invoice-tax';
 import { ConflictException } from '@nestjs/common';
 import { createPublicKey, verify } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
@@ -62,7 +63,7 @@ export async function recordPremiumMemo(
   );
   if (
     !invoice ||
-    invoice.invoice_type !== 'PREMIUM' ||
+    !isPremiumBilling(invoice) ||
     invoice.currency !== source.currencyCode
   )
     throw new ConflictException(

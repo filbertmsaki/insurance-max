@@ -1,3 +1,4 @@
+import { closingCheck } from './finance-close-check-fixture';
 import { randomUUID } from 'node:crypto';
 import { companyEvidence } from './finance-new-company-session';
 import type { DataSource } from 'typeorm';
@@ -672,6 +673,8 @@ export async function exerciseCustomerAccounts(f: {
     const before = await usd();
     const outstanding = Number(before.control.difference).toFixed(2);
     expect(Number(outstanding)).toBe(60);
+    const closeEvidence = await closingCheck(f, q, today, dim);
+    await closeEvidence.blocked('RECEIVABLES', /USD receivables/);
     const older = new Date(Date.parse(cutoff + 'T12:00:00Z') - 100 * 86400000)
       .toISOString()
       .slice(0, 10);
@@ -700,6 +703,9 @@ export async function exerciseCustomerAccounts(f: {
     expect(Number(imported.totals[0].opening)).toBe(60);
     expect(Number(imported.agingTotals.over_90)).toBe(60);
     expect(Number(imported.control.difference)).toBe(0);
+    expect(
+      (await closeEvidence.section('RECEIVABLES')).issues.join(' '),
+    ).not.toMatch(/USD receivables/);
     const clear = await submit(
       make('OPENING_VOID', {
         currency: 'USD',
@@ -778,21 +784,51 @@ export async function exerciseCustomerAccounts(f: {
     expect((await decide(pendingStatement)).state).toBe('APPROVED');
     await adjustNative(today, 1);
     expect((await usd(today)).balanceExceptions).toEqual([]);
-    const cutoffFence = async (state: 'OPEN' | 'CLOSED') => {
-      const [period] = await db.query(
-        "SELECT id,revision FROM finance_foundation_periods WHERE book_id=$1 AND mode='LIVE' AND period_kind='REGULAR' AND starts_on<=$2 AND ends_before>$2",
-        [scope.bookId, cutoff],
+    const [cutoffPeriod] = await db.query(
+      "SELECT id,revision FROM finance_foundation_periods WHERE book_id=$1 AND mode='LIVE' AND period_kind='REGULAR' AND starts_on<=$2 AND ends_before>$2",
+      [scope.bookId, cutoff],
+    );
+    const periodAction = (
+      kind: string,
+      fields: Record<string, unknown>,
+      status?: number,
+    ) =>
+      post(
+        maker,
+        'cycles/documents',
+        {
+          input: {
+            kind,
+            fields: { period: cutoffPeriod.id, ...fields },
+            currency: 'TZS',
+            day: today,
+            reference: randomUUID(),
+            dimensions: dim,
+            evidence: f.document,
+          },
+        },
+        status,
       );
-      await post(checker, 'foundation/periods/' + period.id + '/fences', {
-        state,
-        revision: period.revision,
-        evidenceHash: f.document.hash,
-      });
-    };
     await expect(adjustNative(cutoff, -1)).rejects.toThrow(
       'An open regular accounting period is required.',
     );
-    await cutoffFence('OPEN');
+    await post(
+      checker,
+      'foundation/periods/' + cutoffPeriod.id + '/fences',
+      {
+        state: 'OPEN',
+        revision: cutoffPeriod.revision,
+        evidenceHash: f.document.hash,
+      },
+      409,
+    );
+    const reopen = await periodAction('REOPEN', {
+      reason: 'Inspect a dated receivable adjustment',
+    });
+    await post(checker, 'cycles/documents/' + reopen.id + '/release', {
+      reason: 'Independent approval of historical balance review',
+    });
+
     await adjustNative(cutoff, -1);
     const [historical] = (await usd()).balanceExceptions;
     expect([
@@ -801,7 +837,13 @@ export async function exerciseCustomerAccounts(f: {
     ]).toEqual([39, 40]);
     await submit({ ...statement, requestKey: randomUUID() }, 409);
     await adjustNative(cutoff, 1);
-    await cutoffFence('CLOSED');
+    const historicalClose = await closingCheck(f, q, cutoff, dim);
+    expect(
+      (await historicalClose.section('RECEIVABLES')).issues.join(' '),
+    ).not.toMatch(/USD receivables/);
+    // A receivable correction alone cannot certify the insurer's other subledgers.
+    await historicalClose.blocked('INSURANCE', /actuarial/);
+
     expect((await usd()).balanceExceptions).toEqual([]);
     await verifyBalanceHistoryUpgrade(db, ids[0].invoice_id, cutoff, today);
     const fee = await bill(1000);

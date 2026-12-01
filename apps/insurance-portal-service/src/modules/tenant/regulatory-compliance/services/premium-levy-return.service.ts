@@ -12,10 +12,10 @@ import {
 } from '@insurance-max/contracts';
 import { AuthenticatedUser } from '@insurance-max/portal-shared/interfaces/authenticated-user.interface';
 import { createHash } from 'crypto';
-import { DateTime } from 'luxon';
 import { isPagedRequest } from '@insurance-max/portal-shared/dto/table-query.dto';
 import { paginateQueryBuilder } from '@insurance-max/portal-shared/utils/paginate-query.util';
 import {
+  EntityManager,
   IsNull,
   LessThanOrEqual,
   MoreThanOrEqual,
@@ -69,114 +69,142 @@ export class PremiumLevyReturnService {
     regulatoryReturnId: string,
     dto: { levy_rate?: string | number },
   ) {
-    const regulatoryReturn = await this.returnRepository.findOne({
-      where: {
-        id: regulatoryReturnId,
-        company_id: user.companyId!,
-      },
-    });
-
-    if (!regulatoryReturn) {
-      throw new NotFoundException('Regulatory return was not found');
-    }
-
-    if (
-      regulatoryReturn.status === RegulatoryReturnStatus.SUBMITTED ||
-      regulatoryReturn.status === RegulatoryReturnStatus.ACCEPTED
-    ) {
-      throw new BadRequestException('Submitted returns cannot be recalculated');
-    }
-
-    const summary = await this.premiumLedgerService.summarizeGrossPremium(
-      user.companyId!,
-      regulatoryReturn.period_start,
-      regulatoryReturn.period_end,
-      regulatoryReturn.currency,
-    );
-
-    const matches = await this.levyRuleRepository.find({
-      where: {
-        company_id: user.companyId!,
-        levy_code: 'PREMIUM_LEVY',
-        active: true,
-        statutory_rule_id: Not(IsNull()),
-        effective_from: LessThanOrEqual(regulatoryReturn.period_start),
-        effective_to: MoreThanOrEqual(regulatoryReturn.period_end),
-        currency_code:
-          regulatoryReturn.currency_code ?? regulatoryReturn.currency,
-      },
-    });
-    if (matches.length !== 1)
-      throw new BadRequestException(
-        'Approve one effective premium levy rule for this company, currency and return period in Tax and statutory management.',
-      );
-    const rule = matches[0];
-    const levyRate = DecimalUtil.rate(rule.rate_value);
-    if (dto.levy_rate != null && !DecimalUtil.value(dto.levy_rate).eq(levyRate))
-      throw new BadRequestException(
-        'The entered levy rate differs from the approved rule.',
-      );
-    const adjustments = await this.sumAdjustments(regulatoryReturnId);
-    const levyAmount = this.regulatoryLevyCalculationService.calculate(
-      rule,
-      DecimalUtil.add(summary.gross_premium, adjustments),
-    );
-    let levyReturn = await this.levyRepository.findOne({
-      where: {
-        company_id: user.companyId!,
-        regulatory_return_id: regulatoryReturn.id,
-      },
-    });
-
-    if (!levyReturn) {
-      levyReturn = this.levyRepository.create({
-        company_id: user.companyId!,
-        regulatory_return_id: regulatoryReturn.id,
-        levy_no: `LEVY-${DateTime.utc().toFormat('yyyyLLddHHmmss')}-${user.companyId!.slice(0, 6).toUpperCase()}`,
-        status: PremiumLevyReturnStatus.CALCULATED,
-        period_start: regulatoryReturn.period_start,
-        period_end: regulatoryReturn.period_end,
-        currency: regulatoryReturn.currency,
-        prepared_by: user.id,
+    return this.returnRepository.manager.transaction(async (manager) => {
+      const returns = manager.getRepository(RegulatoryReturn),
+        levies = manager.getRepository(PremiumLevyReturn);
+      const regulatoryReturn = await returns.findOne({
+        lock: { mode: 'pessimistic_write' },
+        where: {
+          id: regulatoryReturnId,
+          company_id: user.companyId!,
+        },
       });
+
+      if (!regulatoryReturn) {
+        throw new NotFoundException('Regulatory return was not found');
+      }
+
+      this.requireDraft(regulatoryReturn);
+
+      const summary = await this.premiumLedgerService.summarizeGrossPremium(
+        user.companyId!,
+        regulatoryReturn.period_start,
+        regulatoryReturn.period_end,
+        regulatoryReturn.currency,
+        manager,
+      );
+
+      const matches = await manager.getRepository(RegulatoryLevyRule).find({
+        where: {
+          company_id: user.companyId!,
+          levy_code: 'PREMIUM_LEVY',
+          active: true,
+          statutory_rule_id: Not(IsNull()),
+          effective_from: LessThanOrEqual(regulatoryReturn.period_start),
+          effective_to: MoreThanOrEqual(regulatoryReturn.period_end),
+          currency_code:
+            regulatoryReturn.currency_code ?? regulatoryReturn.currency,
+        },
+      });
+      if (matches.length !== 1)
+        throw new BadRequestException(
+          'Approve one effective premium levy rule for this company, currency and return period in Tax and statutory management.',
+        );
+      const rule = matches[0];
+      const levyRate = DecimalUtil.rate(rule.rate_value);
+      if (
+        dto.levy_rate != null &&
+        !DecimalUtil.value(dto.levy_rate).eq(levyRate)
+      )
+        throw new BadRequestException(
+          'The entered levy rate differs from the approved rule.',
+        );
+      const adjustments = await this.sumAdjustments(
+        regulatoryReturnId,
+        manager,
+      );
+      const levyAmount = this.regulatoryLevyCalculationService.calculate(
+        rule,
+        DecimalUtil.add(summary.gross_premium, adjustments),
+      );
+      let levyReturn = await levies.findOne({
+        where: {
+          company_id: user.companyId!,
+          regulatory_return_id: regulatoryReturn.id,
+        },
+      });
+
+      if (!levyReturn) {
+        levyReturn = levies.create({
+          company_id: user.companyId!,
+          regulatory_return_id: regulatoryReturn.id,
+          levy_no: 'LEVY-' + regulatoryReturn.id.toUpperCase(),
+          status: PremiumLevyReturnStatus.CALCULATED,
+          period_start: regulatoryReturn.period_start,
+          period_end: regulatoryReturn.period_end,
+          currency: regulatoryReturn.currency,
+          prepared_by: user.id,
+        });
+      }
+
+      levyReturn.levy_rate = levyRate;
+      levyReturn.gross_premium = summary.gross_premium;
+      levyReturn.adjustments_amount = adjustments;
+      levyReturn.levy_amount = levyAmount;
+      levyReturn.billed_amount = levyAmount;
+      levyReturn.status = PremiumLevyReturnStatus.CALCULATED;
+
+      regulatoryReturn.status = RegulatoryReturnStatus.CALCULATED;
+      regulatoryReturn.prepared_by = user.id;
+      regulatoryReturn.data = {
+        ...(regulatoryReturn.data ?? {}),
+        premium_levy: {
+          gross_premium: summary.gross_premium,
+          population: summary.population,
+          population_hash: summary.populationHash,
+          adjustments_amount: adjustments,
+          levy_rate: levyRate,
+          levy_amount: levyAmount,
+          calculated_at: new Date().toISOString(),
+        },
+      };
+
+      const savedReturn = await returns.save(regulatoryReturn);
+      const savedLevyReturn = await levies.save(levyReturn);
+      const assessment = await this.upsertCanonicalAssessment(
+        manager,
+        user,
+        savedReturn,
+        summary.gross_premium,
+        adjustments,
+        rule,
+        levyAmount,
+      );
+
+      return {
+        levy_return: savedLevyReturn,
+        regulatory_return: savedReturn,
+        levy_assessment: assessment,
+      };
+    });
+  }
+
+  private requireDraft(regulatoryReturn: RegulatoryReturn) {
+    if (
+      !(
+        [
+          RegulatoryReturnStatus.DRAFT,
+          RegulatoryReturnStatus.CALCULATED,
+          RegulatoryReturnStatus.GENERATED,
+          RegulatoryReturnStatus.VALIDATION_FAILED,
+          RegulatoryReturnStatus.CHANGES_REQUESTED,
+        ] as RegulatoryReturnStatus[]
+      ).includes(regulatoryReturn.status)
+    ) {
+      throw new BadRequestException(
+        'Recalculate a draft return or an authorized correction before review.',
+      );
     }
-
-    levyReturn.levy_rate = levyRate;
-    levyReturn.gross_premium = summary.gross_premium;
-    levyReturn.adjustments_amount = adjustments;
-    levyReturn.levy_amount = levyAmount;
-    levyReturn.billed_amount = levyAmount;
-    levyReturn.status = PremiumLevyReturnStatus.CALCULATED;
-
-    regulatoryReturn.status = RegulatoryReturnStatus.CALCULATED;
-    regulatoryReturn.prepared_by = user.id;
-    regulatoryReturn.data = {
-      ...(regulatoryReturn.data ?? {}),
-      premium_levy: {
-        gross_premium: summary.gross_premium,
-        adjustments_amount: adjustments,
-        levy_rate: levyRate,
-        levy_amount: levyAmount,
-        calculated_at: new Date().toISOString(),
-      },
-    };
-
-    const savedReturn = await this.returnRepository.save(regulatoryReturn);
-    const savedLevyReturn = await this.levyRepository.save(levyReturn);
-    const assessment = await this.upsertCanonicalAssessment(
-      user,
-      savedReturn,
-      summary.gross_premium,
-      adjustments,
-      rule,
-      levyAmount,
-    );
-
-    return {
-      levy_return: savedLevyReturn,
-      regulatory_return: savedReturn,
-      levy_assessment: assessment,
-    };
   }
 
   async addAdjustment(
@@ -205,26 +233,38 @@ export class PremiumLevyReturnService {
       );
     }
 
-    const levyReturn = await this.levyRepository.findOne({
-      where: {
-        regulatory_return_id: regulatoryReturnId,
-        company_id: user.companyId!,
-      },
+    return this.returnRepository.manager.transaction(async (manager) => {
+      const document = await manager.getRepository(RegulatoryReturn).findOne({
+        where: { company_id: user.companyId!, id: regulatoryReturnId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!document)
+        throw new NotFoundException('Regulatory return was not found');
+      this.requireDraft(document);
+      const levyReturn = await manager
+        .getRepository(PremiumLevyReturn)
+        .findOne({
+          where: {
+            regulatory_return_id: regulatoryReturnId,
+            company_id: user.companyId!,
+          },
+        });
+
+      if (!levyReturn) {
+        throw new NotFoundException('Premium levy return was not found');
+      }
+
+      const lines = manager.getRepository(PremiumLevyReturnLine);
+      return lines.save(
+        lines.create({
+          levy_return_id: levyReturn.id,
+          line_type: PremiumLevyLineType.ADJUSTMENT,
+          description: dto.description.trim(),
+          amount: DecimalUtil.money(dto.amount),
+          evidence_reference: dto.evidence_reference?.trim() ?? null,
+        }),
+      );
     });
-
-    if (!levyReturn) {
-      throw new NotFoundException('Premium levy return was not found');
-    }
-
-    return this.lineRepository.save(
-      this.lineRepository.create({
-        levy_return_id: levyReturn.id,
-        line_type: PremiumLevyLineType.ADJUSTMENT,
-        description: dto.description.trim(),
-        amount: DecimalUtil.money(dto.amount),
-        evidence_reference: dto.evidence_reference?.trim() ?? null,
-      }),
-    );
   }
 
   async listAssessments(companyId: string, query?: RegulatoryListQueryDto) {
@@ -382,8 +422,11 @@ export class PremiumLevyReturnService {
     return this.assessmentRepository.save(assessment);
   }
 
-  private async sumAdjustments(regulatoryReturnId: string) {
-    const levyReturn = await this.levyRepository.findOne({
+  private async sumAdjustments(
+    regulatoryReturnId: string,
+    manager: EntityManager,
+  ) {
+    const levyReturn = await manager.getRepository(PremiumLevyReturn).findOne({
       where: { regulatory_return_id: regulatoryReturnId },
     });
 
@@ -391,7 +434,8 @@ export class PremiumLevyReturnService {
       return '0.00';
     }
 
-    const rows = await this.lineRepository
+    const rows = await manager
+      .getRepository(PremiumLevyReturnLine)
       .createQueryBuilder('line')
       .select('COALESCE(SUM(line.amount), 0)', 'amount')
       .where('line.levy_return_id = :levyReturnId', {
@@ -406,6 +450,7 @@ export class PremiumLevyReturnService {
   }
 
   private async upsertCanonicalAssessment(
+    manager: EntityManager,
     user: AuthenticatedUser,
     regulatoryReturn: RegulatoryReturn,
     grossPremium: string,
@@ -417,7 +462,10 @@ export class PremiumLevyReturnService {
       return null;
     }
 
-    const authority = await this.findAuthorityProfile(user.companyId!);
+    const authority = await this.findAuthorityProfile(
+      user.companyId!,
+      manager.getRepository(RegulatoryAuthorityProfile),
+    );
     if (!authority) {
       throw new BadRequestException(
         'Regulatory authority profile is required for levy assessment',
@@ -434,7 +482,9 @@ export class PremiumLevyReturnService {
       basisAmount,
     );
 
-    let assessment = await this.assessmentRepository.findOne({
+    const assessments = manager.getRepository(RegulatoryLevyAssessment);
+    let assessment = await assessments.findOne({
+      lock: { mode: 'pessimistic_write' },
       where: {
         company_id: user.companyId!,
         obligation_instance_id: regulatoryReturn.obligation_instance_id,
@@ -442,12 +492,16 @@ export class PremiumLevyReturnService {
       order: { created_at: 'DESC' },
     });
 
+    if (assessment && assessment.status !== LevyAssessmentStatus.CALCULATED)
+      throw new BadRequestException(
+        'Use an authorized correction for an assessment already under review or settlement.',
+      );
     if (!assessment) {
-      assessment = this.assessmentRepository.create({
+      assessment = assessments.create({
         company_id: user.companyId!,
         obligation_instance_id: regulatoryReturn.obligation_instance_id,
         levy_rule_id: rule.id,
-        assessment_no: `ASM-${DateTime.utc().toFormat('yyyyLLddHHmmss')}-${user.companyId!.slice(0, 6).toUpperCase()}`,
+        assessment_no: 'ASM-' + regulatoryReturn.id.toUpperCase(),
         period_start: regulatoryReturn.period_start,
         period_end: regulatoryReturn.period_end,
         status: LevyAssessmentStatus.CALCULATED,
@@ -485,6 +539,11 @@ export class PremiumLevyReturnService {
     assessment.source_report_job_id = regulatoryReturn.report_job_id;
     assessment.calculation_snapshot = {
       source: 'premium-ledger',
+      population_hash: (
+        regulatoryReturn.data?.premium_levy as
+          | { population_hash?: string }
+          | undefined
+      )?.population_hash,
       regulatory_return_id: regulatoryReturn.id,
       gross_premium: grossPremium,
       adjustments_amount: adjustments,
@@ -497,19 +556,23 @@ export class PremiumLevyReturnService {
       assessment.calculation_snapshot,
     );
 
-    const savedAssessment = await this.assessmentRepository.save(assessment);
+    const savedAssessment = await assessments.save(assessment);
     await this.syncInstanceStatus(
       user.companyId!,
       regulatoryReturn.obligation_instance_id,
       RegulatoryObligationStatus.PREPARATION_IN_PROGRESS,
       savedAssessment.id,
+      manager.getRepository(RegulatoryObligationInstance),
     );
 
     return savedAssessment;
   }
 
-  private async findAuthorityProfile(companyId: string) {
-    return this.authorityRepository.findOne({
+  private async findAuthorityProfile(
+    companyId: string,
+    repository = this.authorityRepository,
+  ) {
+    return repository.findOne({
       where: { company_id: companyId, active: true, authority_code: 'TIRA' },
       order: { updated_at: 'DESC' },
     });
@@ -537,12 +600,13 @@ export class PremiumLevyReturnService {
     obligationInstanceId: string | null,
     status: RegulatoryObligationStatus,
     assessmentId?: string | null,
+    repository = this.instanceRepository,
   ) {
     if (!obligationInstanceId) {
       return;
     }
 
-    const instance = await this.instanceRepository.findOne({
+    const instance = await repository.findOne({
       where: { id: obligationInstanceId, company_id: companyId },
     });
 
@@ -554,7 +618,7 @@ export class PremiumLevyReturnService {
     if (assessmentId) {
       instance.active_levy_assessment_id = assessmentId;
     }
-    await this.instanceRepository.save(instance);
+    await repository.save(instance);
   }
 
   private hashPayload(payload: unknown) {

@@ -1,3 +1,5 @@
+import Decimal from 'decimal.js';
+import { policyCurrencyScale } from './policy-currency-scale';
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import {
@@ -111,7 +113,17 @@ export class PolicyTransactionReturnPremiumService {
           .getMany()
       : [];
 
-    let remaining = DecimalUtil.value(transaction.return_premium);
+    const currencyScale = await policyCurrencyScale(
+      manager,
+      transaction.company_id,
+      transaction.currency_code,
+    );
+    const contractual = DecimalUtil.value(transaction.return_premium);
+    const payable = contractual.toDecimalPlaces(
+      currencyScale,
+      Decimal.ROUND_HALF_UP,
+    );
+    let remaining = payable;
     const refundable: Array<{
       allocation: ReceiptAllocation;
       amount: string;
@@ -176,9 +188,9 @@ export class PolicyTransactionReturnPremiumService {
         })
         .getRawOne<{ amount: string }>();
 
-      const available = allocated.minus(
-        DecimalUtil.value(reserved?.amount ?? 0),
-      );
+      const available = allocated
+        .minus(DecimalUtil.value(reserved?.amount ?? 0))
+        .toDecimalPlaces(currencyScale, Decimal.ROUND_DOWN);
       if (available.lessThanOrEqualTo(0)) {
         continue;
       }
@@ -308,6 +320,8 @@ export class PolicyTransactionReturnPremiumService {
       to_stage: transaction.stage,
       metadata: {
         amount: transaction.return_premium,
+        payable: payable.toFixed(currencyScale),
+        roundingAdjustment: payable.minus(contractual).toFixed(),
         currency: transaction.currency_code,
         refunds: created.map((refund) => ({
           id: refund.id,

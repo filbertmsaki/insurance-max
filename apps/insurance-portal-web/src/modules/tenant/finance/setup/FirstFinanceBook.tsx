@@ -33,6 +33,7 @@ export function FirstFinanceBook({
     approvalRole: '',
     maximum: '',
   });
+  const [preparers, setPreparers] = useState<string[]>([]);
   const [checkers, setCheckers] = useState<string[]>([]);
   const [currencies, setCurrencies] = useState<
     { currency: string; maximum: string }[]
@@ -48,6 +49,13 @@ export function FirstFinanceBook({
       const { maximum, ...body } = values;
       const appointment = {
         ...body,
+        ...(preparers.length
+          ? {
+              additionalPreparerUserIds: preparers.filter(
+                (id) => id !== body.preparerUserId,
+              ),
+            }
+          : {}),
         additionalCheckerUserIds: checkers.filter(
           (id) => id !== body.preparerUserId,
         ),
@@ -136,9 +144,34 @@ export function FirstFinanceBook({
         <input {...field('maximum')} inputMode="decimal" />
       </label>
       <fieldset className="space-y-2">
+        <legend>Additional journal preparers</legend>
+        {staff.data?.members
+          .filter(
+            (p) => p.id !== values.preparerUserId && !checkers.includes(p.id),
+          )
+          .map((p) => (
+            <label className="block" key={p.id}>
+              <input
+                type="checkbox"
+                checked={preparers.includes(p.id)}
+                onChange={(e) =>
+                  setPreparers(
+                    e.target.checked
+                      ? [...preparers, p.id]
+                      : preparers.filter((id) => id !== p.id),
+                  )
+                }
+              />{' '}
+              {p.firstName} {p.lastName}
+            </label>
+          ))}
+      </fieldset>
+      <fieldset className="space-y-2">
         <legend>Additional journal reviewers</legend>
         {staff.data?.members
-          .filter((p) => p.id !== values.preparerUserId)
+          .filter(
+            (p) => p.id !== values.preparerUserId && !preparers.includes(p.id),
+          )
           .map((p) => (
             <label className="block" key={p.id}>
               <input

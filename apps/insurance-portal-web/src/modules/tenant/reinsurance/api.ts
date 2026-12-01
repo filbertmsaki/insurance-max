@@ -155,10 +155,11 @@ export const reinsuranceApi = {
     apiClient
       .post(`/tenant/reinsurance/settlements/${id}/approve`)
       .then((r) => r.data),
-  paySettlement: (id: string, reference?: string) =>
+  paySettlement: (id: string, reference?: string, statementLine?: string) =>
     apiClient
       .post(`/tenant/reinsurance/settlements/${id}/pay`, {
         payment_reference: reference?.trim() || undefined,
+        bank_statement_line_id: statementLine?.trim() || undefined,
       })
       .then((r) => r.data),
   evaluateCapacity: (data: Record<string, unknown>) =>

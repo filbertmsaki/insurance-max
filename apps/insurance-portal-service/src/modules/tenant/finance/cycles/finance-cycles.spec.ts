@@ -160,7 +160,8 @@ describe('Insurance and statutory transaction controls', () => {
             if (sql.includes('SELECT DISTINCT definition'))
               return [{ expense }];
             if (sql.includes('functional_credit-l.functional_debit')) {
-              expect(args[3]).toEqual(['410000']);
+              expect(args[3]).toEqual(['410000', '710000']);
+              expect(args[4]).toEqual(['710000']);
               return [{ profit }];
             }
             if (sql.includes("data->>'sourceType'='TAXABLE_PROFIT'"))

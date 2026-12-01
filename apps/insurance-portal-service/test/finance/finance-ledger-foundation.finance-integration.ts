@@ -50,6 +50,33 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
       process.env,
       'journal-candidates',
     ));
+  it.each(['2026-11-30', '2026-12-01', '2026-12-31', '2027-01-01'])(
+    'posts an exact journal on business date %s across month and year boundaries and rejects the exclusive cutoff',
+    (businessDate) =>
+      db(
+        async (f) => {
+          const proposal = await f.prepareLedger();
+          const accepted = await f.acceptLedger(proposal);
+          const journal = await f.ledger.journal(
+            f.checker,
+            f.scope,
+            accepted.journalId,
+            'VALIDATION',
+          );
+          expect(journal).toMatchObject({
+            accounting_date: businessDate,
+            transaction_date: businessDate,
+          });
+          await expect(
+            f.prepareLedger({
+              date: f.calendar.end,
+              sourceId: 'exclusive-cutoff',
+            }),
+          ).rejects.toThrow(/period/i);
+        },
+        { businessDate },
+      ),
+  );
   it('LF02 persists exact source/functional vectors and keeps validation financially inactive', () =>
     db(async (f) => {
       const candidate = await f.prepareLedger(),
@@ -337,8 +364,8 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
           mode: 'VALIDATION',
           openingId: f.opening.id,
           openingHash: f.opening.subjectHash,
-          from: '2026-11-01',
-          to: '2026-12-01',
+          from: f.calendar.start,
+          to: f.calendar.end,
         }),
       ).rejects.toThrow();
     }));
@@ -433,8 +460,8 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
           mode: 'VALIDATION',
           openingId: randomUUID(),
           openingHash: H,
-          from: '2026-11-01',
-          to: '2026-12-01',
+          from: f.calendar.start,
+          to: f.calendar.end,
         }),
       ).rejects.toThrow();
       await expect(
@@ -445,7 +472,7 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
             contextId: f.context.id,
             contextHash: f.context.subjectHash,
             mode: 'VALIDATION',
-            date: '2026-11-02',
+            date: f.calendar.prior,
             balances: [{ accountCode: '110110', signedBalance: '0' }],
             sourceReference: 'Incomplete source',
             sourceEvidenceHash: H,
@@ -491,7 +518,7 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
       const p = await f.prepareLedger(),
         original = await f.acceptLedger(p),
         input = f.input();
-      input.accountingDate = '2026-11-20';
+      input.accountingDate = f.calendar.later;
       input.economicSourceId = 'foundation-source';
       input.correctionOf = { id: p.id, hash: p.subject_hash };
       input.lines = input.lines.map((l) => ({
@@ -503,7 +530,7 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
       const j = await f.ledger.acceptCandidate(
         f.checker,
         f.scope,
-        { ...f.ledgerInput(reversed), transactionDate: '2026-11-20' },
+        { ...f.ledgerInput(reversed), transactionDate: f.calendar.later },
         'Reverse the original carrying amount after rate age limit',
       );
       expect(
@@ -550,8 +577,8 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
           contextHash: f.context.subjectHash,
           openingId: f.opening.id,
           openingHash: f.opening.subjectHash,
-          from: '2026-11-01',
-          to: '2026-12-01',
+          from: f.calendar.start,
+          to: f.calendar.end,
           checks: FOUNDATION_CHECKS.map((code) => ({
             code,
             evidenceHash: H,
@@ -644,18 +671,18 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
   it.each([
     [
       'currency context',
-      { contextEffectiveTo: '2026-12-01' },
+      { contextEffectiveTo: 'PERIOD_END' },
       'currency context must cover',
     ],
-    ['chart', { chartEffectiveTo: '2026-12-01' }, 'Exact reviewed chart'],
+    ['chart', { chartEffectiveTo: 'PERIOD_END' }, 'Exact reviewed chart'],
   ])(
     'holds a release extending beyond its %s interval',
     (_label, options, message) =>
       db(
         async (f) => {
-          await expect(f.prepareLedgerRelease('2026-12-02')).rejects.toThrow(
-            message,
-          );
+          await expect(
+            f.prepareLedgerRelease(f.calendar.afterEnd),
+          ).rejects.toThrow(message);
           expect(
             (
               await f.source.query(
@@ -691,8 +718,8 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
       },
       {
         policies: true,
-        contextEffectiveTo: '2026-12-01',
-        chartEffectiveTo: '2026-12-01',
+        contextEffectiveTo: 'PERIOD_END',
+        chartEffectiveTo: 'PERIOD_END',
       },
     ));
   it('LF20 exercises live-mode posting only after explicit synthetic company-admin approvals and activation', () =>
@@ -710,7 +737,7 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
           openingId: liveOpening.id,
           openingHash: liveOpening.subjectHash,
           from: f.today,
-          to: '2026-12-01',
+          to: f.calendar.end,
         });
         expect(report.totalDebit).toBe('62812.500000000000');
         expect(
@@ -839,8 +866,8 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
           mode: 'VALIDATION',
           openingId: f.opening.id,
           openingHash: f.opening.subjectHash,
-          from: '2026-11-01',
-          to: '2026-12-01',
+          from: f.calendar.start,
+          to: f.calendar.end,
         };
         const r = await request(app.getHttpServer())
           .get('/tenant/finance/foundation/trial-balance')
@@ -1101,7 +1128,7 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
             kind: 'ACCOUNT_ROLES',
             key: 'TEST',
             version: 2,
-            effectiveFrom: '2026-01-01',
+            effectiveFrom: f.calendar.start,
             dependencyRefs: f.chart.dependency_refs,
             payload: f.chart.payload.proposal as Record<string, unknown>,
             supersedesId: f.chart.id,
@@ -1131,7 +1158,7 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
             f.chart.id,
             f.chart.release_hash,
             f.today,
-            '2026-12-01',
+            f.calendar.end,
           ),
         ).toBe(true);
         expect(
@@ -1141,7 +1168,7 @@ describe('B43-B45 integrated ledger and release controls on disposable PostgreSQ
             f.chart.id,
             f.chart.release_hash,
             f.today,
-            '2026-12-02',
+            f.calendar.afterEnd,
           ),
         ).toBe(false);
         const j = await f.acceptLedger(

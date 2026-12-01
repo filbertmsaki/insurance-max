@@ -261,6 +261,7 @@ function purchaseLines(
         net: fromMinor(net, c.scale),
         vat: fromMinor(vat, c.scale),
         recoverableVat: fromMinor(recoverable, c.scale),
+        withholdingBase: fromMinor(withholdingBase, c.scale),
         withholding: fromMinor(
           rounded(withholdingBase * BigInt(tax?.withholdingBps ?? 0), 10000n),
           c.scale,

@@ -1,3 +1,4 @@
+import type { FinanceBrowserJourney } from './finance-browser-fixture';
 import { FinancePlanningAuditStates1800900000000 } from '../../src/database/migrations/1800900000000-FinancePlanningAuditStates';
 import { companyEvidence } from './finance-new-company-session';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +27,8 @@ type Fixture = Parameters<typeof exerciseTradePayables>[0] & {
   app: INestApplication;
   query: string;
   poster: string;
+  auditor: string;
+  browserJourney: FinanceBrowserJourney;
   otherBranch: string;
   branchPost: (
     branch: string,
@@ -112,7 +115,7 @@ export async function exercisePlanning(f: Fixture) {
     dimensions: { DEPARTMENT: department },
     months: dates(allocated * 1000000),
   }));
-  await approve('TYPE', 'Departmental operating budget', {
+  const operatingType = await approve('TYPE', 'Departmental operating budget', {
     code: 'DEPT_OPEX',
     category: 'OPERATING',
     description: 'Annual operating plan',
@@ -560,6 +563,26 @@ export async function exercisePlanning(f: Fixture) {
         parent,
       },
     });
+  const risk = await audit('RISK', 'Unapproved supplier payment');
+  const control = await audit(
+    'CONTROL',
+    'Check funding and signed beneficiary',
+    risk.id,
+  );
+  const controlFinding = await audit(
+    'FINDING',
+    'Unmatched bank instruction',
+    control.id,
+  );
+  const controlAction = await audit(
+    'ACTION',
+    'Confirm beneficiary with Treasury',
+    controlFinding.id,
+  );
+  const riskTrail = [risk, control, controlFinding, controlAction];
+  expect(riskTrail.slice(1).map((d) => d.parent_id)).toEqual(
+    riskTrail.slice(0, 3).map((d) => d.id),
+  );
   const engagement = await audit('INTERNAL_AUDIT', 'Audit IT'),
     finding = await audit('FINDING', 'Finding IT', engagement.id),
     action = await audit('ACTION', 'Correct IT', finding.id);
@@ -576,6 +599,11 @@ export async function exercisePlanning(f: Fixture) {
       st,
     );
   await step(engagement, 'resolve', maker, 409);
+  await step(control, 'resolve', maker, 409);
+  for (const c of [...riskTrail].reverse()) {
+    await step(c, 'resolve', maker);
+    await step(c, 'verify', checker);
+  }
   for (const c of [action, finding, engagement]) {
     await step(c, 'resolve', maker);
     await step(c, 'verify', maker, 403);
@@ -597,6 +625,103 @@ export async function exercisePlanning(f: Fixture) {
     until: expire,
     reference: 'Finance appointment',
   });
+  const [marine, property] = await db.query(
+    "SELECT id FROM insurance_products WHERE company_id=$1 AND product_code IN ('MAR','PROP') ORDER BY product_code",
+    [company],
+  );
+  const [ops] = await db.query(
+    "SELECT id FROM departments WHERE company_id=$1 AND code='FINQA_OPS'",
+    [company],
+  );
+  const productLines = [marine, property].map((p, i) => ({
+    label: i ? 'Property cover' : 'Marine cover',
+    account: '612001',
+    category: 'OPERATING',
+    dimensions: { PRODUCT: p.id, DEPARTMENT: ops.id },
+    months: dates(1000),
+  }));
+  const productTemplate = await approve(
+    'TEMPLATE',
+    'Insurance product budgets',
+    { lines: productLines, typeId: operatingType.id },
+  );
+  await approve('BUDGET', 'Underwriting portfolio', {
+    cycle: cycle.id,
+    template: productTemplate.id,
+  });
+  const portfolio = async () =>
+    (await work()).budgets.filter(
+      (r: any) =>
+        r.source && ['Marine cover', 'Property cover'].includes(r.label),
+    );
+  const productBudget = await portfolio();
+  expect(productBudget).toHaveLength(2);
+  expect(productBudget.every((r: any) => r.budget_type === 'DEPT_OPEX')).toBe(
+    true,
+  );
+  const [marineLine] = productBudget.filter(
+    (r: any) => r.dimensions.PRODUCT === marine.id,
+  );
+  const prepareReservation = (ref: string) =>
+    prepare('REQUEST', ref, {
+      line: marineLine.id,
+      amount: '750',
+      reason: 'Reserve marine survey',
+    });
+  const competitors = await Promise.all(
+    ['Marine survey one', 'Marine survey two'].map(prepareReservation),
+  );
+  for (const c of competitors) await submit(c);
+  const reservationDecisions = await Promise.allSettled(
+    competitors.map((c) => review(c)),
+  );
+  expect(
+    reservationDecisions.filter((d) => d.status === 'fulfilled'),
+  ).toHaveLength(1);
+  const productSpend = await post(maker, 'foundation/gl/vouchers', {
+    input: {
+      reference: 'Marine survey expenditure',
+      date: today,
+      currency: 'TZS',
+      description: 'Post the marine survey expenditure',
+      evidence: document,
+      lines: [
+        {
+          role: 'INS_FINANCE',
+          debit: '90',
+          credit: '0',
+          dimensions: { ...dim, PRODUCT: marine.id, DEPARTMENT: ops.id },
+        },
+        {
+          role: 'CRDB',
+          debit: '0',
+          credit: '90',
+          dimensions: { ...dim, PRODUCT: marine.id, DEPARTMENT: ops.id },
+        },
+      ],
+    },
+  });
+  await postGL(productSpend.id);
+  const reservations = await portfolio();
+  expect(reservations.find((r: any) => r.id === marineLine.id)).toMatchObject({
+    actual: '90',
+    committed: '750',
+    available: '160',
+  });
+  expect(
+    Number(
+      reservations.find((r: any) => r.dimensions.PRODUCT === property.id)
+        .actual,
+    ),
+  ).toBe(0);
+  expect(
+    Number(
+      reservations.find((r: any) => r.dimensions.PRODUCT === property.id)
+        .committed,
+    ),
+  ).toBe(0);
+  for (const request of competitors)
+    await post(maker, path('documents/' + request.id + '/withdraw'));
   const matrix = await approve('MATRIX', 'Request approval limits', {
     action: 'REQUEST',
     bands: [
@@ -660,16 +785,43 @@ export async function exercisePlanning(f: Fixture) {
       reference: 'External IT',
       title: 'External audit',
       owner: maker,
-      auditor: deputy,
+      auditor: f.auditor,
       due: today,
       source: bill.id,
       details: 'Independently inspect the IT invoice',
     },
   });
   expect(
-    (await call(deputy, 'planning/engagements')).map((r: any) => r.id),
+    (await call(f.auditor, 'planning/engagements')).map((r: any) => r.id),
   ).toContain(external.id);
   expect(await call(checker, 'planning/engagements')).toHaveLength(0);
+  const externalFinding = await audit(
+    'FINDING',
+    'External engagement observation',
+    external.id,
+  );
+  const externalAction = await audit(
+    'ACTION',
+    'Correct observed exception',
+    externalFinding.id,
+  );
+  const externalRead = () => call(f.auditor, 'planning/engagements');
+  expect((await externalRead()).map((d: any) => d.id).sort()).toEqual(
+    [external.id, externalFinding.id, externalAction.id].sort(),
+  );
+  await f.browserJourney('audit', [f.auditor], {
+    reference: external.reference,
+    finding: externalFinding.title,
+  });
+  await step(externalFinding, 'verify', f.auditor, 403);
+  await call(f.auditor, 'planning?area=assurance&' + query, undefined, 403);
+  for (const d of [externalAction, externalFinding, external]) {
+    await step(d, 'resolve', maker);
+    await step(d, 'verify', checker);
+  }
+  expect(
+    (await externalRead()).find((d: any) => d.id === external.id).state,
+  ).toBe('CLOSED');
   for (const purpose of ['ANOMALY', 'ACCESS_REVIEW'])
     await approve('SCHEDULE', purpose, {
       owner: maker,

@@ -317,6 +317,24 @@ export function AssetForm({
             'Verification outcome',
             options(['FOUND', 'DAMAGED', 'MISSING']),
           )}
+        {kind === 'VERIFY' &&
+          current?.verified &&
+          ['DAMAGED', 'MISSING'].includes(current.verified.result) &&
+          field(
+            'resolvesVerification',
+            'Inspection requiring follow-up',
+            w.documents
+              .filter(
+                (d) =>
+                  d.code === current.code &&
+                  d.kind === 'VERIFY' &&
+                  d.state === 'POSTED',
+              )
+              .map((d) => ({
+                value: d.reference,
+                label: d.reference + ' ? ' + d.effective_date,
+              })),
+          )}
         {((kind === 'CAPITAL_ADDITION' && !current?.lease) ||
           (kind === 'REVALUE' && current?.policy.method !== 'NONE')) &&
           field(

@@ -519,6 +519,7 @@ function BudgetReport({
                     ) : (
                       <Button variant="link" onClick={() => setLine(l.id)}>
                         {l.label}
+                        {l.budget_type ? ' ? ' + l.budget_type : ''}
                       </Button>
                     )}
                   </td>

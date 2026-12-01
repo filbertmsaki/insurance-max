@@ -449,6 +449,10 @@ export class CreateReinsuranceSettlementDto {
 
 export class ConfirmReinsurancePaymentDto {
   @IsOptional()
+  @IsUUID()
+  bank_statement_line_id?: string;
+
+  @IsOptional()
   @IsString()
   @MaxLength(150)
   payment_reference?: string;

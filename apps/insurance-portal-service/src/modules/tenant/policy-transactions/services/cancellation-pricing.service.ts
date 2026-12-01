@@ -5,6 +5,7 @@ import { CancellationMethod } from '@insurance-max/contracts';
 import { DecimalUtil } from '../../../shared/finance/decimal.util';
 
 export interface CancellationPricingInput {
+  currencyScale?: number;
   policyStartDate: string;
   policyEndDate: string;
   cancellationEffectiveDate: string;
@@ -56,17 +57,26 @@ export class CancellationPricingService {
     const remainingDays = Math.max(policyDays - daysOnRisk, 0);
     const grossPremium = DecimalUtil.value(input.grossWrittenPremium);
 
-    const { earnedPremium, unearnedPremium, cancellationCharge } =
-      this.applyMethod(input.cancellationMethod, {
-        grossPremium,
-        policyDays,
-        daysOnRisk,
-        configuredCharge: DecimalUtil.value(input.cancellationCharge ?? 0),
-        minimumRetainedPremium: DecimalUtil.value(
-          input.minimumRetainedPremium ?? 0,
-        ),
-      });
+    const raw = this.applyMethod(input.cancellationMethod, {
+      grossPremium,
+      policyDays,
+      daysOnRisk,
+      configuredCharge: DecimalUtil.value(input.cancellationCharge ?? 0),
+      minimumRetainedPremium: DecimalUtil.value(
+        input.minimumRetainedPremium ?? 0,
+      ),
+    });
 
+    const scale = input.currencyScale ?? 4;
+    const quantize = (n: Decimal) =>
+      n.toDecimalPlaces(scale, Decimal.ROUND_HALF_UP);
+    const unearnedPremium = quantize(raw.unearnedPremium);
+    const earnedPremium = raw.earnedPremium
+      .plus(raw.unearnedPremium)
+      .eq(grossPremium)
+      ? quantize(grossPremium).minus(unearnedPremium)
+      : quantize(raw.earnedPremium);
+    const cancellationCharge = quantize(raw.cancellationCharge);
     const netSettlement = unearnedPremium.minus(cancellationCharge);
     const refundAmount = Decimal.max(netSettlement, 0);
     const amountDue = Decimal.max(netSettlement.negated(), 0);

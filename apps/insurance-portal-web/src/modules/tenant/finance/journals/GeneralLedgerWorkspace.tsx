@@ -351,7 +351,12 @@ function BookWorkspace({
             label="Original posted journal"
             value={correction}
             change={J}
-            suggestions={posted
+            suggestions={data.journals
+              .filter(
+                (j) =>
+                  j.journalId &&
+                  ['GL_VOUCHER', 'REINSURANCE_SETTLEMENT'].includes(j.type),
+              )
               .filter((j) => !reversed.has(j.journalId!))
               .map((j) => ({
                 value: j.journalId!,

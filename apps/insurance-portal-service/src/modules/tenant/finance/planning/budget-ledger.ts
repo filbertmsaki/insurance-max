@@ -9,8 +9,10 @@ import { periodRates } from '../financial-reporting/report-scheduled-inputs';
 import { Money, conflict, installed, sum } from './planning-controls';
 
 // PostgreSQL numeric arrays are decoded as JavaScript numbers by the driver.
-export const selectBudgetLines =
-  'SELECT id,book_id,cycle,source,label,category,account,dimensions,original::text[],allocation::text[],revision FROM finance_budget_lines';
+export const selectBudgetLines = `SELECT id,book_id,cycle,source,label,category,account,dimensions,original::text[],allocation::text[],revision,
+    (SELECT t.body->>'code' FROM finance_plan_documents d JOIN finance_plan_documents t ON t.book_id=d.book_id
+      AND t.id::text=d.body->>'typeId' AND t.kind='TYPE' AND t.state='APPROVED'
+      WHERE d.id=finance_budget_lines.source AND d.book_id=finance_budget_lines.book_id) budget_type FROM finance_budget_lines`;
 export interface BudgetLine {
   id: string;
   book_id: string;
@@ -18,6 +20,7 @@ export interface BudgetLine {
   account: string;
   label: string;
   category: BudgetCategory;
+  budget_type?: string | null;
   dimensions: Record<string, string>;
   original: string[];
   allocation: string[];

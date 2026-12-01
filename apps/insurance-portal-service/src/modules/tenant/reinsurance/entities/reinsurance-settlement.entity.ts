@@ -93,6 +93,9 @@ export class ReinsuranceSettlement {
   payment_reference: string | null;
 
   @Column({ type: 'uuid', nullable: true })
+  bank_statement_line_id: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
   created_by: string | null;
 
   @Column({ type: 'uuid', nullable: true })

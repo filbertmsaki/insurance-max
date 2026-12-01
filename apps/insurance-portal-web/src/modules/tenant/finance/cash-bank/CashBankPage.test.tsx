@@ -346,6 +346,8 @@ it('submits the selected entries for one combined bank debit', async () => {
   fireEvent.change(await screen.findByLabelText('Document reference'), {
     target: { value: 'MATCH-BATCH' },
   });
+  fireEvent.click(screen.getByText('Batch payment', { selector: 'summary' }));
+  expect(screen.getByText(line, { selector: 'code' })).toBeVisible();
   fireEvent.change(screen.getByLabelText('Statement line'), {
     target: { value: line },
   });

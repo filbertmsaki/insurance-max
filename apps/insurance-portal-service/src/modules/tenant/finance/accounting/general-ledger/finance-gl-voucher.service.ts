@@ -373,14 +373,19 @@ export class FinanceGlVoucherService {
         const b = await workflowBook(m, a, s);
         await ownedEvidence(m, b, v.evidence);
         const [row] = await m.query(
-          "SELECT p.source_id FROM finance_foundation_journals j JOIN finance_operating_postings p ON p.candidate_id=j.candidate_id WHERE j.book_id=$1 AND j.id=$2 AND j.kind='ORIGINAL' AND j.mode='LIVE' AND p.source_type='GL_VOUCHER'",
+          "SELECT p.source_id,p.source_type FROM finance_foundation_journals j JOIN finance_operating_postings p ON p.candidate_id=j.candidate_id WHERE j.book_id=$1 AND j.id=$2 AND j.kind='ORIGINAL' AND j.mode='LIVE' AND p.source_type IN ('GL_VOUCHER','REINSURANCE_SETTLEMENT')",
           [b.book_id, id],
         );
         if (!row)
           throw new ConflictException(
             'Select a posted original voucher in this book.',
           );
-        const orig = await originalPosting(m, b, 'GL_VOUCHER', row.source_id);
+        const orig = await originalPosting(
+          m,
+          b,
+          row.source_type,
+          row.source_id,
+        );
         if (orig.snapshot.financeCycleId)
           throw new ConflictException(
             'This journal has a controlled finance source. Record the correction in the originating finance workspace.',
@@ -479,7 +484,12 @@ export class FinanceGlVoucherService {
               ? { supersedesCandidateId: previous.candidate_id }
               : {}),
             requestHash: fingerprint,
-            eventType: 'REVERSAL',
+            ...(row.source_type === 'REINSURANCE_SETTLEMENT'
+              ? {
+                  originalSourceType: row.source_type,
+                  eventType: orig.snapshot.eventType,
+                }
+              : { eventType: 'REVERSAL' }),
             reference: v.reference,
             transactionDate: v.date,
             originalJournalId: id,

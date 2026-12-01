@@ -711,7 +711,13 @@ function Workspace({
               .filter((x) => !selected || x.statement_id === selected)
               .map((x) => [
                 x.day,
-                x.reference,
+                <details key={x.id}>
+                  <summary className="cursor-pointer">
+                    {x.reference || 'View statement line'}
+                  </summary>
+                  <span className="block">Statement line ID</span>
+                  <code className="select-all break-all">{x.id}</code>
+                </details>,
                 x.description,
                 value(x.amount),
                 x.entry_id

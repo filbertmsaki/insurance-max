@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { financeTestCalendar } from './finance-test-calendar';
 import { DataSource } from 'typeorm';
 import { FinancePolicyGovernance1797100000000 } from '../../src/database/migrations/1797100000000-FinancePolicyGovernance';
 import { FinanceLedgerFoundation1797200000000 } from '../../src/database/migrations/1797200000000-FinanceLedgerFoundation';
@@ -22,6 +23,7 @@ export const FOUNDATION_TEST_HASH = 'a'.repeat(64);
 export async function withFoundationDatabase<T>(
   work: (f: Awaited<ReturnType<typeof createFoundationFixture>>) => Promise<T>,
   options: {
+    businessDate?: string;
     signed?: boolean;
     policies?: boolean;
     functional?: 'TZS' | 'USD';
@@ -51,6 +53,7 @@ export async function withFoundationDatabase<T>(
 async function createFoundationFixture(
   s: DataSource,
   options: {
+    businessDate?: string;
     signed?: boolean;
     policies?: boolean;
     functional?: 'TZS' | 'USD';
@@ -62,6 +65,14 @@ async function createFoundationFixture(
     guideUat?: boolean;
   },
 ) {
+  const calendar = await financeTestCalendar(s, options.businessDate);
+  const { today, start, end } = calendar;
+  const chartEnd =
+    options.chartEffectiveTo === 'PERIOD_END' ? end : options.chartEffectiveTo;
+  const contextEnd =
+    options.contextEffectiveTo === 'PERIOD_END'
+      ? end
+      : options.contextEffectiveTo;
   const integration = options.signed
     ? await createIntegrationFixture(s, {
         eventContract: {
@@ -74,7 +85,8 @@ async function createFoundationFixture(
   const f = await createCandidateFixture(s, {
       ...(integration ? { base: integration } : {}),
       aiclBookCode: options.aiclBookCode,
-      chartEffectiveTo: options.chartEffectiveTo,
+      chartEffectiveTo: chartEnd,
+      calendar,
       guideUat: options.guideUat,
     }),
     ledger = new FinanceLedgerFoundationService(s),
@@ -116,9 +128,6 @@ async function createFoundationFixture(
       await grant(who, capability);
   await grant(admin, 'RELEASE', 'COMPANY_ADMIN');
   await grant(admin, 'READ', 'COMPANY_ADMIN');
-  const [{ today }] = await s.query(
-    'SELECT statement_timestamp()::date::text today',
-  );
   const config: CurrencyContextInput = {
     schema: 'FINANCE_CURRENCY_CONTEXT_V1',
     version: 1,
@@ -127,8 +136,8 @@ async function createFoundationFixture(
     functionalCurrency: options.functional ?? 'TZS',
     presentationCurrencies: ['TZS', 'USD'],
     currencyScales: { TZS: 2, USD: 3 },
-    effectiveFrom: '2026-01-01',
-    effectiveTo: options.contextEffectiveTo ?? null,
+    effectiveFrom: calendar.start,
+    effectiveTo: contextEnd ?? null,
     rateSources: ['SYNTHETIC'],
     maxRateAgeDays: 1,
     roundingMode: 'REJECT_IMBALANCED',
@@ -208,7 +217,7 @@ async function createFoundationFixture(
         treatment:
           'No real insurer or company treatment is approved by this fixture.',
         accountingLayer: 'CONTROL',
-        effectiveFrom: '2026-01-01',
+        effectiveFrom: calendar.start,
         effectiveTo: null,
         configuration: {
           currencyContextHash: currencyContextPolicyHash(config),
@@ -276,7 +285,7 @@ async function createFoundationFixture(
             transactionCurrency: 'USD',
             rate: '2500',
             rateDate: today,
-            validTo: options.contextEffectiveTo ?? '2027-01-01',
+            validTo: contextEnd ?? end,
             source: 'SYNTHETIC',
             sourceReference: 'NOT A MARKET RATE; test only',
             evidenceHash: FOUNDATION_TEST_HASH,
@@ -298,10 +307,10 @@ async function createFoundationFixture(
     f.checker,
     f.scope,
     {
-      code: 'VALIDATION-NOV',
+      code: 'VALIDATION-PERIOD',
       mode: 'VALIDATION',
-      from: '2026-11-01',
-      to: '2026-12-01',
+      from: start,
+      to: end,
     },
     FOUNDATION_TEST_HASH,
     'Synthetic validation period',
@@ -341,7 +350,7 @@ async function createFoundationFixture(
       contextId: context.id,
       contextHash: context.subjectHash,
       mode: 'VALIDATION',
-      date: '2026-11-01',
+      date: start,
       balances,
       sourceReference: options.guideUat
         ? 'Synthetic guide opening; not company financial records'
@@ -415,8 +424,8 @@ async function createFoundationFixture(
       mode: 'VALIDATION',
       openingId: opening.id,
       openingHash: opening.subjectHash,
-      from: '2026-11-01',
-      to: '2026-12-01',
+      from: start,
+      to: end,
     });
   const acceptance = async () => {
     const a = await ledger.prepareAcceptance(
@@ -427,8 +436,8 @@ async function createFoundationFixture(
         contextHash: context.subjectHash,
         openingId: opening.id,
         openingHash: opening.subjectHash,
-        from: '2026-11-01',
-        to: '2026-12-01',
+        from: start,
+        to: end,
         checks: FOUNDATION_CHECKS.map((code) => ({
           code,
           evidenceHash: FOUNDATION_TEST_HASH,
@@ -452,7 +461,7 @@ async function createFoundationFixture(
     );
     return a;
   };
-  const release = async (activeTo = '2026-12-01') => {
+  const release = async (activeTo = end) => {
     const a = await acceptance(),
       liveOpening = await ledger.prepareOpening(
         f.maker,
@@ -534,7 +543,7 @@ async function createFoundationFixture(
     await ledger.createPeriod(
       admin,
       f.scope,
-      { code: 'LIVE-NOV', mode: 'LIVE', from: today, to: '2026-12-01' },
+      { code: 'LIVE-NOV', mode: 'LIVE', from: today, to: end },
       FOUNDATION_TEST_HASH,
       'Synthetic independently authorized live-mode period',
     );
@@ -571,6 +580,7 @@ async function createFoundationFixture(
     alias,
     companyId,
     today,
+    calendar,
     ledgerGrant: grant,
     prepareLedger: prepare,
     ledgerInput: input,

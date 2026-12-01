@@ -1,3 +1,4 @@
+import { financeBrowserJourney } from './finance-browser-fixture';
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -289,7 +290,25 @@ async function startFinancePortal(db: DataSource) {
       throw Error(path + ' ' + response.status + ' ' + JSON.stringify(result));
     return result;
   };
-  return { app, signIn, request };
+  return {
+    app,
+    signIn,
+    request,
+    browserState: (token: string) => {
+      const user = sessions.get(token);
+      if (!user) throw Error('Unknown test session');
+      return {
+        user,
+        accessToken: token,
+        authorizationContext: {
+          ...user,
+          userId: user.id,
+          sessionId: token,
+          authorizationVersion: 1,
+        },
+      };
+    },
+  };
 }
 
 async function grantFixturePermissions(
@@ -309,11 +328,14 @@ async function grantFixturePermissions(
   );
 }
 
-async function financeSession(
+export type FinanceCompanySession = Awaited<ReturnType<typeof financeSession>>;
+
+export async function financeSession(
   db: DataSource,
   insurer = false,
   assuranceReviewer = false,
   nativeSettlements = false,
+  existingCompany?: string,
 ) {
   const portal = await startFinancePortal(db);
   try {
@@ -323,6 +345,7 @@ async function financeSession(
       insurer,
       assuranceReviewer,
       nativeSettlements,
+      existingCompany,
     );
   } catch (error) {
     await portal.app.close();
@@ -332,10 +355,16 @@ async function financeSession(
 
 async function provisionCompany(
   db: DataSource,
-  { app, signIn, request }: Awaited<ReturnType<typeof startFinancePortal>>,
+  {
+    app,
+    signIn,
+    request,
+    browserState,
+  }: Awaited<ReturnType<typeof startFinancePortal>>,
   insurer: boolean,
   assuranceReviewer: boolean,
   nativeSettlements: boolean,
+  existingCompany?: string,
 ) {
   const companyType = insurer ? 'INSURANCE_COMPANY' : 'BROKER';
   const adminRoleName = insurer ? 'INSURANCE_ADMIN' : 'BROKER_ADMIN';
@@ -347,6 +376,7 @@ async function provisionCompany(
     maker = randomUUID(),
     deputy = randomUUID(),
     poster = randomUUID(),
+    auditor = randomUUID(),
     customer = randomUUID();
   await db.query(
     "INSERT INTO users(id,first_name,last_name,email,phone,user_type) VALUES($1,'Platform','Owner','owner@example.invalid','0700000005','OWNER')",
@@ -383,31 +413,74 @@ async function provisionCompany(
     region: 'Dar es Salaam',
     street: '1 Insurance Road',
   };
-  const created = await request(ownerToken, 'POST', '/companies', {
-    company_name: 'Finance Workflow Ltd',
-    company_type: companyType,
-    admin_first_name: 'Jane',
-    admin_last_name: 'Reviewer',
-    admin_email: 'reviewer@example.invalid',
-    admin_phone: '0700000001',
-    admin_password: 'Fi!' + randomUUID(),
-    head_office: { name: 'Head office', code: 'HQ', address },
-    operating_timezone: 'Africa/Dar_es_Salaam',
-    default_currency: 'TZS',
-  });
-  const company: string = created.company.id,
-    checker: string = created.administrator.id;
-  expect(created.head_office.code).toBe('HQ');
-  expect(created.company.verification_status).toBe('PENDING_REVIEW');
-  const verified = await request(
-    ownerToken,
-    'PATCH',
-    '/companies/' + company + '/verification',
-    {
-      status: 'VERIFIED',
-      note: 'Checked company registration evidence in acceptance test.',
-    },
-  );
+  let company: string, checker: string;
+  if (existingCompany) {
+    company = existingCompany;
+    const [account] = await db.query(
+      'SELECT id FROM companies WHERE id=$1 AND company_type=$2 AND deleted_at IS NULL',
+      [company, companyType],
+    );
+    if (!account)
+      throw Error(
+        'Choose the seeded insurer for this disposable acceptance company.',
+      );
+    checker = randomUUID();
+    await db.query(
+      "INSERT INTO users(id,first_name,last_name,email,phone,user_type) VALUES($1,'Finance','Reviewer','reviewer@example.invalid','0700000001','COMPANY_USER')",
+      [checker],
+    );
+    const [member] = await db.query(
+      'INSERT INTO company_users(company_id,user_id) VALUES($1,$2) RETURNING id',
+      [company, checker],
+    );
+    const [role] = await db.query(
+      'SELECT id FROM roles WHERE company_id=$1 AND name=$2',
+      [company, adminRoleName],
+    );
+    await grantFixturePermissions(db, role.id, [
+      ...permissions,
+      'update_company_data',
+      'data-scope:company-all',
+    ]);
+    await db.query(
+      'INSERT INTO company_user_roles(company_user_id,role_id) VALUES($1,$2)',
+      [member.id, role.id],
+    );
+  } else {
+    const created = await request(ownerToken, 'POST', '/companies', {
+      company_name: 'Finance Workflow Ltd',
+      company_type: companyType,
+      admin_first_name: 'Jane',
+      admin_last_name: 'Reviewer',
+      admin_email: 'reviewer@example.invalid',
+      admin_phone: '0700000001',
+      admin_password: 'Fi!' + randomUUID(),
+      head_office: { name: 'Head office', code: 'HQ', address },
+      operating_timezone: 'Africa/Dar_es_Salaam',
+      default_currency: 'TZS',
+    });
+    company = created.company.id;
+    checker = created.administrator.id;
+    expect(created.head_office.code).toBe('HQ');
+    expect(created.company.verification_status).toBe('PENDING_REVIEW');
+  }
+  const verified =
+    (existingCompany &&
+      (
+        await db.query(
+          "SELECT verification_status FROM companies WHERE id=$1 AND verification_status='VERIFIED'",
+          [company],
+        )
+      )[0]) ||
+    (await request(
+      ownerToken,
+      'PATCH',
+      '/companies/' + company + '/verification',
+      {
+        status: 'VERIFIED',
+        note: 'Checked company registration evidence in acceptance test.',
+      },
+    ));
   expect(verified.verification_status).toBe('VERIFIED');
   const tokens = new Map<string, string>();
   const sessionRoles = new Map<string, string>([[checker, adminRoleName]]);
@@ -415,10 +488,11 @@ async function provisionCompany(
     id: string,
     role: string,
     restrictedBranch?: string,
+    targetCompany = company,
   ) => {
     const [m] = await db.query(
       'SELECT id FROM company_users WHERE company_id=$1 AND user_id=$2',
-      [company, id],
+      [targetCompany, id],
     );
     const grants = await db.query(
       'SELECT DISTINCT p.name FROM company_user_roles cr JOIN permission_role pr ON pr.roles_id=cr.role_id JOIN permissions p ON p.id=pr.permissions_id WHERE cr.company_user_id=$1',
@@ -428,7 +502,7 @@ async function provisionCompany(
       companyMembershipId: m.id,
       permissions: grants.map((p) => p.name),
       id,
-      companyId: company,
+      companyId: targetCompany,
       companyType,
       scope: 'company',
       userType: 'COMPANY_USER',
@@ -439,6 +513,7 @@ async function provisionCompany(
             permissionDataScopes: [
               FinancePermissions.FOUNDATION_READ,
               FinancePermissions.FOUNDATION_REVIEW,
+              'reinsurance:read',
             ].map((permission) => ({
               permission,
               dataScope: 'BRANCH' as const,
@@ -494,7 +569,10 @@ async function provisionCompany(
     [maker, 'FINANCE_PREPARER', '0700000000'],
     [deputy, 'JOURNAL_REVIEWER', '0700000002'],
     ...(assuranceReviewer
-      ? [[poster, 'INDEPENDENT_POSTER', '0700000003']]
+      ? [
+          [poster, 'INDEPENDENT_POSTER', '0700000003'],
+          [auditor, 'ENGAGEMENT_READER', '0700000009'],
+        ]
       : []),
   ]) {
     await db.query(
@@ -516,27 +594,29 @@ async function provisionCompany(
     await grantFixturePermissions(
       db,
       role.id,
-      user === deputy || user === poster
-        ? [
-            FinancePermissions.FOUNDATION_READ,
-            FinancePermissions.FOUNDATION_ACCEPT_JOURNAL,
-            ...(nativeSettlements && user === deputy
-              ? [
-                  'reinsurance:read',
-                  'reinsurance:settlement-create',
-                  'data-scope:company-all',
-                ]
-              : []),
-            ...(assuranceReviewer
-              ? [
-                  'data-scope:company-all',
-                  ...(user === deputy
-                    ? [FinancePermissions.FOUNDATION_REVIEW]
-                    : [FinancePermissions.FOUNDATION_PREPARE]),
-                ]
-              : []),
-          ]
-        : [...permissions, 'data-scope:company-all'],
+      user === auditor
+        ? [FinancePermissions.FOUNDATION_READ]
+        : user === deputy || user === poster
+          ? [
+              FinancePermissions.FOUNDATION_READ,
+              FinancePermissions.FOUNDATION_ACCEPT_JOURNAL,
+              ...(nativeSettlements && user === deputy
+                ? [
+                    'reinsurance:read',
+                    'reinsurance:settlement-create',
+                    'data-scope:company-all',
+                  ]
+                : []),
+              ...(assuranceReviewer
+                ? [
+                    'data-scope:company-all',
+                    ...(user === deputy
+                      ? [FinancePermissions.FOUNDATION_REVIEW]
+                      : [FinancePermissions.FOUNDATION_PREPARE]),
+                  ]
+                : []),
+            ]
+          : [...permissions, 'data-scope:company-all'],
     );
     sessionRoles.set(user, roleName);
     tokens.set(user, await companySession(user, roleName));
@@ -553,7 +633,12 @@ async function provisionCompany(
   return {
     app,
     db,
+    browserJourney: financeBrowserJourney(await app.getUrl(), (id) =>
+      browserState(tokens.get(id)!),
+    ),
     call,
+    updateProfile: (body: unknown) =>
+      request(tokens.get(checker)!, 'PATCH', '/companies/my', body),
     reinsurance: (
       user: string,
       path: string,
@@ -581,6 +666,50 @@ async function provisionCompany(
         body,
         status,
       ),
+    counterpartyReader: async (targetCompany: string) => {
+      const roleName = 'REINSURANCE_REGISTER_READER';
+      const [role] = await db.query(
+        'INSERT INTO roles(name,display_name,company_id) VALUES($1,$1,$2) RETURNING id',
+        [roleName, targetCompany],
+      );
+      await grantFixturePermissions(db, role.id, [
+        'reinsurance:read',
+        'data-scope:company-all',
+      ]);
+      const [member] = await db.query(
+        'INSERT INTO company_users(company_id,user_id) VALUES($1,$2) RETURNING id',
+        [targetCompany, deputy],
+      );
+      await db.query(
+        'INSERT INTO company_user_roles(company_user_id,role_id) VALUES($1,$2)',
+        [member.id, role.id],
+      );
+      const [branch] = await db.query(
+        "INSERT INTO branches(company_id,name,code,status) VALUES($1,'Partner branch','PARTNER','active') RETURNING id",
+        [targetCompany],
+      );
+      await db.query(
+        'INSERT INTO branch_users(branch_id,company_user_id,is_primary,is_active_branch) VALUES($1,$2,true,true)',
+        [branch.id, member.id],
+      );
+      return async (path: string, restricted = false) =>
+        request(
+          await companySession(
+            deputy,
+            roleName,
+            restricted ? branch.id : undefined,
+            targetCompany,
+          ),
+          'GET',
+          '/tenant/reinsurance/' + path,
+        );
+    },
+    reinsuranceRead: async (branch: string, path: string) =>
+      request(
+        await companySession(deputy, sessionRoles.get(deputy)!, branch),
+        'GET',
+        '/tenant/reinsurance/' + path,
+      ),
     branchRead: async (branch: string, path: string, status?: number) =>
       request(
         await companySession(checker, adminRoleName, branch),
@@ -595,6 +724,7 @@ async function provisionCompany(
     checker,
     deputy,
     poster,
+    auditor,
     today,
     until,
     document,

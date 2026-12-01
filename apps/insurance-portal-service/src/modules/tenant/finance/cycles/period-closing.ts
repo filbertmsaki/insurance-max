@@ -291,7 +291,7 @@ export async function inspectPeriod(
         }
         if (
           prog.kind === 'ACCRUAL' &&
-          !activity.some((x: Fields) => x.snapshot.stage === 'INITIAL')
+          !active.some((x: Fields) => x.snapshot.stage === 'INITIAL')
         )
           issues.push(prog.code + ' accrual recognition outstanding.');
         if (prog.kind === 'ACCRUAL' && prog.definition.end <= end) {

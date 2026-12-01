@@ -1060,7 +1060,19 @@ export class FinanceSetupService {
           request,
         );
       },
-    );
+    ).catch((error: unknown) => {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        ['40001', '40P01'].includes(String(error.code))
+      ) {
+        throw new ConflictException(
+          'Another operator changed this book during activation. Refresh its current activation before retrying.',
+        );
+      }
+      throw error;
+    });
   }
 
   async withdrawBook(

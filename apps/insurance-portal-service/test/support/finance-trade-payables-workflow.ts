@@ -1,3 +1,4 @@
+import { closingCheck } from './finance-close-check-fixture';
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
 import { fixtureBank } from './finance-bank-observation-fixture';
@@ -222,6 +223,13 @@ export async function exerciseTradePayables(f: {
         );
       const previous = await balance();
       expect(Number(previous.difference)).toBe(6000);
+      const closeEvidence = await closingCheck(
+        f,
+        new URLSearchParams(scope).toString(),
+        today,
+        dimensions,
+      );
+      await closeEvidence.blocked('PAYABLES', /Review supplier control 211001/);
       const line = {
         supplierCode: abc.reference,
         reference: 'LEGACY-TZS',
@@ -296,6 +304,9 @@ export async function exerciseTradePayables(f: {
       const after = await balance();
       expect(Number(after.generalLedger)).toBe(Number(previous.generalLedger));
       expect(Number(after.difference)).toBe(0);
+      expect(
+        (await closeEvidence.section('PAYABLES')).issues.join(' '),
+      ).not.toContain('Review supplier control 211001');
       expect(await count()).toBe(before);
       const imported = (await queue()).records.filter(
         (r: any) => r.data.details.openingImportId === corrected.id,
@@ -829,6 +840,139 @@ export async function exerciseTradePayables(f: {
     const pending = await queue();
     for (const id of [discount.id, reimbursement.id])
       await ledger(pending.records.find((r: any) => r.id === id));
+    const statutory = async (
+      kind: string,
+      fields: Record<string, unknown>,
+      expected?: number,
+    ) => {
+      const created = await post(
+        maker,
+        'cycles/documents',
+        {
+          input: {
+            kind,
+            fields,
+            day: today,
+            currency: 'TZS',
+            reference: kind + '-' + randomUUID(),
+            dimensions,
+            evidence: document,
+          },
+        },
+        expected,
+      );
+      return expected
+        ? created
+        : (
+            await call(
+              checker,
+              'cycles/documents/' +
+                created.id +
+                '?' +
+                new URLSearchParams(scope),
+            )
+          ).document;
+    };
+    const authorizeTax = (d: { id: string }) =>
+      post(checker, 'cycles/documents/' + d.id + '/review', {
+        input: { action: 'APPROVE' },
+        reason: 'Reconcile the posted supplier evidence',
+      });
+    for (const [code, family, rate] of [
+      ['SERVICE-VAT', 'VAT', '10'],
+      ['SERVICE-WHT', 'WITHHOLDING', '5'],
+    ]) {
+      await authorizeTax(
+        await statutory('TAX_RULE', {
+          code,
+          family,
+          method: 'PERCENT',
+          rate,
+          recoverable: family === 'VAT' ? '100' : '0',
+          ends: today,
+          basis: 'EXCLUSIVE',
+          rounding: 'HALF_UP',
+          authority: 'Fixture authority',
+          legalReference: 'Approved acceptance rule',
+          jurisdiction: 'TZ',
+          applies: 'SERVICE',
+          roles: {
+            payable: 'ACCRUED',
+            receivable: 'AR',
+            expense: 'INTERNET',
+            counterparty: 'TRADE_AP',
+          },
+        }),
+      );
+    }
+    const assess = (
+      code: string,
+      sourceType: string,
+      source: string,
+      mode: string,
+      who = other.id,
+      expected?: number,
+    ) =>
+      statutory(
+        'TAX_ASSESS',
+        {
+          code,
+          sourceType,
+          source,
+          mode,
+          party: who,
+          transaction: 'SERVICE',
+          direction: sourceType === 'PURCHASE' ? 'INPUT' : 'OUTPUT',
+        },
+        expected,
+      );
+    await assess(
+      'SERVICE-VAT',
+      'PURCHASE',
+      service.id,
+      'ACCRUE',
+      other.id,
+      409,
+    );
+    await assess(
+      'SERVICE-VAT',
+      'PURCHASE',
+      service.id,
+      'REGISTER',
+      abc.id,
+      409,
+    );
+    const nativeVat = await assess(
+      'SERVICE-VAT',
+      'PURCHASE',
+      service.id,
+      'REGISTER',
+    );
+    expect(Number(nativeVat.amount)).toBe(1000);
+    expect(nativeVat.financial).toBe(false);
+    await authorizeTax(nativeVat);
+    const withholding = await assess(
+      'SERVICE-WHT',
+      'AP_PAYMENT',
+      discount.id,
+      'REGISTER',
+    );
+    expect(withholding.financial).toBe(false);
+    expect(Number(withholding.amount)).toBeGreaterThan(0);
+    await authorizeTax(withholding);
+    const certificate = await statutory('CERTIFICATE', {
+      origin: withholding.id,
+      authorityReference: 'AP-WHT-001',
+    });
+    await authorizeTax(certificate);
+    const reissued = await statutory('CERTIFICATE', {
+      origin: withholding.id,
+      supersedes: certificate.id,
+      authorityReference: 'AP-WHT-002',
+    });
+    await authorizeTax(reissued);
+    expect(reissued.data.bookedJournal).toBe(withholding.data.bookedJournal);
+    expect(reissued.data.source).toBe(discount.id);
     const paid = await report('S:' + other.id);
     expect(Number(paid.closing)).toBe(0);
     expect(Number(paid.advanceClosing)).toBe(0);

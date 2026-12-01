@@ -5,7 +5,7 @@ import {
 
 describe('AICL synthetic opening and live ledger controls', () => {
   it(
-    'accepts a prospective 2027 opening without permitting a historical live cutoff',
+    'accepts a prospective next-year opening without permitting a historical live cutoff',
     () =>
       withFoundationDatabase(
         async (f) => {
@@ -13,7 +13,7 @@ describe('AICL synthetic opening and live ledger controls', () => {
             contextId: f.context.id,
             contextHash: f.context.subjectHash,
             mode: 'LIVE' as const,
-            date: '2027-01-01',
+            date: f.calendar.nextYear,
             balances: f.balances,
             sourceReference:
               'SYNTHETIC AICL CUTOVER, NOT A COMPANY CERTIFICATION',
@@ -32,7 +32,14 @@ describe('AICL synthetic opening and live ledger controls', () => {
             f.ledger.prepareOpening(
               f.maker,
               f.scope,
-              { ...input, date: '2025-12-31' },
+              {
+                ...input,
+                date: new Date(
+                  Date.parse(f.calendar.start + 'T00:00:00Z') - 86400000,
+                )
+                  .toISOString()
+                  .slice(0, 10),
+              },
               1,
               'Historical sample is not a live opening',
             ),
@@ -41,7 +48,7 @@ describe('AICL synthetic opening and live ledger controls', () => {
             f.ledger.prepareOpening(
               f.maker,
               f.scope,
-              { ...input, date: '2026-01-01' },
+              { ...input, date: f.calendar.prior },
               1,
               'Past cutover remains held',
             ),
@@ -69,7 +76,7 @@ describe('AICL synthetic opening and live ledger controls', () => {
             openingId: liveOpening.id,
             openingHash: liveOpening.subjectHash,
             from: f.today,
-            to: '2026-12-01',
+            to: f.calendar.end,
           });
           expect(report.totalDebit).toBe('62812.500000000000');
           expect(

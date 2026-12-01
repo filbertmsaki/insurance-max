@@ -1,3 +1,4 @@
+import { financeTestCalendar } from '../support/finance-test-calendar';
 import {
   ForbiddenException,
   INestApplication,
@@ -160,6 +161,9 @@ describe('consolidated independent Finance access and source evidence', () => {
         try {
           process.env.FINANCE_ALLOCATION_WORKER_ID = randomUUID();
           await serviceDb.initialize();
+          const calendar = await financeTestCalendar(serviceDb);
+          const firstRun = calendar.start.slice(0, 8) + '17';
+          const secondRun = calendar.today.slice(0, 8) + '17';
           const migrations = await serviceDb.runMigrations({
             transaction: 'all',
           });
@@ -307,8 +311,8 @@ describe('consolidated independent Finance access and source evidence', () => {
                   lifecycleStatus: 'ACTIVE',
                   versionId: randomUUID(),
                   versionStatus: 'PUBLISHED',
-                  effectiveFrom: '2026-01-01',
-                  effectiveTo: '2027-01-01',
+                  effectiveFrom: calendar.start,
+                  effectiveTo: calendar.end,
                   definitionHash: 'a'.repeat(64),
                 },
               ],
@@ -419,8 +423,8 @@ describe('consolidated independent Finance access and source evidence', () => {
                 legal_role: 'INSURER',
                 business_profile: 'GENERAL_INSURER',
                 mapping_version: 1,
-                valid_from: '2026-01-01',
-                valid_to: '2027-01-01',
+                valid_from: calendar.start,
+                valid_to: calendar.end,
                 state: 'DRAFT',
               });
             const config = new FinanceConfigurationService(serviceDb);
@@ -430,8 +434,8 @@ describe('consolidated independent Finance access and source evidence', () => {
                 scope,
                 {
                   version: 1,
-                  effectiveFrom: '2026-01-01',
-                  effectiveTo: '2027-01-01',
+                  effectiveFrom: calendar.start,
+                  effectiveTo: calendar.end,
                   dependencyRefs: [],
                   ...input,
                 },
@@ -460,8 +464,8 @@ describe('consolidated independent Finance access and source evidence', () => {
             });
             const snapshot = {
               companyId: company,
-              effectiveFrom: '2026-01-01',
-              effectiveTo: '2027-01-01',
+              effectiveFrom: calendar.start,
+              effectiveTo: calendar.end,
               branches: payload.branches,
               products: payload.products.map((product) => ({
                 id: product.id,
@@ -490,7 +494,7 @@ describe('consolidated independent Finance access and source evidence', () => {
             });
             const selection = {
               economicOrigin: 'SCHEDULED_ALLOCATION',
-              accountingDate: '2026-11-17',
+              accountingDate: firstRun,
               lines: [
                 {
                   lineKey: 'TEST',
@@ -558,7 +562,7 @@ describe('consolidated independent Finance access and source evidence', () => {
             const schedule = await reviewed({
               kind: 'DIMENSIONS',
               key: 'SCHEDULE',
-              effectiveFrom: '2026-11-01',
+              effectiveFrom: calendar.start,
               payload: {
                 schema: 'FINANCE_ALLOCATION_SCHEDULE_V2',
                 activationAuthorized: false,
@@ -594,7 +598,7 @@ describe('consolidated independent Finance access and source evidence', () => {
               sourceAttestations.verifyDimensions.bind(sourceAttestations),
             );
             expect(
-              (await isolatedWorker.runDue(worker, '2026-11-17'))[0].state,
+              (await isolatedWorker.runDue(worker, firstRun))[0].state,
             ).toBe('CREATED');
             expect(
               (
@@ -628,6 +632,7 @@ describe('consolidated independent Finance access and source evidence', () => {
                 valid_from: new Date('2020-01-01T00:00:00.000Z'),
               });
             const candidateFixture = await createCandidateFixture(serviceDb, {
+              calendar,
               base: { tenantId: tenant, entity, books: [book], maker, checker },
             });
             await serviceDb.query(
@@ -726,8 +731,8 @@ describe('consolidated independent Finance access and source evidence', () => {
               const journalQuery = {
                 ...query,
                 mode: 'VALIDATION',
-                from: '2026-01-01',
-                to: '2026-12-31',
+                from: calendar.start,
+                to: calendar.end,
               };
               const candidateInput = candidateFixture.input();
               candidateInput.accountingDate = (
@@ -890,7 +895,7 @@ describe('consolidated independent Finance access and source evidence', () => {
               ),
             ).rejects.toThrow('differ from the reviewed dimension snapshot');
             expect(
-              (await isolatedWorker.runDue(worker, '2026-12-17'))[0].state,
+              (await isolatedWorker.runDue(worker, secondRun))[0].state,
             ).toBe('HELD');
             const archived = pack({
               ...payload,

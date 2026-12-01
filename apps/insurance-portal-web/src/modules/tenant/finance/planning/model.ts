@@ -48,6 +48,7 @@ export type Budget = {
   warning: string;
   utilization: string | null;
   allocation: string[];
+  budget_type?: string | null;
   original: string[];
   revision: number;
 };
