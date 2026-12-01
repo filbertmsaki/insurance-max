@@ -24,6 +24,10 @@ Open **Finance** in the portal and select the company, legal entity and accounti
 
 ## Verification before release
 
+The 1 December 2026 verification record links the thirteen audit findings to their local test results and identifies the approvals needed for production. It includes the named Finance scenarios, browser actions and restore control totals. [FIN-01 through FIN-12 verification record](../../audit-output/outputs/finance-remediation-2026-12-01/Verification.json)
+
+On the 1 January 2027 test date, two signed-journal cases used a test approval window that had expired. The other 424 cases passed. The correction changed only the signed-journal test file. The verification record identifies both cases, their successful retest and the results of each completed calendar run. It also records the two interrupted attempts.
+
 Run the finance PostgreSQL suite with `node apps/insurance-portal-service/test/finance/run-isolated-postgres.cjs`. Add `--insurance-journeys` to exercise underwriting, claims, portal payment proof and scheduled jobs against a disposable database. Use `--evidence-dir` to preserve Jest results and the database lifecycle record.
 
 To rehearse recovery locally, add `--restore-rehearsal --test-file finance-first-company.finance-integration.ts --test-name "statutory book period freeze" --evidence-dir ./recovery-evidence` to the finance runner. It writes dump and restore timings, the before and after ledger totals and table digests to `rehearsal.json`. The rehearsal uses two disposable databases and the installed PostgreSQL utilities. On the restored copy, the bank evidence migration can be rolled back and reapplied before the first allocation. Once a settlement links to a statement line, the migration protects that evidence. Use the retained backup and reconcile subsequent activity when recovery is required.
@@ -33,3 +37,19 @@ For an approved deployment snapshot, run `node scripts/finance-gl-inventory.cjs`
 With Playwright and Chromium available to Node, run the same isolated finance runner with `--browser-journeys --test-file finance-first-company.finance-integration.ts --test-name "FIN-06 operates|FIN-08/09 budgets" --evidence-dir ./ui-evidence`. Set `FINANCE_TEST_BROWSER_BINARY` when using an existing Chromium binary. The browser opens the Finance directory and uses disposable sessions checked by the local API. Keep `browser-cash.json` and `browser-audit.json` with the test results. For staging sign-off, repeat those tasks using the company's actual sign-in, cashier appointment, independent reviewer and assigned auditor.
 
 For a calendar regression, start the test process and its private database under the same test clock. Pass `--expect-business-date YYYY-MM-DD` to the isolated runner. It checks both clocks in the Dar es Salaam time zone before running Jest and records the observed dates in `cluster-lifecycle.json`. Exercise the day before and the first day of the new month and year. Use a separate evidence directory for each run.
+
+On Linux with GNU date and libfaketime, set `FINANCE_TEST_PG_BIN` to the PostgreSQL binary directory and `FINANCE_TEST_CLOCK_LIBRARY` to the absolute path of `libfaketime.so.1`. Run the following from the repository root. The offset applies to Node and the temporary database it starts.
+
+```bash
+for business_day in 2026-11-30 2026-12-01 2026-12-31 2027-01-01
+do
+  target_seconds=$(date -u -d "$business_day 09:00:00" +%s)
+  offset_seconds=$((target_seconds - $(date -u +%s)))
+  FAKETIME="$(printf '%+d' "$offset_seconds")" \
+    FAKETIME_DONT_FAKE_MONOTONIC=1 NO_FAKE_STAT=1 \
+    LD_PRELOAD="${FINANCE_TEST_CLOCK_LIBRARY:?Set the libfaketime library path}" \
+    node apps/insurance-portal-service/test/finance/run-isolated-postgres.cjs \
+      --expect-business-date "$business_day" \
+      --evidence-dir "./finance-evidence/$business_day" || exit 1
+done
+```
