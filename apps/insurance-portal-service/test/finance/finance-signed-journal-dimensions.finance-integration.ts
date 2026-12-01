@@ -14,6 +14,7 @@ describe('signed source and journal dimension linkage', () => {
     async (matches) => {
       await withFoundationDatabase(
         async (f) => {
+          const { start, end } = f.calendar;
           const s = f.source,
             i = f.integration!,
             branch = randomUUID(),
@@ -44,14 +45,14 @@ describe('signed source and journal dimension linkage', () => {
               f.companyId,
               product,
               'PUBLISHED',
-              '2026-01-01',
-              '2027-01-01',
+              start,
+              end,
               'synthetic',
             ],
           );
           const [map] = await s.query(
-            `INSERT INTO finance_legal_entity_source_maps(tenant_id,legal_entity_id,source_system,source_company_id,legal_role,business_profile,mapping_version,valid_from,valid_to,state) VALUES($1,$2,'INSURANCE_PORTAL_FINANCE',$3,'INSURER','GENERAL_INSURER',1,'2026-01-01','2027-01-01','DRAFT') RETURNING id`,
-            [f.tenantId, f.scope.legalEntityId, f.companyId],
+            `INSERT INTO finance_legal_entity_source_maps(tenant_id,legal_entity_id,source_system,source_company_id,legal_role,business_profile,mapping_version,valid_from,valid_to,state) VALUES($1,$2,'INSURANCE_PORTAL_FINANCE',$3,'INSURER','GENERAL_INSURER',1,$4,$5,'DRAFT') RETURNING id`,
+            [f.tenantId, f.scope.legalEntityId, f.companyId, start, end],
           );
           const masterPayload = await prepareSetupDimensionMaster(
             s.manager,
@@ -63,8 +64,8 @@ describe('signed source and journal dimension linkage', () => {
                 productIds: [product],
               },
             },
-            '2026-01-01',
-            '2027-01-01',
+            start,
+            end,
             true,
           );
           const evidence = [] as NonNullable<
@@ -74,13 +75,15 @@ describe('signed source and journal dimension linkage', () => {
             const assoc = await i.review(n, {
               kind: 'SOURCE_ASSOCIATIONS',
               key: 'DIM-SOURCE',
-              effectiveTo: '2027-01-01',
+              effectiveFrom: start,
+              effectiveTo: end,
               sourceMapIds: [map.id],
             });
             const master = await i.review(n, {
               kind: 'DIMENSIONS',
               key: 'DIM-MASTER',
-              effectiveTo: '2027-01-01',
+              effectiveFrom: start,
+              effectiveTo: end,
               payload: masterPayload,
             });
             evidence.push({
@@ -94,6 +97,7 @@ describe('signed source and journal dimension linkage', () => {
             });
           }
           const event = i.envelope();
+          event.occurred_at = f.today + 'T10:00:00.000Z';
           const snapshot = {
             amount: '25.125',
             currency: 'USD',
