@@ -1,4 +1,5 @@
 import { matchPath, type Params } from 'react-router-dom';
+import { CYCLE_MODULES, CYCLE_PATHS } from '@insurance-max/contracts';
 import { getUnderwriteLineMetaBySlug } from '@/modules/tenant/underwrite/lines';
 import { CLAIM_QUEUES } from '@/modules/tenant/claims/constants';
 
@@ -220,6 +221,10 @@ route('/apps/finance/budgeting', 'Budgeting and forecasting');
 route('/apps/finance/assurance', 'Compliance and audit');
 route('/apps/finance/audit-engagements', 'Assigned audit engagements');
 route('/apps/finance/financial-reporting', 'Financial Reporting');
+route('/apps/finance/integrations', 'Financial integration');
+for (const area of ['insurance', 'statutory', 'closing'] as const) {
+  route(`/apps/finance/${CYCLE_PATHS[area]}`, CYCLE_MODULES[area][0]);
+}
 route('/apps/finance/receivables', 'Accounts Receivable');
 route('/apps/finance/payables', 'Accounts Payable and Expenses');
 route('/apps/finance/my-expenses', 'My Expenses and Imprests');
