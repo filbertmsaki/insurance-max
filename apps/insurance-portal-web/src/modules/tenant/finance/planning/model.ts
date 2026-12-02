@@ -50,6 +50,7 @@ export type Budget = {
   allocation: string[];
   budget_type?: string | null;
   original: string[];
+  periodOriginal?: string;
   revision: number;
 };
 export type BudgetPosition = Omit<Budget, 'allocation' | 'revision'> & {
@@ -72,6 +73,7 @@ export type AuditCase = {
   maker: string;
 };
 export interface Workspace {
+  asOf?: string;
   approvalActions?: string[];
   currency: string;
   currencies: string[];
@@ -85,6 +87,7 @@ export interface Workspace {
     id: string;
     starts: string;
     ends: string;
+    currency?: string;
     control: 'ANNUAL' | 'MONTHLY' | 'MONITOR';
   }[];
   budgets?: Budget[];

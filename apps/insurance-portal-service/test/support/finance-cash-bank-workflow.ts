@@ -25,6 +25,7 @@ export async function exerciseCashBank(f: {
   today: string;
   document: { id: string; hash: string; documentId: string };
   branch: string;
+  otherBranch: string;
   db: DataSource;
   bookId: string;
   company: string;
@@ -130,7 +131,14 @@ export async function exerciseCashBank(f: {
   );
   const other = await run(
     'ACCOUNT',
-    { ...common, type: 'BANK', institution: bank, number: '002', role: 'NMB' },
+    {
+      ...common,
+      branch: f.otherBranch,
+      type: 'BANK',
+      institution: bank,
+      number: '002',
+      role: 'NMB',
+    },
     'OPERATIONS',
   );
   const closeActive = await post(maker, 'cash-bank', {
@@ -173,6 +181,36 @@ export async function exerciseCashBank(f: {
     'CLAIMS',
   );
   const withCutover = await forecastRange(priorMonthEnd, today);
+  const scopedForecast = (through: string, branch: string, currency: string) =>
+    call(
+      checker,
+      'cash-bank/forecast?' +
+        f.query +
+        '&' +
+        new URLSearchParams({
+          from: priorMonthEnd,
+          to: through,
+          branch,
+          currency,
+        }),
+    );
+  const treasury = await scopedForecast(today, f.branch, 'TZS');
+  expect(treasury.accounts.map((r: { id: string }) => r.id)).toContain(claims);
+  expect(
+    treasury.accounts.every(
+      (r: { branch: string; currency: string }) =>
+        r.branch === f.branch && r.currency === 'TZS',
+    ),
+  ).toBe(true);
+  expect(treasury.totals.map((r: { currency: string }) => r.currency)).toEqual([
+    'TZS',
+  ]);
+  expect(
+    (await scopedForecast(priorMonthEnd, f.branch, 'TZS')).accounts.map(
+      (r: { id: string }) => r.id,
+    ),
+  ).not.toContain(claims);
+  expect((await scopedForecast(today, randomUUID(), 'TZS')).totals).toEqual([]);
   const throughCutover = withCutover.totals.find(
     (x: any) => x.currency === 'TZS',
   );
@@ -481,6 +519,35 @@ export async function exerciseCashBank(f: {
     ),
   ).toBe(500000);
   await run('RECEIVE', { target: dispatch }, 'CRDB-DEPOSIT');
+  const beforeReservation = await cash();
+  expect(beforeReservation).toBeGreaterThan(300000);
+  const reservedDeposit = await post(maker, 'cash-bank', {
+    input: input('DEPOSIT', {
+      account: till,
+      destination: bankAccount,
+      role: 'TRANSIT',
+      amount: String(beforeReservation - 300000),
+    }),
+  });
+  await post(checker, 'cash-bank/' + reservedDeposit.id + '/review', {
+    decision: 'approve',
+  });
+  const tillPosition = async () =>
+    (await workspace()).accounts.find((x: any) => x.id === till);
+  const held = await tillPosition();
+  expect(Number(held.balance)).toBe(beforeReservation);
+  expect(Number(held.available)).toBe(300000);
+  expect(held.low_balance).toBe(true);
+  await post(maker, 'cash-bank/' + reservedDeposit.id + '/cancel');
+  const released = await tillPosition();
+  expect(Number(released.available)).toBe(beforeReservation);
+  expect(released.low_balance).toBe(false);
+  const closingByBranch = async (branch: string) =>
+    Number((await scopedForecast(today, branch, 'TZS')).totals[0].closing);
+  const beforeDispatch = [
+    await closingByBranch(f.branch),
+    await closingByBranch(f.otherBranch),
+  ];
   const transfer = await run(
     'TRANSFER',
     {
@@ -491,7 +558,10 @@ export async function exerciseCashBank(f: {
     },
     'NMB-TRANSFER',
   );
+  expect(await closingByBranch(f.branch)).toBe(beforeDispatch[0]);
   await run('RECEIVE', { target: transfer }, 'NMB-ARRIVAL');
+  expect(await closingByBranch(f.branch)).toBe(beforeDispatch[0] - 50000);
+  expect(await closingByBranch(f.otherBranch)).toBe(beforeDispatch[1] + 50000);
   const rate = await post(maker, 'foundation/exchange-rates', {
     version: 1,
     input: {

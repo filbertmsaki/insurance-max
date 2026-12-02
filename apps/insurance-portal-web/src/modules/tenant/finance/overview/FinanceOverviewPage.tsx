@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Decimal from 'decimal.js';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -19,6 +20,10 @@ import {
 } from '../financial-reporting/report-fields';
 import type { FoundationScope } from '../foundation/api';
 import { MetricCard } from '../components';
+import { financeReportLink } from '../use-finance-view';
+import { ReceivableAgingChart } from '../receivables/ReceivableAgingChart';
+
+const Amount = Decimal.clone({ precision: 80 });
 
 type Item = {
   id: string;
@@ -32,6 +37,8 @@ type Item = {
   status: string;
   overdue: boolean;
   owner?: string;
+  customer?: string;
+  age?: number | null;
 };
 type Figure = {
   key: string;
@@ -47,11 +54,39 @@ type Line = {
   debit: string;
   credit: string;
 };
+type CashProjection = {
+  currency: string;
+  opening: string;
+  expectedInflow: string;
+  expectedOutflow: string;
+  actualInflow: string;
+  actualOutflow: string;
+  closing: string;
+};
 type Response = {
   from: string;
   to: string;
   generatedAt: string;
   bookRole: string;
+  scope: string;
+  schedule?: {
+    id: string;
+    reference: string;
+    dueDate: string;
+    currency: string;
+    available: string;
+  }[];
+  forecast?: {
+    totals: CashProjection[];
+    periods: (CashProjection & { month: string })[];
+    items: {
+      currency: string;
+      due: string;
+      source: string;
+      reference: string;
+      amount: string;
+    }[];
+  };
   branches: { value: string; label: string }[];
   currencies: string[];
   functionalCurrency: string;
@@ -60,7 +95,12 @@ type Response = {
   lines: Line[];
   ar: Item[];
   ap: Item[];
-  assets: Item[];
+  assets: (Item & {
+    location: string;
+    cost: string;
+    accumulated: string;
+    impairment: string;
+  })[];
   arTotals: Item[];
   apTotals: Item[];
   assetTotals: Item[];
@@ -134,6 +174,11 @@ function Overview({
 }) {
   const [params, setParams] = useSearchParams();
   const view = views.find(([v]) => v === params.get('view'))?.[0] ?? 'manager';
+  const detail =
+    params.get('detail') === view &&
+    ['receivables', 'payables', 'assets', 'treasury'].includes(view)
+      ? view
+      : '';
   const now = new Date().toLocaleDateString('en-CA'),
     from = params.get('from') ?? now.slice(0, 7) + '-01',
     to = params.get('to') ?? now,
@@ -142,6 +187,7 @@ function Overview({
   const change = (k: string, v: string) =>
     setParams((old) => {
       const p = new URLSearchParams(old);
+      if (k === 'view') p.delete('detail');
       if (v) p.set(k, v);
       else p.delete(k);
       return p;
@@ -156,6 +202,7 @@ function Overview({
       to,
       branch,
       currency,
+      detail,
     ],
     enabled: !!from && !!to && from <= to,
     queryFn: async ({ signal }) =>
@@ -169,6 +216,7 @@ function Overview({
               to,
               branch: branch || undefined,
               currency: currency || undefined,
+              detail: detail || undefined,
             },
             signal,
           },
@@ -183,11 +231,13 @@ function Overview({
       (view === 'executive' &&
         ['insurance', 'treasury', 'alerts', 'approvals'].includes(v));
   const link = (path: string) =>
-    '/apps/finance/' +
-    path +
-    (path.includes('?') ? '&' : '?') +
-    'book=' +
-    scope.bookId;
+    financeReportLink(path, scope.bookId, { from, to, branch, currency });
+  const detailLink = (area: string, path: string) =>
+    link(
+      d?.scope === 'COMPANY' && d.bookRole === 'PRIMARY'
+        ? path
+        : 'dashboard?view=' + area + '&detail=' + area,
+    );
   const unit = d?.functionalCurrency ?? '';
   const items = (title: string, rows: Item[], dated = false) => (
     <Panel title={title}>
@@ -260,7 +310,15 @@ function Overview({
           </Button>
         </p>
       )}
-      {d && (
+      {d && detail && (
+        <>
+          <ScopedDetails area={detail} report={d} through={to} />
+          <Link className="underline" to={link('dashboard?view=' + view)}>
+            Back to dashboard
+          </Link>
+        </>
+      )}
+      {d && !detail && (
         <>
           {(show('insurance') || view === 'kpis') && (
             <Panel title="Financial performance">
@@ -410,7 +468,8 @@ function Overview({
                   )}
                   <Link
                     className="underline"
-                    to={link(
+                    to={detailLink(
+                      v,
                       v === 'assets'
                         ? 'fixed-assets?view=asset-register'
                         : v === 'payables'
@@ -441,7 +500,10 @@ function Overview({
               />
               <Link
                 className="underline"
-                to={link('cash-bank?view=treasury-and-forecasts')}
+                to={detailLink(
+                  'treasury',
+                  'cash-bank?view=treasury-and-forecasts',
+                )}
               >
                 Cash flow forecasts
               </Link>
@@ -565,6 +627,178 @@ function Overview({
         </>
       )}
     </div>
+  );
+}
+function ScopedDetails({
+  area,
+  report,
+  through,
+}: {
+  area: string;
+  report: Response;
+  through: string;
+}) {
+  if (area === 'receivables') {
+    const byCurrency = new Map<string, Record<string, string>>();
+    for (const item of report.ar) {
+      const totals = byCurrency.get(item.currency) ?? {};
+      const age = item.age;
+      const bucket =
+        age == null
+          ? 'undated'
+          : age <= 0
+            ? 'current'
+            : age <= 30
+              ? 'days_1_30'
+              : age <= 60
+                ? 'days_31_60'
+                : age <= 90
+                  ? 'days_61_90'
+                  : 'over_90';
+      totals[bucket] = new Amount(totals[bucket] ?? 0)
+        .plus(item.amount)
+        .toFixed();
+      byCurrency.set(item.currency, totals);
+    }
+    return (
+      <Panel title={'Customer aging at ' + through}>
+        {Array.from(byCurrency, ([currency, totals]) => (
+          <ReceivableAgingChart
+            key={currency}
+            currency={currency}
+            date={through}
+            totals={totals}
+          />
+        ))}
+        {report.bookRole !== 'PRIMARY' ? (
+          <p>Customer invoices are held in the primary book.</p>
+        ) : (
+          <DataTable
+            headers={['Customer', 'Invoice', 'Due date', 'Age', 'Outstanding']}
+            rows={report.ar.map((x) => [
+              x.customer,
+              x.reference,
+              x.day,
+              x.age == null
+                ? 'Undated'
+                : x.age <= 0
+                  ? 'Current'
+                  : x.age + ' days overdue',
+              money(x.amount, x.currency),
+            ])}
+          />
+        )}
+      </Panel>
+    );
+  }
+  if (area === 'payables')
+    return (
+      <Panel title={'Supplier payment schedule through ' + through}>
+        <DataTable
+          headers={['Reference', 'Due date', 'Available for payment']}
+          rows={(report.schedule ?? []).map((x) => [
+            x.reference,
+            x.dueDate,
+            money(x.available, x.currency),
+          ])}
+        />
+        <h3 className="font-medium">Outstanding supplier balances</h3>
+        <DataTable
+          headers={['Reference', 'Due date', 'Balance']}
+          rows={report.ap.map((x) => [
+            x.reference,
+            x.day,
+            money(x.amount, x.currency),
+          ])}
+        />
+      </Panel>
+    );
+  if (area === 'assets')
+    return (
+      <Panel title={'Active asset register at ' + through}>
+        <DataTable
+          headers={[
+            'Asset',
+            'Name',
+            'Location',
+            'Cost',
+            'Accumulated depreciation',
+            'Impairment',
+            'Carrying amount',
+          ]}
+          rows={report.assets.map((x) => [
+            x.reference,
+            x.label,
+            x.location,
+            formatMoney(x.cost),
+            formatMoney(x.accumulated),
+            formatMoney(x.impairment),
+            money(x.amount, x.currency),
+          ])}
+        />
+      </Panel>
+    );
+  return (
+    <Panel title="Cash flow forecast">
+      {report.forecast ? (
+        <>
+          <DataTable
+            headers={[
+              'Currency',
+              'Opening',
+              'Expected inflow',
+              'Expected outflow',
+              'Actual inflow',
+              'Actual outflow',
+              'Projected closing',
+            ]}
+            rows={report.forecast.totals.map((x) => [
+              x.currency,
+              ...[
+                x.opening,
+                x.expectedInflow,
+                x.expectedOutflow,
+                x.actualInflow,
+                x.actualOutflow,
+                x.closing,
+              ].map(formatMoney),
+            ])}
+          />
+          {report.from.slice(0, 7) !== through.slice(0, 7) && (
+            <DataTable
+              headers={[
+                'Month',
+                'Currency',
+                'Expected inflow',
+                'Expected outflow',
+                'Projected closing',
+              ]}
+              rows={report.forecast.periods.map((x) => [
+                x.month,
+                x.currency,
+                formatMoney(x.expectedInflow),
+                formatMoney(x.expectedOutflow),
+                formatMoney(x.closing),
+              ])}
+            />
+          )}
+          <DataTable
+            headers={['Due', 'Source', 'Reference', 'Amount']}
+            rows={report.forecast.items.map((x) => [
+              x.due,
+              x.source,
+              x.reference,
+              money(x.amount, x.currency),
+            ])}
+          />
+        </>
+      ) : (
+        <p>
+          Treasury forecasts require a primary book with branch or company
+          reporting access.
+        </p>
+      )}
+    </Panel>
   );
 }
 export function FinanceOverviewPage() {

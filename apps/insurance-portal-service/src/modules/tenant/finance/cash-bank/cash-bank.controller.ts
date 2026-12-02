@@ -60,9 +60,22 @@ export class CashBankController {
   }
   @Get('forecast') @Permissions(P.FOUNDATION_READ) async report(
     @CurrentUser() u: AuthenticatedUser,
-    @Query() s: FinanceBookSelection & { from: string; to: string },
+    @Query()
+    s: FinanceBookSelection & {
+      from: string;
+      to: string;
+      branch?: string;
+      currency?: string;
+    },
   ) {
-    return this.cash.report(await this.actor(u, s), s, s.from, s.to);
+    return this.cash.report(
+      await this.actor(u, s),
+      s,
+      s.from,
+      s.to,
+      s.branch,
+      s.currency,
+    );
   }
   @Get('statements/:id') @Permissions(P.FOUNDATION_READ) async summary(
     @CurrentUser() u: AuthenticatedUser,

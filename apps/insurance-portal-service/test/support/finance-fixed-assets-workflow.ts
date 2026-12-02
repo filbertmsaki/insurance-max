@@ -411,6 +411,27 @@ export async function exerciseFixedAssets(f: {
     dimensions: { ...dim, BRANCH: f.otherBranch },
   });
   expect(transferred.plan.asset.location).toBe('COAST');
+  const registerContainsLaptop = async (
+    asOf: string,
+    branch: string,
+    currency: string,
+  ) =>
+    (
+      await call(
+        checker,
+        root + '?' + q + '&' + new URLSearchParams({ asOf, branch, currency }),
+      )
+    ).assets.some((asset: { code: string }) => asset.code === 'AST-000001');
+  expect(await registerContainsLaptop(start, f.otherBranch, 'TZS')).toBe(true);
+  expect(await registerContainsLaptop(start, f.branch, 'TZS')).toBe(false);
+  expect(await registerContainsLaptop(start, f.otherBranch, 'USD')).toBe(false);
+  expect(
+    await registerContainsLaptop(
+      new Date(Date.parse(start) - 86400000).toISOString().slice(0, 10),
+      f.otherBranch,
+      'TZS',
+    ),
+  ).toBe(false);
   const transfers = await db.query(
     "SELECT dimensions->>'BRANCH' branch,sum(functional_debit-functional_credit) amount FROM finance_foundation_lines WHERE journal_id=$1 GROUP BY 1",
     [transferred.journal_id],

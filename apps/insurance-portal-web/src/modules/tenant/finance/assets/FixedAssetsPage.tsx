@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { useFinanceView } from '../use-finance-view';
+import { useFinanceReportFilters, useFinanceView } from '../use-finance-view';
 import {
   FinanceBookEmpty,
   FinanceBookWorkspace,
@@ -125,10 +125,27 @@ function Workspace({
   const qc = useQueryClient(),
     s = { bookId: scope.bookId, legalEntityId: scope.legalEntityId },
     key = ['fixed-assets', identity, scope.bookId];
+  const [params] = useSearchParams();
+  const filters = useFinanceReportFilters();
+  const isRegister =
+    !params.has('view') || params.get('view') === 'asset-register';
+  const asOf = isRegister ? filters.to : '',
+    branch = isRegister ? filters.branch : '',
+    currency = isRegister ? filters.currency : '';
   const query = useQuery({
-    queryKey: key,
+    queryKey: [...key, asOf, branch, currency],
     queryFn: async ({ signal }) =>
-      (await apiClient.get<Register>(url, { params: s, signal })).data,
+      (
+        await apiClient.get<Register>(url, {
+          params: {
+            ...s,
+            asOf: asOf || undefined,
+            branch: branch || undefined,
+            currency: currency || undefined,
+          },
+          signal,
+        })
+      ).data,
   });
   const [code, C] = useState(''),
     [search, S] = useState(''),
@@ -195,6 +212,33 @@ function Workspace({
       {notice && <p role="status">{notice}</p>}
       {tab === 'Asset register' && (
         <>
+          <div className="grid gap-3 md:grid-cols-3">
+            <Field
+              label="Register as of"
+              type="date"
+              value={asOf || w.today}
+              change={(v) => filters.change('to', v)}
+            />
+            <Field
+              label="Branch"
+              emptyOptionLabel="All branches"
+              value={branch}
+              options={
+                w.dimensions?.find((d) => d.code === 'BRANCH')?.options ?? []
+              }
+              change={(v) => filters.change('branch', v)}
+            />
+            <Field
+              label="Currency"
+              emptyOptionLabel="All currencies"
+              value={currency}
+              options={(w.currencies ?? [w.currency]).map((value) => ({
+                value,
+                label: value,
+              }))}
+              change={(v) => filters.change('currency', v)}
+            />
+          </div>
           {[
             { title: 'Leases requiring review', rows: w.leaseReview },
             {

@@ -1,6 +1,44 @@
 import type { FoundationScope } from './foundation/api';
 import { useSearchParams } from 'react-router-dom';
 
+type ReportFilters = {
+  from: string;
+  to: string;
+  branch: string;
+  currency: string;
+};
+
+export function financeReportLink(
+  path: string,
+  book: string,
+  filters: ReportFilters,
+) {
+  const [route, query] = path.split('?');
+  const params = new URLSearchParams(query);
+  params.set('book', book);
+  for (const [key, value] of Object.entries(filters)) params.set(key, value);
+  return '/apps/finance/' + route + '?' + params;
+}
+
+export function useFinanceReportFilters(defaults: Partial<ReportFilters> = {}) {
+  const [params, setParams] = useSearchParams();
+  const value = (key: keyof ReportFilters) =>
+    params.get(key) ?? defaults[key] ?? '';
+  return {
+    from: value('from'),
+    to: value('to'),
+    branch: value('branch'),
+    currency: value('currency'),
+    change(key: keyof ReportFilters, next: string) {
+      setParams((old) => {
+        const result = new URLSearchParams(old);
+        result.set(key, next);
+        return result;
+      });
+    },
+  };
+}
+
 export function useFinanceView(allowed: readonly string[]) {
   const [params, setParams] = useSearchParams();
   const slug = (value: string) => value.toLowerCase().replaceAll(' ', '-');

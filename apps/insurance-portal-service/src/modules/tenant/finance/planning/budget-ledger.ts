@@ -49,6 +49,42 @@ export async function cycleAt(
     )
   )[0];
 }
+export async function datedBudget(
+  m: EntityManager,
+  book: string,
+  through: string,
+  currency?: string | null,
+  branch?: string,
+  visibility?: { key: string; values: string[] } | null,
+) {
+  const cycle = await cycleAt(m, book, through);
+  if (!cycle || (currency && currency !== cycle.currency))
+    return { cycle, budgets: [], unbudgetedActuals: [] };
+  const visible = (line: { dimensions: Record<string, string> }) =>
+    (!branch || line.dimensions.BRANCH === branch) &&
+    (!visibility ||
+      visibility.values.includes(line.dimensions[visibility.key]));
+  const lines: BudgetLine[] = await m.query(
+    selectBudgetLines +
+      ' WHERE cycle=$1 AND EXISTS(SELECT 1 FROM finance_plan_documents src WHERE src.id=finance_budget_lines.source AND src.day<=$2) ORDER BY label,id',
+    [cycle.id, through],
+  );
+  return {
+    cycle,
+    budgets: (
+      await bookPositions(m, lines.filter(visible), [cycle], through, through)
+    ).map((line) => ({
+      ...line,
+      periodOriginal: line.original[monthSlot(cycle.starts, through)] ?? '0',
+    })),
+    unbudgetedActuals: (
+      await unbudgetedActuals(m, book, [cycle], visibility ?? null, {
+        from: through.slice(0, 7) + '-01',
+        to: through,
+      })
+    ).filter(visible),
+  };
+}
 export function monthSlot(start: string, day: string) {
   return (
     (Number(day.slice(0, 4)) - Number(start.slice(0, 4))) * 12 +

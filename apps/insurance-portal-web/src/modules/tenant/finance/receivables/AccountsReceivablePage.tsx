@@ -1,4 +1,4 @@
-import { useFinanceView } from '../use-finance-view';
+import { useFinanceView, useFinanceReportFilters } from '../use-finance-view';
 import {
   FinanceBookEmpty,
   FinanceBookWorkspace,
@@ -780,37 +780,17 @@ function Reports({
   selection: { bookId: string; legalEntityId: string };
   identity: string;
 }) {
-  const [customer, C] = useState(''),
-    [currency, U] = useState(w.currencies[0]),
-    [from, F] = useState(w.today.slice(0, 7) + '-01'),
-    [to, T] = useState(w.today);
-  const q = useQuery({
-    queryKey: [
-      'ar-report',
-      identity,
-      selection.bookId,
-      customer,
-      currency,
-      from,
-      to,
-    ],
-    enabled: !!from && !!to && from <= to,
-    queryFn: async ({ signal }) =>
-      (
-        await apiClient.get<ArReport>(endpoint + '/reports', {
-          signal,
-          params: {
-            ...selection,
-            customer: customer || undefined,
-            currency,
-            from,
-            to,
-          },
-        })
-      ).data,
+  const [customer, C] = useState('');
+  const filters = useFinanceReportFilters({
+    currency: w.currencies[0],
+    from: w.today.slice(0, 7) + '-01',
+    to: w.today,
   });
-  const r = q.data,
-    who = (id: string) => w.customers.find((c) => c.id === id)?.label ?? id;
+  const { from, to, branch, currency } = filters;
+  const dimensions = Array.isArray(w.dimensions)
+    ? w.dimensions
+    : w.dimensions?.fields;
+  const branches = dimensions?.find((d) => d.code === 'BRANCH')?.options ?? [];
   return (
     <section className="space-y-3">
       <div className="grid gap-3 md:grid-cols-4">
@@ -824,12 +804,96 @@ function Reports({
         <Field
           label="Currency"
           value={currency}
+          emptyOptionLabel="All currencies"
           options={options(w.currencies)}
-          change={U}
+          change={(v) => filters.change('currency', v)}
         />
-        <Field label="From" value={from} type="date" change={F} />
-        <Field label="As of" value={to} type="date" change={T} />
+        <Field
+          label="Branch"
+          value={branch}
+          options={branches}
+          emptyOptionLabel="All branches"
+          change={(v) => filters.change('branch', v)}
+        />
+        <Field
+          label="From"
+          value={from}
+          type="date"
+          change={(v) => filters.change('from', v)}
+        />
+        <Field
+          label="As of"
+          value={to}
+          type="date"
+          change={(v) => filters.change('to', v)}
+        />
       </div>
+      {(currency ? [currency] : w.currencies).map((unit) => (
+        <CurrencyReport
+          key={unit}
+          w={w}
+          selection={selection}
+          identity={identity}
+          customer={customer}
+          currency={unit}
+          from={from}
+          to={to}
+          branch={branch}
+        />
+      ))}
+    </section>
+  );
+}
+function CurrencyReport({
+  w,
+  selection,
+  identity,
+  customer,
+  currency,
+  from,
+  to,
+  branch,
+}: {
+  w: Register;
+  selection: { bookId: string; legalEntityId: string };
+  identity: string;
+  customer: string;
+  currency: string;
+  from: string;
+  to: string;
+  branch: string;
+}) {
+  const q = useQuery({
+    queryKey: [
+      'ar-report',
+      identity,
+      selection.bookId,
+      customer,
+      branch,
+      currency,
+      from,
+      to,
+    ],
+    enabled: !!from && !!to && from <= to,
+    queryFn: async ({ signal }) =>
+      (
+        await apiClient.get<ArReport>(endpoint + '/reports', {
+          signal,
+          params: {
+            ...selection,
+            customer: customer || undefined,
+            branch: branch || undefined,
+            currency,
+            from,
+            to,
+          },
+        })
+      ).data,
+  });
+  const r = q.data,
+    who = (id: string) => w.customers.find((c) => c.id === id)?.label ?? id;
+  return (
+    <section className="space-y-3">
       {q.error && <p role="alert">{getApiErrorMessage(q.error)}</p>}
       {r && (
         <>

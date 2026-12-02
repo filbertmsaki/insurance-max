@@ -5,6 +5,7 @@ import { fixtureBank } from './finance-bank-observation-fixture';
 import { FinancePayablesCutoverAndCredits1799400000000 } from '../../src/database/migrations/1799400000000-FinancePayablesCutoverAndCredits';
 import type { Evidence } from '../../src/modules/tenant/finance/accounting/general-ledger/finance-gl-program';
 import { plusDays } from '../../src/modules/tenant/finance/payables/trade-payables/trade-payables.types';
+import { paymentSchedule } from '../../src/modules/tenant/finance/payables/trade-payables/trade-payables-schedule';
 
 type Http = (
   user: string,
@@ -68,6 +69,18 @@ export async function exerciseTradePayables(f: {
     review(await create(input));
   const queue = () =>
     call(checker, 'payables?' + new URLSearchParams(scope).toString());
+  const exchange = (from: string, to: string, currency = 'TZS') =>
+    call(
+      checker,
+      'integrations/reconciliation?' +
+        new URLSearchParams({
+          ...scope,
+          system: 'NATIVE',
+          currency,
+          from,
+          to,
+        }),
+    );
   const postRecord = (
     r: { id: string },
     body: Record<string, any> = {},
@@ -326,6 +339,15 @@ export async function exerciseTradePayables(f: {
         journal_id: null,
         candidate_id: null,
       });
+      for (const currency of ['TZS', 'USD']) {
+        const result = await exchange(line.invoiceDate, today, currency);
+        const openingKeys = imported.map((r: { id: string }) => 'AP/' + r.id);
+        expect(
+          result.rows.filter((r: { key: string }) =>
+            openingKeys.includes(r.key),
+          ),
+        ).toEqual([]);
+      }
       expect(
         (await reportAt('S:' + abc.id)).aging.find((x: any) => x.id === tzs.id)
           .bucket,
@@ -384,6 +406,45 @@ export async function exerciseTradePayables(f: {
           abcParty,
         ),
       );
+      // Replay a next-day withdrawal against the same approved voucher and opening balance.
+      const replay = db.createQueryRunner();
+      await replay.connect();
+      await replay.startTransaction();
+      try {
+        const zone = 'Africa/Dar_es_Salaam';
+        const tomorrow = plusDays(today, 1);
+        await replay.query(
+          "UPDATE finance_ap_records SET state='CANCELLED' WHERE id=$1",
+          [pay.id],
+        );
+        await replay.query(
+          `INSERT INTO finance_ap_events(book_id,record_id,action,actor,reason,at)
+           SELECT book_id,id,'CANCEL',maker_id,'Withdraw voucher',($2::date::timestamp AT TIME ZONE $3)
+           FROM finance_ap_records WHERE id=$1`,
+          [pay.id, tomorrow, zone],
+        );
+        const capacity = async (day: string) => {
+          const schedule = await paymentSchedule(
+            replay.manager,
+            scope.bookId,
+            day,
+            false,
+            undefined,
+            'TZS',
+            null,
+            zone,
+          );
+          return Number(
+            schedule.find((item: { id: string }) => item.id === tzs.id)
+              ?.available,
+          );
+        };
+        expect(await capacity(today)).toBe(2000);
+        expect(await capacity(tomorrow)).toBe(3000);
+      } finally {
+        await replay.rollbackTransaction();
+        await replay.release();
+      }
       await cash(pay);
       expect(
         Number(
@@ -502,6 +563,47 @@ export async function exerciseTradePayables(f: {
     };
     if (f.openingOnly) {
       await exerciseCutover(account.id);
+      const previousMonthEnd = plusDays(today.slice(0, 7) + '-01', -1);
+      const lateBill = await create({
+        ...doc(
+          'BILL',
+          'LATE-APPROVAL',
+          {
+            description: 'Prior-month service',
+            lines: [
+              {
+                item: 'WORK',
+                description: 'Service',
+                quantity: '1',
+                unitPrice: '10000',
+                role: 'INTERNET',
+                transactionClass: 'SERVICE',
+              },
+            ],
+          },
+          serviceParty,
+        ),
+        date: previousMonthEnd,
+      });
+      const exchangeBill = async (at: string) =>
+        (await exchange(at, at)).rows.find(
+          (r: { key: string }) => r.key === 'AP/' + lateBill.id,
+        );
+      expect(await exchangeBill(previousMonthEnd)).toBeUndefined();
+      await review(lateBill);
+      expect(await exchangeBill(previousMonthEnd)).toBeUndefined();
+      expect(await exchangeBill(today)).toMatchObject({
+        status: 'AWAITING_POSTING',
+        expected_on: today,
+        received_on: today,
+      });
+      await post(maker, 'payables/' + lateBill.id + '/cancel', {
+        reason: 'Supplier withdrew the bill',
+      });
+      expect(await exchangeBill(today)).toMatchObject({
+        status: 'NO_MOVEMENT',
+        received_on: today,
+      });
       return;
     }
     expect(account.data.details.accountNumber).toBeUndefined();
@@ -758,6 +860,23 @@ export async function exerciseTradePayables(f: {
     expect(eligible.find((r: any) => r.id === service.id)).toMatchObject({
       reference: 'SERV-1',
     });
+    const scheduleIn = async (branch: string, currency: string) =>
+      (
+        await call(
+          maker,
+          'payables/schedule?' +
+            new URLSearchParams({
+              ...scope,
+              payOn: today,
+              discounts: 'true',
+              branch,
+              currency,
+            }),
+        )
+      ).some((r: { id: string }) => r.id === service.id);
+    expect(await scheduleIn(f.branch, 'TZS')).toBe(true);
+    expect(await scheduleIn(f.branch, 'USD')).toBe(false);
+    expect(await scheduleIn(randomUUID(), 'TZS')).toBe(false);
     const plan = {
       payOn: today,
       takeDiscount: true,

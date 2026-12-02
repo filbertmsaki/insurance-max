@@ -7,6 +7,9 @@ import { FinanceDirectoryPage } from '@/modules/tenant/finance/FinanceDirectoryP
 import { FinanceDashboardPage } from '@/modules/tenant/finance/pages/FinanceDashboardPage';
 import { FinancialIntegrationPage } from '@/modules/tenant/finance/integrations/FinancialIntegrationPage';
 import { CashBankPage } from '@/modules/tenant/finance/cash-bank/CashBankPage';
+import { AccountsReceivablePage } from '@/modules/tenant/finance/receivables/AccountsReceivablePage';
+import { AccountsPayablePage } from '@/modules/tenant/finance/payables/AccountsPayablePage';
+import { FixedAssetsPage } from '@/modules/tenant/finance/assets/FixedAssetsPage';
 import {
   AssignedAuditsPage,
   PlanningPage,
@@ -35,6 +38,19 @@ createRoot(document.getElementById('root')!).render(
           element={<FinancialIntegrationPage />}
         />
         <Route path="/apps/finance/cash-bank" element={<CashBankPage />} />
+        <Route
+          path="/apps/finance/receivables"
+          element={<AccountsReceivablePage />}
+        />
+        <Route
+          path="/apps/finance/payables"
+          element={<AccountsPayablePage />}
+        />
+        <Route
+          path="/apps/finance/fixed-assets"
+          element={<FixedAssetsPage />}
+        />
+        <Route path="/apps/finance/budgeting" element={<PlanningPage />} />
         <Route
           path="/apps/finance/assurance"
           element={<PlanningPage assurance />}

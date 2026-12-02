@@ -157,11 +157,81 @@ it('preserves the cutoff and book while selecting a branch, drilling into profit
     ),
   );
   fireEvent.change(screen.getByLabelText('Dashboard'), {
+    target: { value: 'manager' },
+  });
+  fireEvent.change(await screen.findByLabelText('Transaction currency'), {
+    target: { value: 'USD' },
+  });
+  for (const name of [
+    'Open customer aging',
+    'Open supplier payment schedule',
+    'Open asset register',
+    'Cash flow forecasts',
+    'Budget versus actual',
+  ]) {
+    const destination = new URL(
+      (await screen.findByRole('link', { name })).getAttribute('href')!,
+      'https://portal.test',
+    );
+    expect(Object.fromEntries(destination.searchParams)).toMatchObject({
+      book: scope.bookId,
+      from: '2026-11-01',
+      to: '2026-11-30',
+      branch: 'coast',
+      currency: 'USD',
+    });
+  }
+  fireEvent.change(screen.getByLabelText('Dashboard'), {
     target: { value: 'approvals' },
   });
   expect(await screen.findByRole('link', { name: 'AP-124' })).toHaveAttribute(
     'href',
     expect.stringContaining('voucher=' + uuid(81)),
+  );
+});
+
+it('keeps a branch reader in the permission-scoped report when opening customer aging', async () => {
+  const { get } = mount('dashboard', 'receivables', {
+    ...overview,
+    scope: 'BRANCH',
+    currencies: ['XTS'],
+    ar: [
+      {
+        id: uuid(82),
+        customer: 'Coast Traders',
+        reference: 'INV-17',
+        day: '2026-11-03',
+        age: 27,
+        currency: 'XTS',
+        amount: '25000',
+        overdue: true,
+      },
+      {
+        id: uuid(83),
+        customer: 'City Traders',
+        reference: 'INV-18',
+        day: '2026-11-04',
+        age: 26,
+        currency: 'XTS',
+        amount: '1234567890123456.123456',
+        overdue: true,
+      },
+    ],
+  });
+  fireEvent.click(
+    await screen.findByRole('link', { name: 'Open customer aging' }),
+  );
+  expect(await screen.findByText('Coast Traders')).toBeVisible();
+  expect(screen.getByText('27 days overdue')).toBeVisible();
+  expect(screen.getByText('1,234,567,890,148,456.123456')).toBeVisible();
+  expect(get).toHaveBeenCalledWith(
+    expect.stringContaining('financial-reporting/dashboard'),
+    expect.objectContaining({
+      params: expect.objectContaining({
+        detail: 'receivables',
+        to: '2026-11-30',
+      }),
+    }),
   );
 });
 

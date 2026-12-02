@@ -18,23 +18,42 @@ export async function accountReport(
   to: string,
   currency: string,
   customer?: string,
+  branch?: string,
 ) {
   if (day(from) > day(to) || b.context.currencyScales[currency] === undefined)
     invalid('Choose a valid date range and book currency.');
   if (customer) uuid(customer, 'customer');
-  const args = [b.company_id, b.timezone, currency, customer || null, to, from];
-  const base = `WITH activity AS (SELECT * FROM finance_ar_activity($1,$2) WHERE currency=$3 AND ($4::uuid IS NULL OR customer_id=$4) AND day<=$5) `;
+  const args = [
+    b.company_id,
+    b.timezone,
+    currency,
+    customer || null,
+    to,
+    branch || null,
+    from,
+  ];
+  const base = `WITH activity AS (SELECT h.* FROM finance_ar_activity($1,$2) h
+    WHERE h.currency=$3 AND ($4::uuid IS NULL OR h.customer_id=$4) AND h.day<=$5
+    AND ($6::text IS NULL OR CASE WHEN h.invoice_id IS NOT NULL THEN
+      (SELECT coalesce(i.finance_dimensions->>'BRANCH',i.branch_id::text) FROM invoices i WHERE i.company_id=$1 AND i.id=h.invoice_id)
+    ELSE (SELECT coalesce(d.data#>>'{lines,0,dimensions,BRANCH}',r.finance_dimensions->>'BRANCH',r.branch_id::text)
+      FROM (SELECT h.source id) s
+      LEFT JOIN finance_ar_documents d ON d.company_id=$1 AND d.id=s.id
+      LEFT JOIN receipt_allocations a ON h.kind IN ('PAYER_TRANSFER','TRANSFER_REVERSAL') AND a.company_id=$1 AND a.id=s.id
+      LEFT JOIN finance_refunds f ON h.kind='REFUND' AND f.company_id=$1 AND f.id=s.id
+      LEFT JOIN receipts r ON r.company_id=$1 AND r.id=coalesce(a.receipt_id,f.receipt_id,d.receipt_id,s.id))
+    END=$6)) `;
   const movements = await m.query(
     base +
       `, running_lines AS (SELECT a.*,c.customer_no,coalesce(c.display_name,c.company_name,c.customer_no) customer,
     sum(net) OVER(PARTITION BY a.customer_id ORDER BY day,CASE WHEN kind IN ('OPENING_INVOICE','OPENING_VOID') THEN 0 ELSE 1 END,source,kind,invoice_id ROWS UNBOUNDED PRECEDING)::text running
-    FROM activity a JOIN customers c ON c.id=a.customer_id) SELECT r.*,r.day::text FROM running_lines r WHERE r.day>=$6 AND NOT (r.day=$6 AND r.kind IN ('OPENING_INVOICE','OPENING_VOID')) ORDER BY r.customer_id,r.day,CASE WHEN r.kind IN ('OPENING_INVOICE','OPENING_VOID') THEN 0 ELSE 1 END,r.source,r.kind,r.invoice_id`,
+    FROM activity a JOIN customers c ON c.id=a.customer_id) SELECT r.*,r.day::text FROM running_lines r WHERE r.day>=$7 AND NOT (r.day=$7 AND r.kind IN ('OPENING_INVOICE','OPENING_VOID')) ORDER BY r.customer_id,r.day,CASE WHEN r.kind IN ('OPENING_INVOICE','OPENING_VOID') THEN 0 ELSE 1 END,r.source,r.kind,r.invoice_id`,
     args,
   );
   const totals = await m.query(
     base +
-      `SELECT customer_id,currency,coalesce(sum(net) FILTER(WHERE day<$6 OR (day=$6 AND kind IN ('OPENING_INVOICE','OPENING_VOID'))),0)::text opening,
-    coalesce(sum(net) FILTER(WHERE day>=$6 AND NOT(day=$6 AND kind IN ('OPENING_INVOICE','OPENING_VOID'))),0)::text movement,sum(net)::text closing FROM activity GROUP BY customer_id,currency ORDER BY customer_id`,
+      `SELECT customer_id,currency,coalesce(sum(net) FILTER(WHERE day<$7 OR (day=$7 AND kind IN ('OPENING_INVOICE','OPENING_VOID'))),0)::text opening,
+    coalesce(sum(net) FILTER(WHERE day>=$7 AND NOT(day=$7 AND kind IN ('OPENING_INVOICE','OPENING_VOID'))),0)::text movement,sum(net)::text closing FROM activity GROUP BY customer_id,currency ORDER BY customer_id`,
     args,
   );
   const aging = await m.query(
@@ -50,7 +69,7 @@ export async function accountReport(
     coalesce(sum(balance) FILTER(WHERE due_date IS NULL AND balance>0),0)::text undated,
     coalesce(sum(-balance) FILTER(WHERE balance<0),0)::text available_credit,
     sum(greatest(balance,0))::text outstanding FROM items JOIN customers c ON c.id=items.customer_id GROUP BY c.id ORDER BY c.customer_no`,
-    args.slice(0, 5),
+    args.slice(0, 6),
   );
   const balances = await m.query(
     base +
@@ -59,8 +78,9 @@ export async function accountReport(
     FROM invoices i LEFT JOIN reconstructed r ON r.invoice_id=i.id
     LEFT JOIN LATERAL (SELECT sum(delta) balance FROM finance_ar_native_balance_changes h WHERE h.invoice_id=i.id AND h.effective_on<=$5) n ON true
     WHERE i.company_id=$1 AND i.currency=$3 AND ($4::uuid IS NULL OR i.customer_id=$4)
+      AND ($6::text IS NULL OR coalesce(i.finance_dimensions->>'BRANCH',i.branch_id::text)=$6)
       AND coalesce(n.balance,0)<>coalesce(r.balance,0) ORDER BY i.invoice_no,i.id`,
-    args.slice(0, 5),
+    args.slice(0, 6),
   );
   const agingTotals = Object.fromEntries(
     [

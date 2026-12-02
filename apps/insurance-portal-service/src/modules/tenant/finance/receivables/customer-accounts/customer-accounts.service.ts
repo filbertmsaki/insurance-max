@@ -526,7 +526,13 @@ export class CustomerAccountsService {
   reports(
     a: FoundationActor,
     s: FinanceBookSelection,
-    q: { from: string; to: string; currency: string; customer?: string },
+    q: {
+      from: string;
+      to: string;
+      currency: string;
+      customer?: string;
+      branch?: string;
+    },
   ) {
     return this.run(
       a,
@@ -534,8 +540,18 @@ export class CustomerAccountsService {
       'READ',
       'Read customer statement and aging',
       async (m, b) => ({
-        ...(await accountReport(m, b, q.from, q.to, q.currency, q.customer)),
-        control: await controlReport(m, b, q.currency, q.to),
+        ...(await accountReport(
+          m,
+          b,
+          q.from,
+          q.to,
+          q.currency,
+          q.customer,
+          q.branch,
+        )),
+        control: q.branch
+          ? { status: 'Select all branches to see the company GL control.' }
+          : await controlReport(m, b, q.currency, q.to),
       }),
     );
   }

@@ -1,4 +1,4 @@
-import { useFinanceView } from '../use-finance-view';
+import { useFinanceReportFilters, useFinanceView } from '../use-finance-view';
 import {
   FinanceBookEmpty,
   FinanceBookWorkspace,
@@ -218,8 +218,9 @@ function Work({
     [reason, R] = useState(''),
     [file, U] = useState<File>(),
     [result, O] = useState<unknown>(),
-    [notice, N] = useState(''),
-    [schedule, S] = useState(today);
+    [notice, N] = useState('');
+  const reportFilters = useFinanceReportFilters({ to: today() });
+  const { to: schedule, branch, currency } = reportFilters;
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const cmd = useMutation({
     mutationFn: async ({
@@ -334,6 +335,8 @@ function Work({
     (x) =>
       moneyKinds.includes(x.kind) &&
       ['PENDING', 'APPROVED'].includes(x.status) &&
+      (!branch || x.data.dimensions?.BRANCH === branch) &&
+      (!currency || x.currency === currency) &&
       x.due_date &&
       x.due_date <= schedule,
   );
@@ -392,15 +395,36 @@ function Work({
             label="Due on or before"
             type="date"
             value={schedule}
-            change={S}
+            change={(v) => reportFilters.change('to', v)}
+          />
+          <Field
+            label="Branch"
+            emptyOptionLabel="All branches"
+            value={branch}
+            options={
+              w.dimensions?.find((d) => d.code === 'BRANCH')?.options ?? []
+            }
+            change={(v) => reportFilters.change('branch', v)}
+          />
+          <Field
+            label="Currency"
+            emptyOptionLabel="All currencies"
+            value={currency}
+            options={Object.keys(w.currencies ?? {}).map((value) => ({
+              value,
+              label: value,
+            }))}
+            change={(v) => reportFilters.change('currency', v)}
           />
           <PaymentSchedule
-            key={schedule}
+            key={[schedule, branch, currency].join('/')}
             registry={reg.data}
             scope={selection}
             date={schedule}
+            branch={branch}
+            currency={currency}
             identity={identity}
-            prepare={canPrepare}
+            prepare={canPrepare && schedule >= today()}
           />
           <h2>Scheduled vouchers</h2>
           <Grid

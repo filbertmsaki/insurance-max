@@ -33,7 +33,9 @@ UNION ALL SELECT 'REINSURANCE_SETTLEMENT/'||id,'REINSURANCE_SETTLEMENT_PAID',(se
 UNION ALL SELECT 'CANCELLATION/'||t.id,'POLICY_CANCELLED',(applied.created_at AT TIME ZONE $7)::date,t.currency_code,0,'CANCELLATION',t.id FROM policy_cancellations c JOIN policy_transactions t ON t.id=c.policy_transaction_id AND t.company_id=c.company_id JOIN LATERAL (SELECT min(e.created_at) created_at FROM policy_transaction_events e WHERE e.policy_transaction_id=t.id AND e.company_id=t.company_id AND e.event_type='CANCELLATION_APPLIED') applied ON applied.created_at IS NOT NULL WHERE t.company_id=$2
 UNION ALL SELECT 'CLAIM_DECISION/'||d.decision_id,'CLAIM_LIABILITY_RECOGNIZED',(d.approved_at AT TIME ZONE $7)::date,d.currency,d.amount,'CLAIM_DECISION',d.decision_id FROM finance_claim_recognition_intake d WHERE d.company_id=$2
 UNION ALL SELECT 'CLAIM_RECOVERY_RECEIPT/'||e.id,'RECOVERY_RECEIPT_RECORDED',(e.created_at AT TIME ZONE $7)::date,c.currency_code,(e.metadata->>'received_amount')::numeric,'CLAIM_RECOVERY_RECEIPT',e.id FROM claim_events e JOIN claims c ON c.id=e.claim_id AND c.company_id=e.company_id WHERE e.company_id=$2 AND e.subject_type='CLAIM_RECOVERY' AND e.event_type='RECOVERY_RECEIPT_RECORDED'
-UNION ALL SELECT 'AP/'||id,'SUPPLIER_INVOICE_APPROVED',doc_date,currency,amount,'AP',id FROM finance_ap_records WHERE book_id=$1 AND kind='BILL' AND state='APPROVED'
+UNION ALL SELECT 'AP/'||bill.id,'SUPPLIER_INVOICE_APPROVED',(bill.reviewed_at AT TIME ZONE $7)::date,bill.currency,bill.amount,'AP',bill.id
+  FROM finance_ap_records bill WHERE bill.book_id=$1 AND bill.kind='BILL' AND bill.state IN ('APPROVED','CANCELLED') AND bill.reviewed_at IS NOT NULL
+    AND NOT EXISTS(SELECT 1 FROM finance_ap_opening_items opening WHERE opening.book_id=bill.book_id AND opening.item_id=bill.id)
 UNION ALL SELECT 'FA/'||id,CASE kind WHEN 'CAPITALIZE' THEN 'ASSET_CAPITALIZED' ELSE 'DEPRECIATION_PROCESSED' END,effective_date,currency,(plan->>'amount')::numeric,'FA',id FROM finance_fa_documents WHERE book_id=$1 AND kind IN ('CAPITALIZE','DEPRECIATE') AND state IN ('APPROVED','POSTED')`;
 
 export async function reconcileExchange(
@@ -57,8 +59,9 @@ export async function reconcileExchange(
     b.timezone,
   ];
   const observed = native
-    ? `SELECT n.key,n.code,n.day source_day,coalesce(least(memo.accounting_date,intake.received_on,(candidate.created_at AT TIME ZONE $7)::date),n.day) AS day,n.currency,n.amount,coalesce(p.candidate_id,measure.candidate_id) candidate_id,
-    CASE WHEN n.kind='CANCELLATION' THEN CASE WHEN (cancel.refund_amount=0 OR (SELECT coalesce(sum(f.amount),0) FROM finance_refunds f WHERE f.company_id=$2 AND f.source_type='CANCELLATION' AND f.source_record_id=n.origin AND f.status NOT IN ('REJECTED','CANCELLED') AND (f.created_at AT TIME ZONE $7)::date<=$4)>=cancel.refund_amount)
+    ? `SELECT n.key,n.code,n.day source_day,CASE WHEN n.kind='AP' THEN n.day ELSE coalesce(least(memo.accounting_date,intake.received_on,(candidate.created_at AT TIME ZONE $7)::date),n.day) END AS day,n.currency,n.amount,coalesce(p.candidate_id,measure.candidate_id) candidate_id,
+    CASE WHEN ap.state='CANCELLED' AND EXISTS(SELECT 1 FROM finance_ap_events e WHERE e.book_id=$1 AND e.record_id=ap.id AND e.action='CANCEL' AND (e.at AT TIME ZONE $7)::date<=$4) THEN 'NO_MOVEMENT'
+      WHEN n.kind='CANCELLATION' THEN CASE WHEN (cancel.refund_amount=0 OR (SELECT coalesce(sum(f.amount),0) FROM finance_refunds f WHERE f.company_id=$2 AND f.source_type='CANCELLATION' AND f.source_record_id=n.origin AND f.status NOT IN ('REJECTED','CANCELLED') AND (f.created_at AT TIME ZONE $7)::date<=$4)>=cancel.refund_amount)
       AND (cancel.amount_due=0 OR (SELECT coalesce(sum(bill.total_amount),0) FROM invoices bill WHERE bill.company_id=$2 AND bill.source_record_id=n.origin AND (bill.issued_at AT TIME ZONE $7)::date<=$4 AND (bill.voided_at IS NULL OR (bill.voided_at AT TIME ZONE $7)::date>$4))>=cancel.amount_due)
       THEN CASE WHEN cancel.refund_amount=0 AND cancel.amount_due=0 THEN 'NO_MOVEMENT' ELSE 'LINKED_ADJUSTMENT' END ELSE 'AWAITING_ADJUSTMENT' END
       WHEN n.kind='CLAIM_DECISION' AND doc.id IS NULL AND EXISTS(SELECT 1 FROM claim_decisions newer WHERE newer.claim_id=i.claim_id AND newer.status='APPROVED' AND (newer.approved_at,newer.id)>(i.approved_at,i.decision_id) AND (newer.approved_at AT TIME ZONE $7)::date<=$4) THEN 'SUPERSEDED'

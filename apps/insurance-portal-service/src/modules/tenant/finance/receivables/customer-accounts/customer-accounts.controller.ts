@@ -52,6 +52,7 @@ export class CustomerAccountsController {
       to: string;
       currency: string;
       customer?: string;
+      branch?: string;
     },
   ) {
     return this.ar.reports(await this.actor(u, q), q, q);

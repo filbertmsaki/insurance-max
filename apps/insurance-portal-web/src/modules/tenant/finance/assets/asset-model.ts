@@ -154,6 +154,7 @@ export interface Register {
   }[];
   today: string;
   currency: string;
+  currencies?: string[];
   scale: number;
   assets: Asset[];
   documents: FaDocument[];

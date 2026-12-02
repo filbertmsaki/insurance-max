@@ -1103,9 +1103,20 @@ export class TradePayablesService {
     s: FinanceBookSelection,
     payOn: string,
     discounts: boolean,
+    branch?: string,
+    currency?: string,
   ) {
     return this.run(a, s, 'READ', 'Read scheduled payables', (m, b) =>
-      paymentSchedule(m, b.book_id, payOn, discounts),
+      paymentSchedule(
+        m,
+        b.book_id,
+        payOn,
+        discounts,
+        branch,
+        currency,
+        null,
+        b.timezone,
+      ),
     );
   }
   plan(

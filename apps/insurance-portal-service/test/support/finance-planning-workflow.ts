@@ -242,6 +242,22 @@ export async function exercisePlanning(f: Fixture) {
     '&to=' +
     today;
   const oversight = await call(checker, dashboardPath);
+  const monthlyPath =
+    'planning?' +
+    query +
+    '&' +
+    new URLSearchParams({ asOf: today, branch, currency: 'TZS' });
+  const datedActuals = await call(checker, monthlyPath);
+  const selectedOverview = await call(
+    checker,
+    dashboardPath + '&branch=' + branch + '&currency=TZS',
+  );
+  expect([...datedActuals.budgets, ...datedActuals.unbudgetedActuals]).toEqual(
+    selectedOverview.budget,
+  );
+  expect(
+    (await f.branchRead(f.otherBranch, monthlyPath)).unbudgetedActuals,
+  ).toEqual([]);
   expect(oversight.budget).toEqual(
     expect.arrayContaining([
       expect.objectContaining({

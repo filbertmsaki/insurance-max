@@ -124,6 +124,48 @@ export async function exerciseDashboardCutoff(
   expect(Number((await balance(last)).amount)).toBe(15000000);
   expect(await balance(first)).toBeUndefined();
   expect(await balance(last, branches[1].id)).toBeUndefined();
+  for (const [branch, expected] of [
+    [branches[0].id, true],
+    [branches[1].id, false],
+  ] as const) {
+    const scoped = await s.branchRead(
+      branch,
+      url(last) + '&detail=receivables&currency=TZS',
+    );
+    expect(scoped.ar.some((r: { id: string }) => r.id === invoice.id)).toBe(
+      expected,
+    );
+    expect(scoped.lines).toEqual([]);
+  }
+  const agingAt = (branch: string, currency: string) =>
+    call(
+      checker,
+      'customer-accounts/reports?' +
+        query +
+        '&' +
+        new URLSearchParams({ from: start, to: last, branch, currency }),
+    );
+  const customerAging = await agingAt(branches[0].id, 'TZS');
+  expect(
+    customerAging.lines.some(
+      (line: { invoice_id: string }) => line.invoice_id === invoice.id,
+    ),
+  ).toBe(true);
+  for (const report of [
+    await agingAt(branches[1].id, 'TZS'),
+    await agingAt(branches[0].id, 'USD'),
+  ]) {
+    expect(
+      report.lines.some(
+        (line: { invoice_id: string }) => line.invoice_id === invoice.id,
+      ),
+    ).toBe(false);
+    expect(
+      report.balanceExceptions.some(
+        (line: { id: string }) => line.id === invoice.id,
+      ),
+    ).toBe(false);
+  }
   const native = await call(
     checker,
     'integrations/reconciliation?' +
@@ -144,6 +186,7 @@ export async function exerciseDashboardCutoff(
   );
   return {
     reference: invoice.invoice_no,
+    branch: branches[0].id,
     from: start,
     to: last,
     after: first,

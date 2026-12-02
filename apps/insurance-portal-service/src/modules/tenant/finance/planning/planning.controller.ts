@@ -23,10 +23,15 @@ export class PlanningController {
   @Permissions(P.FOUNDATION_READ)
   workspace(
     @CurrentUser() u: AuthenticatedUser,
-    @Query() s: FinanceBookSelection,
+    @Query()
+    s: FinanceBookSelection & {
+      asOf?: string;
+      branch?: string;
+      currency?: string;
+    },
     @Query('area') area: string,
   ) {
-    return this.service.workspace(u, s, area);
+    return this.service.workspace(u, s, area, s);
   }
   @Get('archives/:id')
   @Permissions(P.FOUNDATION_REVIEW)
@@ -67,10 +72,10 @@ export class PlanningController {
   @Permissions(P.FOUNDATION_READ)
   details(
     @CurrentUser() u: AuthenticatedUser,
-    @Query() s: FinanceBookSelection,
+    @Query() s: FinanceBookSelection & { asOf?: string },
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.service.details(u, s, id);
+    return this.service.details(u, s, id, s.asOf);
   }
   @Get('forecasts/:id')
   @Permissions(P.FOUNDATION_READ)

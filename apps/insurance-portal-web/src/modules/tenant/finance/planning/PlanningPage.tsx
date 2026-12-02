@@ -9,6 +9,7 @@ import { apiClient } from '@/modules/shared/api/client';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { foundationReadApi, type FoundationScope } from '../foundation/api';
+import { useFinanceReportFilters } from '../use-finance-view';
 import {
   FinanceBookEmpty,
   FinanceBookWorkspace,
@@ -151,14 +152,24 @@ function Book({
   const query = ['finance-planning', identity, scope.bookId],
     selection = { bookId: scope.bookId, legalEntityId: scope.legalEntityId };
   const focusedCase = assurance ? params.get('case') : null;
+  const actuals = !assurance && view === 'actuals';
+  const asOf = actuals ? params.get('to') || undefined : undefined;
+  const branch = actuals ? params.get('branch') || undefined : undefined;
+  const currency = actuals ? params.get('currency') || undefined : undefined;
   const work = useQuery({
-    queryKey: [...query, assurance, focusedCase],
+    queryKey: [...query, assurance, focusedCase, asOf, branch, currency],
     queryFn: async ({ signal }) =>
       (
         await apiClient.get<Workspace>(
           focusedCase ? api + '/cases/' + encodeURIComponent(focusedCase) : api,
           {
-            params: { ...selection, area: assurance ? 'assurance' : 'budget' },
+            params: {
+              ...selection,
+              area: assurance ? 'assurance' : 'budget',
+              asOf,
+              branch,
+              currency,
+            },
             signal,
           },
         )
@@ -246,6 +257,7 @@ function Book({
           )}
           {!assurance && (
             <BudgetReport
+              key={[view, asOf, branch, currency].join('/')}
               w={w}
               scope={selection}
               view={view}
@@ -354,6 +366,7 @@ function BudgetReport({
   scope: Selection;
   identity: string;
 }) {
+  const reportFilters = useFinanceReportFilters();
   const [cycle, setCycle] = useState(w.cycles[0]?.id ?? ''),
     [filter, setFilter] = useState(''),
     [line, setLine] = useState(''),
@@ -392,6 +405,13 @@ function BudgetReport({
   const rows = positions.filter(
     (r) =>
       (!cycle || r.cycle === cycle) &&
+      (view !== 'actuals' ||
+        !reportFilters.branch ||
+        r.dimensions.BRANCH === reportFilters.branch) &&
+      (view !== 'actuals' ||
+        !reportFilters.currency ||
+        (w.cycles.find((c) => c.id === r.cycle)?.currency ?? w.currency) ===
+          reportFilters.currency) &&
       (!dimension || !filter || r.dimensions[dimension] === filter) &&
       (!category || r.category === category),
   );
@@ -449,13 +469,18 @@ function BudgetReport({
       identity,
       scope.bookId,
       line,
+      w.asOf,
       w.documents.length,
       w.commitments?.length,
     ],
     enabled: !!line && view !== 'control',
     queryFn: async ({ signal }) =>
-      (await apiClient.get(api + '/lines/' + line, { params: scope, signal }))
-        .data,
+      (
+        await apiClient.get(api + '/lines/' + line, {
+          params: { ...scope, asOf: w.asOf },
+          signal,
+        })
+      ).data,
   });
   if (
     ![
@@ -476,6 +501,32 @@ function BudgetReport({
   return (
     <Panel title="Budget position">
       <Grid>
+        {view === 'actuals' && (
+          <>
+            <Input
+              label="Month to date through"
+              type="date"
+              value={reportFilters.to}
+              change={(v) => reportFilters.change('to', v)}
+            />
+            <Select
+              label="Branch"
+              empty="All branches"
+              value={reportFilters.branch}
+              choices={
+                w.dimensions.find((d) => d.code === 'BRANCH')?.options ?? []
+              }
+              change={(v) => reportFilters.change('branch', v)}
+            />
+            <Select
+              label="Currency"
+              empty="All currencies"
+              value={reportFilters.currency}
+              choices={w.currencies.map((value) => ({ value, label: value }))}
+              change={(v) => reportFilters.change('currency', v)}
+            />
+          </>
+        )}
         <Select
           label="Financial year"
           value={cycle}
@@ -555,9 +606,11 @@ function BudgetReport({
                   </td>
                   <td>
                     {fmt(
-                      l.original
-                        .reduce((a, n) => a.plus(n), new Amount(0))
-                        .toString(),
+                      w.asOf
+                        ? (l.periodOriginal ?? '0')
+                        : l.original
+                            .reduce((a, n) => a.plus(n), new Amount(0))
+                            .toString(),
                     )}
                   </td>
                   <td>{fmt(l.allocated)}</td>

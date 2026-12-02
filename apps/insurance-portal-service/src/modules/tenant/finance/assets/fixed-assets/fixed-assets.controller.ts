@@ -37,9 +37,14 @@ export class FixedAssetsController {
   @Permissions(P.FOUNDATION_READ)
   async workspace(
     @CurrentUser() u: AuthenticatedUser,
-    @Query() s: FinanceBookSelection,
+    @Query()
+    s: FinanceBookSelection & {
+      asOf?: string;
+      branch?: string;
+      currency?: string;
+    },
   ) {
-    return this.assets.workspace(await this.actor(u, s), s);
+    return this.assets.workspace(await this.actor(u, s), s, s);
   }
   @Get('sources')
   @Permissions(P.FOUNDATION_READ)

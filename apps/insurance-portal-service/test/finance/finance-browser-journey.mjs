@@ -210,6 +210,48 @@ try {
       action: 'compare month-end receivables',
       reference: data.reference,
     });
+    await maker.getByLabel('Through', { exact: true }).fill(data.to);
+    await maker.getByLabel('Branch', { exact: true }).selectOption(data.branch);
+    await maker
+      .getByLabel('Transaction currency', { exact: true })
+      .selectOption('TZS');
+    await maker
+      .getByLabel('Dashboard', { exact: true })
+      .selectOption('manager');
+    for (const [link, endpoint, dateParam, dateLabel] of [
+      ['Open customer aging', 'customer-accounts/reports', 'to', 'As of'],
+      [
+        'Open supplier payment schedule',
+        'payables/schedule',
+        'payOn',
+        'Due on or before',
+      ],
+      ['Open asset register', 'fixed-assets', 'asOf', 'Register as of'],
+      ['Cash flow forecasts', 'cash-bank/forecast', 'to', 'Forecast through'],
+      ['Budget versus actual', 'planning', 'asOf', 'Month to date through'],
+    ]) {
+      const loaded = maker.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return (
+          url.pathname === '/backend/tenant/finance/' + endpoint &&
+          url.searchParams.get('bookId') === data.bookId &&
+          url.searchParams.get('branch') === data.branch &&
+          url.searchParams.get('currency') === 'TZS' &&
+          url.searchParams.get(dateParam) === data.to
+        );
+      });
+      await maker.getByRole('link', { name: link, exact: true }).click();
+      if (
+        !(await loaded).ok() ||
+        (await maker.getByLabel(dateLabel, { exact: true }).inputValue()) !==
+          data.to
+      )
+        throw new Error(
+          'The dashboard reporting selection was lost at ' + link,
+        );
+      steps.push({ role: 'preparer', action: link, through: data.to });
+      await maker.goBack();
+    }
     await task(maker, 'Source systems', '/integrations?view=sources');
     await maker
       .getByLabel('Accounting book', { exact: true })

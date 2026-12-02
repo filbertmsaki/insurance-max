@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useFinanceReportFilters } from '../use-finance-view';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { CASH_BANK_GROUPS, type CashBankKind } from '@insurance-max/contracts';
 import { apiClient } from '@/modules/shared/api/client';
@@ -910,14 +911,22 @@ function Treasury({
   identity: string;
   scope: { bookId: string; legalEntityId: string };
 }) {
-  const [from, F] = useState(w.today),
-    [to, T] = useState(w.today);
+  const filters = useFinanceReportFilters({ from: w.today, to: w.today });
+  const { from, to, branch, currency } = filters;
   const previousField: Record<string, string> = {
     expectedInflow: 'inflow',
     expectedOutflow: 'outflow',
   };
   const r = useQuery({
-    queryKey: ['cash-forecast', identity, scope.bookId, from, to],
+    queryKey: [
+      'cash-forecast',
+      identity,
+      scope.bookId,
+      from,
+      to,
+      branch,
+      currency,
+    ],
     enabled: !!from && !!to && from <= to,
     queryFn: async ({ signal }) =>
       (
@@ -926,7 +935,17 @@ function Treasury({
           periods: CashRow[];
           items: CashRow[];
           actual: CashRow[];
-        }>(url + '/forecast', { params: { ...scope, from, to }, signal })
+          accounts: CashRow[];
+        }>(url + '/forecast', {
+          params: {
+            ...scope,
+            from,
+            to,
+            branch: branch || undefined,
+            currency: currency || undefined,
+          },
+          signal,
+        })
       ).data,
   });
   return (
@@ -943,7 +962,10 @@ function Treasury({
           'In transit',
           'Minimum balance alert',
         ]}
-        rows={w.accounts.map((x) => [
+        rows={(
+          r.data?.accounts ??
+          (!branch && !currency && to === w.today ? w.accounts : [])
+        ).map((x) => [
           x.name,
           x.currency,
           value(x.balance),
@@ -956,8 +978,34 @@ function Treasury({
       />
       <h2 className="font-semibold">Cash flow forecast</h2>
       <div className="flex gap-3">
-        <Field label="Forecast from" type="date" value={from} change={F} />
-        <Field label="Forecast through" type="date" value={to} change={T} />
+        <Field
+          label="Forecast from"
+          type="date"
+          value={from}
+          change={(v) => filters.change('from', v)}
+        />
+        <Field
+          label="Forecast through"
+          type="date"
+          value={to}
+          change={(v) => filters.change('to', v)}
+        />
+        <Field
+          label="Branch"
+          emptyOptionLabel="All branches"
+          value={branch}
+          options={
+            w.dimensions?.find((d) => d.code === 'BRANCH')?.options ?? []
+          }
+          change={(v) => filters.change('branch', v)}
+        />
+        <Field
+          label="Currency"
+          emptyOptionLabel="All currencies"
+          value={currency}
+          options={w.currencies.map((value) => ({ value, label: value }))}
+          change={(v) => filters.change('currency', v)}
+        />
       </div>
       {r.error && <p role="alert">{getApiErrorMessage(r.error)}</p>}
       {r.data && (
@@ -971,6 +1019,7 @@ function Treasury({
               'Net cash flow',
               'New account balances',
               'Currency exchange',
+              ...(branch ? ['Net inter-branch transfers'] : []),
               'Projected closing',
               'Actual in',
               'Actual out',
@@ -984,6 +1033,7 @@ function Treasury({
                 'net',
                 'accountOpenings',
                 'currencyExchange',
+                ...(branch ? ['branchTransfers'] : []),
                 'closing',
                 'actualInflow',
                 'actualOutflow',
@@ -1002,6 +1052,7 @@ function Treasury({
                   'Expected out',
                   'New account balances',
                   'Currency exchange',
+                  ...(branch ? ['Net inter-branch transfers'] : []),
                   'Projected closing',
                   'Actual in',
                   'Actual out',
@@ -1015,6 +1066,7 @@ function Treasury({
                     'expectedOutflow',
                     'accountOpenings',
                     'currencyExchange',
+                    ...(branch ? ['branchTransfers'] : []),
                     'closing',
                     'actualInflow',
                     'actualOutflow',

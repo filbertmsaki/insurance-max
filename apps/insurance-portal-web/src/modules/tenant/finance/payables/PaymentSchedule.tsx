@@ -9,12 +9,16 @@ export function PaymentSchedule({
   registry,
   scope,
   date,
+  branch,
+  currency,
   identity,
   prepare,
 }: {
   registry: Register;
   scope: { bookId?: string; legalEntityId?: string };
   date: string;
+  branch: string;
+  currency: string;
   identity: string;
   prepare: boolean;
 }) {
@@ -23,14 +27,28 @@ export function PaymentSchedule({
       Record<string, { itemId: string; bankId: string; requestKey: string }>
     >({});
   const qc = useQueryClient(),
-    key = ['ap-schedule', identity, scope.bookId, date, discounts];
+    key = [
+      'ap-schedule',
+      identity,
+      scope.bookId,
+      date,
+      discounts,
+      branch,
+      currency,
+    ];
   const due = useQuery({
     queryKey: key,
     enabled: !!date,
     queryFn: async ({ signal }) =>
       (
         await apiClient.get<Info[]>('/tenant/finance/payables/schedule', {
-          params: { ...scope, payOn: date, discounts },
+          params: {
+            ...scope,
+            payOn: date,
+            discounts,
+            branch: branch || undefined,
+            currency: currency || undefined,
+          },
           signal,
         })
       ).data,

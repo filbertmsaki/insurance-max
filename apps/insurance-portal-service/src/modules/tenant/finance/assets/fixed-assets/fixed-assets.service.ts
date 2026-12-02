@@ -65,17 +65,27 @@ export class FixedAssetsService {
       },
     );
   }
-  workspace(a: FoundationActor, s: FinanceBookSelection) {
+  workspace(
+    a: FoundationActor,
+    s: FinanceBookSelection,
+    filters: { asOf?: string; branch?: string; currency?: string } = {},
+  ) {
     return this.run(a, s, 'READ', 'Read fixed assets', async (m, b) => {
       const [{ today }] = await m.query(
         'SELECT (now() AT TIME ZONE $1)::date::text today',
         [b.timezone],
       );
+      const asOf = filters.asOf ? day(filters.asOf) : today;
       const documents = await m.query(
-        'SELECT d.*,d.effective_date::text FROM finance_fa_documents d WHERE book_id=$1 ORDER BY sequence DESC',
-        [b.book_id],
+        'SELECT d.*,d.effective_date::text FROM finance_fa_documents d WHERE book_id=$1 AND ($2::date IS NULL OR d.effective_date<=$2) ORDER BY sequence DESC',
+        [b.book_id, filters.asOf ? asOf : null],
       );
-      const assets = await assetRegister(m, b.book_id, today);
+      const assets = (await assetRegister(m, b.book_id, asOf)).filter(
+        (asset) =>
+          (!filters.branch || asset.dimensions.BRANCH === filters.branch) &&
+          (!filters.currency ||
+            b.context.functionalCurrency === filters.currency),
+      );
       const staff = await m.query(
         "SELECT u.id,u.email label FROM company_users cu JOIN users u ON u.id::text=cu.user_id::text WHERE cu.company_id::text=$1 AND cu.status='active' AND u.status='active' AND u.deleted_at IS NULL ORDER BY u.email",
         [b.company_id],
@@ -89,11 +99,12 @@ export class FixedAssetsService {
       return {
         today,
         currency: b.context.functionalCurrency,
+        currencies: Object.keys(b.context.currencyScales),
         scale: b.context.currencyScales[b.context.functionalCurrency],
         documents,
         assets,
         leaseReview: leaseReview(assets),
-        ownedAssetReview: ownedAssetReview(assets, documents, today),
+        ownedAssetReview: ownedAssetReview(assets, documents, asOf),
         valuations: await classValuations(m, b.book_id, today),
         staff,
         evidence,

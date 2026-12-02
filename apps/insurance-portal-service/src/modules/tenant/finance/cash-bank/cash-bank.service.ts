@@ -215,9 +215,11 @@ export class CashBankService {
     s: FinanceBookSelection,
     from: string,
     to: string,
+    branch?: string,
+    currency?: string,
   ) {
     return this.run(a, s, 'READ', 'Read cash flow forecast', (c) =>
-      forecast(c, from, to),
+      forecast(c, from, to, branch, currency),
     );
   }
   summary(a: FoundationActor, s: FinanceBookSelection, id: string) {

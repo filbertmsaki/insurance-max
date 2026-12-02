@@ -203,84 +203,109 @@ describe('Insurance and statutory transaction controls', () => {
       } as any),
     ).rejects.toThrow('unchanged');
   });
-  it('retries the same provider document after an outage and verifies its signed acknowledgement', async () => {
-    const env = {
-        url: process.env.FINANCE_FISCAL_PROVIDER_URL,
-        secret: process.env.FINANCE_FISCAL_PROVIDER_SECRET,
-      },
-      fetchOriginal = global.fetch;
-    const secret = randomBytes(32).toString('base64url'),
-      row = {
-        id: 'document-1',
-        company_id: 'company',
-        mode: 'PROVIDER',
-        digest: 'source-hash',
-        payload: { total: '1000' },
-        state: 'QUEUED',
-        acknowledgement: null as any,
+  it.each(['legacy provider', 'approved book channel'] as const)(
+    'retries the same document through the %s after an outage and verifies its signed acknowledgement',
+    async (provider) => {
+      const registered = provider === 'approved book channel';
+      const alias = 'FISCAL_CYCLES_TEST';
+      const prefix = registered
+        ? `FINANCE_CONNECTOR_${alias}_`
+        : 'FINANCE_FISCAL_PROVIDER_';
+      const keys = [
+        prefix + 'URL',
+        prefix + 'SECRET',
+        ...(registered ? [prefix + 'COMPANY'] : []),
+      ];
+      const original = new Map(keys.map((key) => [key, process.env[key]]));
+      const fetchOriginal = global.fetch;
+      let channelState = 'SUSPENDED';
+      const secret = randomBytes(32).toString('base64url'),
+        row = {
+          id: 'document-1',
+          company_id: randomUUID(),
+          mode: 'PROVIDER',
+          digest: 'source-hash',
+          payload: { total: '1000' },
+          state: 'QUEUED',
+          acknowledgement: null as any,
+        };
+      const m = {
+        query: jest.fn(async (sql: string, args: any[]) => {
+          if (sql.includes('FROM finance_exchange_channels'))
+            return registered ? [{ alias, state: channelState }] : [];
+          if (sql.startsWith('SELECT f.* FROM finance_fiscal_deliveries'))
+            return [row];
+          if (sql.includes("SET state='FAILED'")) row.state = 'FAILED';
+          if (sql.includes("SET state='ACCEPTED'")) {
+            row.state = 'ACCEPTED';
+            row.acknowledgement = args[2];
+          }
+          return [];
+        }),
       };
-    const m = {
-      query: jest.fn(async (sql: string, args: any[]) => {
-        if (sql.startsWith('SELECT')) return [row];
-        if (sql.includes("SET state='FAILED'")) row.state = 'FAILED';
-        if (sql.includes("SET state='ACCEPTED'")) {
-          row.state = 'ACCEPTED';
-          row.acknowledgement = args[2];
+      try {
+        const url = registered
+          ? 'https://company.invalid/fiscal'
+          : 'https://legacy.invalid/fiscal';
+        process.env[prefix + 'URL'] = url;
+        process.env[prefix + 'SECRET'] = secret;
+        if (registered) process.env[prefix + 'COMPANY'] = row.company_id;
+        const acknowledgement = (code?: string) => {
+          const raw = JSON.stringify({
+            id: row.id,
+            digest: row.digest,
+            channel: 'PROVIDER',
+            code,
+          });
+          return new Response(raw, {
+            headers: {
+              'X-Response-Signature': createHmac('sha256', secret)
+                .update(raw)
+                .digest('hex'),
+            },
+          });
+        };
+        const stub = jest
+          .fn()
+          .mockRejectedValueOnce(new Error('test outage'))
+          .mockResolvedValueOnce(acknowledgement())
+          .mockResolvedValueOnce(acknowledgement('PROVIDER-1'));
+        global.fetch = stub;
+        const fiscal = new FiscalDeliveryService({} as any);
+        if (registered) {
+          expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
+            state: 'FAILED',
+          });
+          expect(stub).not.toHaveBeenCalled();
+          channelState = 'ACTIVE';
         }
-        return [];
-      }),
-    };
-    try {
-      process.env.FINANCE_FISCAL_PROVIDER_URL = 'https://test.invalid/fiscal';
-      process.env.FINANCE_FISCAL_PROVIDER_SECRET = secret;
-      const acknowledgement = (code?: string) => {
-        const raw = JSON.stringify({
-          id: row.id,
-          digest: row.digest,
-          channel: 'PROVIDER',
-          code,
+        expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
+          state: 'FAILED',
+          message: 'test outage',
         });
-        return new Response(raw, {
-          headers: {
-            'X-Response-Signature': createHmac('sha256', secret)
-              .update(raw)
-              .digest('hex'),
-          },
+        expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
+          state: 'FAILED',
+          message:
+            'Fiscal acknowledgement differs from the submitted document.',
         });
-      };
-      const stub = jest
-        .fn()
-        .mockRejectedValueOnce(new Error('test outage'))
-        .mockResolvedValueOnce(acknowledgement())
-        .mockResolvedValueOnce(acknowledgement('PROVIDER-1'));
-      global.fetch = stub;
-      const fiscal = new FiscalDeliveryService({} as any);
-      expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
-        state: 'FAILED',
-      });
-      expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
-        state: 'FAILED',
-        message: 'Fiscal acknowledgement differs from the submitted document.',
-      });
-      expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
-        code: 'PROVIDER-1',
-      });
-      expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
-        code: 'PROVIDER-1',
-      });
-      expect(stub).toHaveBeenCalledTimes(3);
-      expect(
-        stub.mock.calls.map((call) => call[1].headers['Idempotency-Key']),
-      ).toEqual([row.id, row.id, row.id]);
-    } finally {
-      global.fetch = fetchOriginal;
-      for (const [key, value] of [
-        ['FINANCE_FISCAL_PROVIDER_URL', env.url],
-        ['FINANCE_FISCAL_PROVIDER_SECRET', env.secret],
-      ]) {
-        if (value === undefined) delete process.env[key!];
-        else process.env[key!] = value;
+        expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
+          code: 'PROVIDER-1',
+        });
+        expect(await fiscal.deliver(m as any, 'book', row.id)).toMatchObject({
+          code: 'PROVIDER-1',
+        });
+        expect(stub).toHaveBeenCalledTimes(3);
+        expect(stub.mock.calls.map((call) => call[0])).toEqual([url, url, url]);
+        expect(
+          stub.mock.calls.map((call) => call[1].headers['Idempotency-Key']),
+        ).toEqual([row.id, row.id, row.id]);
+      } finally {
+        global.fetch = fetchOriginal;
+        for (const [key, value] of original) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
       }
-    }
-  });
+    },
+  );
 });

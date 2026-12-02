@@ -85,13 +85,21 @@ export class TradePayablesController {
   @Permissions(P.FOUNDATION_READ)
   async schedule(
     @CurrentUser() u: AuthenticatedUser,
-    @Query() q: FinanceBookSelection & { payOn: string; discounts: string },
+    @Query()
+    q: FinanceBookSelection & {
+      payOn: string;
+      discounts: string;
+      branch?: string;
+      currency?: string;
+    },
   ) {
     return this.ap.schedule(
       await this.actor(u, q),
       q,
       q.payOn,
       q.discounts === 'true',
+      q.branch,
+      q.currency,
     );
   }
   @Post('schedule')

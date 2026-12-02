@@ -49,6 +49,7 @@ export class FinancialReportingController {
       to: string;
       branch?: string;
       currency?: string;
+      detail?: string;
     },
   ) {
     return this.service.dashboard(u, s, s);

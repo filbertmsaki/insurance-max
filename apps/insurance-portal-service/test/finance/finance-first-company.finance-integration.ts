@@ -537,6 +537,7 @@ describe('FIN-01 first company through first live journals', () => {
                 today,
                 document,
                 branch: branches[0].id,
+                otherBranch: branches[1].id,
                 db,
                 company,
                 bookId: scope.bookId,

@@ -48,6 +48,7 @@ import {
   selectBudgetLines,
   previewPurchase,
   bookPositions,
+  datedBudget,
   unbudgetedActuals,
   releaseOrder,
   type BudgetLine,
@@ -201,7 +202,12 @@ export class PlanningService {
       },
     );
   }
-  workspace(u: AuthenticatedUser, s: FinanceBookSelection, area: string) {
+  workspace(
+    u: AuthenticatedUser,
+    s: FinanceBookSelection,
+    area: string,
+    filter: { asOf?: string; branch?: string; currency?: string } = {},
+  ) {
     return this.run(
       u,
       s,
@@ -366,6 +372,25 @@ export class PlanningService {
             schedules,
           };
         }
+        if (filter.asOf) {
+          const asOf = day(filter.asOf);
+          const monthly = await datedBudget(
+            m,
+            book,
+            asOf,
+            filter.currency,
+            filter.branch,
+            v,
+          );
+          return {
+            ...base,
+            asOf,
+            currency: monthly.cycle?.currency ?? base.currency,
+            cycles: monthly.cycle ? [monthly.cycle] : [],
+            budgets: monthly.budgets,
+            unbudgetedActuals: monthly.unbudgetedActuals,
+          };
+        }
         const budgets = await bookPositions(m, visibleLines, cycleRows);
         const commitments = await m.query(
           'SELECT r.*,r.day::text,h.open_amount AS remaining FROM finance_budget_reservations r JOIN finance_budget_open_at($2,NULL) h ON h.reservation_id=r.id WHERE r.book_id=$1 ORDER BY r.day DESC,r.item',
@@ -518,22 +543,54 @@ export class PlanningService {
       },
     );
   }
-  details(u: AuthenticatedUser, s: FinanceBookSelection, lineId: string) {
+  details(
+    u: AuthenticatedUser,
+    s: FinanceBookSelection,
+    lineId: string,
+    asOf?: string,
+  ) {
     return this.run(
       u,
       s,
       'READ',
       'Inspect budget movements',
       async ({ m, b, v }) => {
+        const to = asOf ? day(asOf) : null;
         const [l] = await m.query(
-          selectBudgetLines + ' WHERE book_id=$1 AND id=$2',
-          [b.book_id, id(lineId)],
+          selectBudgetLines +
+            ' WHERE book_id=$1 AND id=$2 AND ($3::date IS NULL OR EXISTS(SELECT 1 FROM finance_plan_documents src WHERE src.id=finance_budget_lines.source AND src.day<=$3))',
+          [b.book_id, id(lineId), to],
         );
         if (!l || !canSee(v, l.dimensions))
           throw new NotFoundException('Budget line unavailable.');
-        const c = await getCycle(m, b.book_id, l.cycle),
-          months: ({ month: string } & Awaited<ReturnType<typeof balances>>)[] =
-            [];
+        const c = await getCycle(m, b.book_id, l.cycle);
+        if (to) {
+          if (to < c.starts || to > c.ends)
+            throw new NotFoundException(
+              'Budget line unavailable for this period.',
+            );
+          const [position] = await bookPositions(m, [l], [c], to, to);
+          const journals = await m.query(
+            'SELECT journal,journal_no,day::text,amount FROM finance_budget_actuals WHERE line_id=$1 AND day BETWEEN $2 AND $3 ORDER BY day,journal',
+            [l.id, to.slice(0, 7) + '-01', to],
+          );
+          return {
+            months: [
+              {
+                month: to.slice(0, 7),
+                allocated: position.allocated,
+                actual: position.actual,
+                committed: position.committed,
+                available: position.available,
+                variance: position.variance,
+              },
+            ],
+            journals,
+          };
+        }
+        const months: ({ month: string } & Awaited<
+          ReturnType<typeof balances>
+        >)[] = [];
         for (let i = 0; i < 12; i++)
           months.push({
             month: DateTime.fromISO(c.starts)

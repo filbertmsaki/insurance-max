@@ -29,7 +29,7 @@ const invoice = {
   paid_amount: '10000000',
   balance_amount: '5000000',
 };
-function mount(permissions: string[]) {
+function mount(permissions: string[], search = '') {
   useAuthStore.setState({
     user,
     authorizationContext: { ...context, permissions },
@@ -39,7 +39,7 @@ function mount(permissions: string[]) {
     data: {
       customers: [{ id: uuid(80), label: 'ABC Transport' }],
       invoices: [invoice],
-      currencies: ['TZS'],
+      currencies: ['TZS', 'USD'],
       documents: [],
       evidence: [],
       cases: [],
@@ -49,12 +49,18 @@ function mount(permissions: string[]) {
       refunds: [],
       reminders: [],
       roles: [],
-      dimensions: [],
+      dimensions: [
+        {
+          code: 'BRANCH',
+          label: 'Branch',
+          options: [{ value: 'coast', label: 'Coast' }],
+        },
+      ],
       today: '2026-11-26',
     },
   });
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/apps/finance/receivables' + search]}>
       <QueryClientProvider
         client={
           new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -65,6 +71,43 @@ function mount(permissions: string[]) {
     </MemoryRouter>,
   );
 }
+it('uses the dashboard cutoff, branch and currency for aging and keeps separate results for all currencies', async () => {
+  mount(
+    ['finance-foundation:read'],
+    '?from=2026-10-01&to=2026-10-31&branch=coast&currency=USD',
+  );
+  const tab = await screen.findByRole('button', {
+    name: 'Statements and aging',
+  });
+  vi.mocked(apiClient.get).mockResolvedValue({
+    data: {
+      aging: [],
+      totals: [],
+      lines: [],
+      control: { status: 'Scoped' },
+      balanceExceptions: [],
+    },
+  });
+  fireEvent.click(tab);
+  expect(await screen.findByText('Receivable aging · USD')).toBeVisible();
+  const expected = { from: '2026-10-01', to: '2026-10-31', branch: 'coast' };
+  const read = (currency: string) =>
+    expect(apiClient.get).toHaveBeenCalledWith(
+      '/tenant/finance/customer-accounts/reports',
+      expect.objectContaining({
+        params: expect.objectContaining({ ...expected, currency }),
+      }),
+    );
+  read('USD');
+  expect(screen.getByLabelText('As of')).toHaveValue(expected.to);
+  expect(screen.getByLabelText('Branch')).toHaveValue('coast');
+  fireEvent.change(screen.getByLabelText('Currency'), {
+    target: { value: '' },
+  });
+  expect(await screen.findByText('Receivable aging · TZS')).toBeVisible();
+  expect(screen.getByText('Receivable aging · USD')).toBeVisible();
+  read('TZS');
+});
 it('shows paid and outstanding amounts to a reader and opens the originating invoice', async () => {
   mount(['finance-foundation:read', 'invoices:read']);
   expect((await screen.findByText('INV-FLEET')).getAttribute('href')).toBe(
