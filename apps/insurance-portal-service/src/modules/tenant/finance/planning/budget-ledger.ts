@@ -118,22 +118,40 @@ export async function bookPositions(
   lines: BudgetLine[],
   cycles: Cycle[],
   month?: string,
+  through?: string,
 ) {
   const ids = lines.map((l) => l.id),
     start = month ? month.slice(0, 7) + '-01' : null;
-  const end = start ? DateTime.fromISO(start).endOf('month').toISODate() : null;
+  const end =
+    through ??
+    (start ? DateTime.fromISO(start).endOf('month').toISODate() : null);
   const rows = await m.query(
-    `SELECT l.id,coalesce(a.total,0)::text actual,coalesce(r.total,0)::text committed FROM finance_budget_lines l
+    `SELECT l.id,coalesce(a.total,0)::text actual,coalesce(r.total,0)::text committed,
+      CASE WHEN $4::date IS NOT NULL THEN (
+        SELECT (l.original[extract(month FROM age($2::date,date_trunc('month',c.starts)::date))::int+1] + coalesce(sum(
+          (doc.body->'months'->>extract(month FROM age($2::date,date_trunc('month',c.starts)::date))::int)::numeric
+          * CASE WHEN doc.kind='TRANSFER' AND doc.body->>'line'=l.id::text THEN -1 ELSE 1 END),0))::text
+        FROM finance_budget_cycles c LEFT JOIN finance_plan_documents doc ON doc.book_id=l.book_id AND doc.kind IN ('TRANSFER','REVISION')
+          AND doc.state='APPROVED' AND doc.day<=$4 AND (doc.body->>'line'=l.id::text OR doc.body->>'to'=l.id::text)
+        WHERE c.id=l.cycle GROUP BY c.starts)
+      END as_of_allocation FROM finance_budget_lines l
     LEFT JOIN (SELECT line_id,sum(amount) total FROM finance_budget_actuals WHERE line_id=ANY($1::uuid[]) AND ($2::date IS NULL OR day BETWEEN $2 AND $3) GROUP BY line_id) a ON a.line_id=l.id
     LEFT JOIN (SELECT line_id,sum(open_amount) total FROM finance_budget_open_at($1,$3::date) GROUP BY line_id) r ON r.line_id=l.id
     WHERE l.id=ANY($1::uuid[])`,
-    [ids, start, end],
+    [ids, start, end, through ?? null],
   );
-  const totals = new Map<string, { actual: string; committed: string }>(
-    rows.map((r: { id: string; actual: string; committed: string }) => [
-      r.id,
-      r,
-    ]),
+  const totals = new Map<
+    string,
+    { actual: string; committed: string; as_of_allocation: string | null }
+  >(
+    rows.map(
+      (r: {
+        id: string;
+        actual: string;
+        committed: string;
+        as_of_allocation: string | null;
+      }) => [r.id, r],
+    ),
   );
   const years = new Map(cycles.map((c) => [c.id, c]));
   return lines.map((line) => {
@@ -143,7 +161,8 @@ export async function bookPositions(
       ...line,
       ...figures(
         start
-          ? line.allocation[monthSlot(c.starts, start)]
+          ? (row.as_of_allocation ??
+              line.allocation[monthSlot(c.starts, start)])
           : sum(line.allocation).toFixed(),
         row.actual,
         row.committed,
@@ -158,6 +177,7 @@ export async function unbudgetedActuals(
   book: string,
   cycles: Cycle[],
   visibility: { key: string; values: string[] } | null,
+  period?: { from: string; to: string },
 ) {
   if (!cycles.length) return [];
   const rows: {
@@ -181,8 +201,10 @@ export async function unbudgetedActuals(
       JOIN finance_foundation_documents ctx ON ctx.id=j.context_id
       JOIN finance_configuration_releases chart ON chart.id=(ctx.payload->>'chartReleaseId')::uuid
       JOIN LATERAL jsonb_to_recordset(chart.payload#>'{proposal,accounts}') AS a(code text,name text,type text) ON a.code=e.account_code
-      WHERE c.book_id=$1 AND ($2::text IS NULL OR e.dimensions->>$2=ANY($3::text[]))
-      AND NOT EXISTS (SELECT 1 FROM finance_budget_lines l WHERE l.cycle=c.id AND l.account=e.account_code AND e.dimensions @> l.dimensions)
+      WHERE c.book_id=$1 AND c.id=ANY($4::uuid[]) AND ($2::text IS NULL OR e.dimensions->>$2=ANY($3::text[]))
+      AND ($5::date IS NULL OR j.accounting_date BETWEEN $5 AND $6::date)
+      AND NOT EXISTS (SELECT 1 FROM finance_budget_lines l WHERE l.cycle=c.id AND l.account=e.account_code AND e.dimensions @> l.dimensions
+        AND ($6::date IS NULL OR EXISTS (SELECT 1 FROM finance_plan_documents src WHERE src.id=l.source AND src.day<=$6)))
       AND (a.type IN ('EXPENSE','INCOME') OR (a.type='ASSET' AND (
         EXISTS (SELECT 1 FROM finance_budget_lines l WHERE l.cycle=c.id AND l.category='CAPITAL' AND l.account=e.account_code)
         OR EXISTS (SELECT 1 FROM finance_fa_documents f WHERE f.book_id=c.book_id AND f.kind='CATEGORY' AND f.state='POSTED'
@@ -196,7 +218,14 @@ export async function unbudgetedActuals(
       concat('unbudgeted/',cycle,'/',account,'/',category,'/',md5(dimensions::text)) id
     FROM unmatched GROUP BY cycle,account,category,dimensions ORDER BY cycle,account,category,dimensions
   `,
-    [book, visibility?.key ?? null, visibility?.values ?? []],
+    [
+      book,
+      visibility?.key ?? null,
+      visibility?.values ?? [],
+      cycles.map((c) => c.id),
+      period?.from ?? null,
+      period?.to ?? null,
+    ],
   );
   const years = new Map(cycles.map((c) => [c.id, c]));
   return rows.map((row) => ({

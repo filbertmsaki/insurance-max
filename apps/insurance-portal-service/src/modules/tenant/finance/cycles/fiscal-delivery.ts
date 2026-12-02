@@ -1,3 +1,4 @@
+import { connector } from '../integrations/payment-providers/signed-collection-gateway';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
@@ -67,8 +68,20 @@ export class FiscalDeliveryService {
           );
         ack = this.sandbox.issue(d);
       } else {
-        const url = process.env.FINANCE_FISCAL_PROVIDER_URL,
-          secret = process.env.FINANCE_FISCAL_PROVIDER_SECRET;
+        const [configured] = await m.query(
+          "SELECT alias,state FROM finance_exchange_channels WHERE book_id=$1 AND purpose='FISCAL' AND state IN ('ACTIVE','SUSPENDED') ORDER BY (state='ACTIVE') DESC, id LIMIT 1",
+          [book],
+        );
+        const connection =
+          configured?.state === 'ACTIVE'
+            ? connector(configured.alias, d.company_id)
+            : null;
+        const url = configured
+          ? connection?.url
+          : process.env.FINANCE_FISCAL_PROVIDER_URL;
+        const secret = configured
+          ? connection?.secret
+          : process.env.FINANCE_FISCAL_PROVIDER_SECRET;
         if (!url || !secret || new URL(url).protocol !== 'https:')
           throw Error(
             'Configure the approved fiscal gateway HTTPS address and secret-store credential.',

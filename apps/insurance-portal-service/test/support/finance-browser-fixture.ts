@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 export type FinanceBrowserJourney = (
-  journey: 'cash' | 'audit',
+  journey: 'cash' | 'audit' | 'finance-overview',
   actors: string[],
   data: Record<string, unknown>,
 ) => Promise<boolean>;

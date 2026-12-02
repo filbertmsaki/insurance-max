@@ -4,6 +4,7 @@ import {
 } from '@insurance-max/contracts';
 
 export interface PaymentProviderEvent {
+  companyId?: string;
   providerCode: string;
   eventId: string;
   eventType: string;

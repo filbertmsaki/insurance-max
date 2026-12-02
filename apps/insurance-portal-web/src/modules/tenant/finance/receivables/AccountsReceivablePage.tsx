@@ -4,7 +4,7 @@ import {
   FinanceBookWorkspace,
 } from '../FinanceBookNavigation';
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -133,8 +133,9 @@ function Workspace({
       (await apiClient.get<Register>(endpoint, { params: selection, signal }))
         .data,
   });
+  const [recordParams] = useSearchParams();
   const [reason, N] = useState(''),
-    [selected, S] = useState(''),
+    [selected, S] = useState(recordParams.get('record') ?? ''),
     [obs, O] = useState<Record<string, string>>({});
   const [msg, M] = useState('');
   const refresh = async () => {

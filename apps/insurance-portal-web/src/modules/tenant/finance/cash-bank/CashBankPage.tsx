@@ -216,7 +216,7 @@ function Workspace({
     kind = kinds.find((k) => k === params.get('action')) || kinds[0];
   const [reason, R] = useState(''),
     [notice, N] = useState(''),
-    [selected, H] = useState(''),
+    [selected, H] = useState(params.get('record') ?? ''),
     [detail, J] = useState(''),
     [search, S] = useState('');
   const prepare = permissions.includes('finance-foundation:prepare'),

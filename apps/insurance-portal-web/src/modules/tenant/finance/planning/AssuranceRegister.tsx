@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
   Evidence,
@@ -21,15 +22,20 @@ export function AssuranceRegister({
   save,
   prepare,
   review,
+  initialCase,
 }: {
   w: Workspace;
   view: string;
   save: Save;
   prepare: boolean;
   review: boolean;
+  initialCase?: string;
 }) {
+  const [params] = useSearchParams();
   const [kind, setKind] = useState(caseKind[view] ?? 'EXCEPTION'),
-    [selected, setSelected] = useState(''),
+    [selected, setSelected] = useState(
+      initialCase ?? params.get('record') ?? '',
+    ),
     [owner, setOwner] = useState(w.userId),
     [values, setValues] = useState<Record<string, string>>({
       due: dateToday(),
@@ -79,7 +85,7 @@ export function AssuranceRegister({
   return (
     <>
       <Panel title={titleOf(view) + ' register'}>
-        {view === 'anomalies' && prepare && (
+        {view === 'anomalies' && prepare && !initialCase && (
           <Grid>
             {field('from', 'Review transactions from (optional)', 'date')}
             {field('through', 'Review transactions through', 'date')}
@@ -133,6 +139,19 @@ export function AssuranceRegister({
             <h3 className="font-medium">{c.title}</h3>
             <p>{c.details}</p>
             <p>Source {c.source_ref}</p>
+            {review &&
+              !initialCase &&
+              c.state !== 'CLOSED' &&
+              c.kind !== 'ACCESS_REVIEW' &&
+              !c.branch_id &&
+              !c.department_id && (
+                <CaseScopeAssignment
+                  key={c.id}
+                  caseId={c.id}
+                  dimensions={w.dimensions}
+                  save={save}
+                />
+              )}
             {c.parent_id && (
               <p>Parent {all.find((r) => r.id === c.parent_id)?.reference}</p>
             )}
@@ -204,26 +223,29 @@ export function AssuranceRegister({
                 Submit resolution for retest
               </Button>
             )}
-            {review && c.state === 'IN_REVIEW' && (
-              <div className="flex gap-2">
-                <Button
-                  onClick={() => save('cases/' + c.id + '/verify', payload)}
-                >
-                  Verify and close
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    save('cases/' + c.id + '/verify', {
-                      ...payload,
-                      reopen: true,
-                    })
-                  }
-                >
-                  Return to owner
-                </Button>
-              </div>
-            )}
+            {review &&
+              c.state === 'IN_REVIEW' &&
+              c.owner_id !== w.userId &&
+              c.maker !== w.actor && (
+                <div className="flex gap-2">
+                  <Button
+                    onClick={() => save('cases/' + c.id + '/verify', payload)}
+                  >
+                    Verify and close
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      save('cases/' + c.id + '/verify', {
+                        ...payload,
+                        reopen: true,
+                      })
+                    }
+                  >
+                    Return to owner
+                  </Button>
+                </div>
+              )}
             <details>
               <summary>Decision history</summary>
               <Evidence data={w.events?.filter((e) => e.source === c.id)} />
@@ -231,7 +253,7 @@ export function AssuranceRegister({
           </>
         )}
       </Panel>
-      {prepare && (
+      {prepare && !initialCase && (
         <Panel title="Open case">
           <Grid>
             {types.length > 1 && (
@@ -247,6 +269,19 @@ export function AssuranceRegister({
             {field('source', 'Transaction, risk or engagement reference')}
             {field('details', 'Scope or details')}
             {field('due', 'Due date', 'date')}
+            {kind !== 'ACCESS_REVIEW' &&
+              w.dimensions
+                .filter((d) => ['BRANCH', 'DEPARTMENT'].includes(d.code))
+                .map((d) => (
+                  <Select
+                    key={d.code}
+                    label={'Case ' + d.code.toLowerCase()}
+                    empty="Company-wide"
+                    value={values[d.code.toLowerCase()] ?? ''}
+                    change={(v) => update(d.code.toLowerCase(), v)}
+                    choices={d.options ?? []}
+                  />
+                ))}
             <Select
               label="Owner"
               value={owner}
@@ -299,5 +334,59 @@ export function AssuranceRegister({
         </Panel>
       )}
     </>
+  );
+}
+
+function CaseScopeAssignment({
+  caseId,
+  dimensions,
+  save,
+}: {
+  caseId: string;
+  dimensions: Workspace['dimensions'];
+  save: Save;
+}) {
+  const [branch, setBranch] = useState('');
+  const [department, setDepartment] = useState('');
+  const [reason, setReason] = useState('');
+  return (
+    <details>
+      <summary>Assign this case to a branch or department</summary>
+      <Grid>
+        <Select
+          label="Assigned branch"
+          value={branch}
+          change={setBranch}
+          empty="All branches"
+          choices={dimensions.find((d) => d.code === 'BRANCH')?.options ?? []}
+        />
+        <Select
+          label="Assigned department"
+          value={department}
+          change={setDepartment}
+          empty="All departments"
+          choices={
+            dimensions.find((d) => d.code === 'DEPARTMENT')?.options ?? []
+          }
+        />
+        <Input
+          label="Scope assignment reason"
+          value={reason}
+          change={setReason}
+        />
+        <Button
+          disabled={(!branch && !department) || !reason.trim()}
+          onClick={() =>
+            save('cases/' + caseId + '/assign-scope', {
+              branch: branch || undefined,
+              department: department || undefined,
+              reason,
+            })
+          }
+        >
+          Assign case scope
+        </Button>
+      </Grid>
+    </details>
   );
 }

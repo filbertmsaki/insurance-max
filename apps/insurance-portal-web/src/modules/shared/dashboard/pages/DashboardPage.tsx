@@ -112,6 +112,7 @@ function formatWidgetValue(
   value: string | null | undefined,
   unit: string | undefined,
   settings?: NumberFormatSettings,
+  currency?: string | null,
 ) {
   if (value === null || value === undefined) {
     return 'Unavailable';
@@ -123,7 +124,7 @@ function formatWidgetValue(
   }
 
   if (unit === 'MONEY') {
-    return formatMoney(numeric, undefined, settings);
+    return formatMoney(numeric, currency ?? undefined, settings);
   }
 
   if (unit === 'PERCENTAGE') {
@@ -2015,7 +2016,7 @@ export function DashboardPage() {
   });
   const executiveQuery = useQuery({
     queryKey: ['tenant-dashboard', 'executive', dashboardIdentity, filters],
-    queryFn: analyticsApi.getExecutiveDashboard,
+    queryFn: () => analyticsApi.getExecutiveDashboard(filters),
     enabled: !isPlatformAccount && Boolean(canViewExecutive),
   });
 
@@ -2277,6 +2278,7 @@ export function DashboardPage() {
                         widget.data?.value,
                         widget.data?.unit,
                         numberFormatSettings,
+                        widget.data?.currencyCode,
                       )
                     : widget.status === 'NO_DATA'
                       ? 'No data'

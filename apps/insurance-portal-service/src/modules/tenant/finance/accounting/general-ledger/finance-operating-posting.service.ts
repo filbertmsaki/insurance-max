@@ -726,6 +726,10 @@ export class FinanceOperatingPostingService {
         throw new ConflictException(
           'The exact accounting request is unavailable.',
         );
+      if (p.snapshot?.integrationMaker === actor.naturalPersonId)
+        throw new ConflictException(
+          'An independent approver must decide on the imported journal.',
+        );
       if (reject && p.state !== 'PREPARED_INACTIVE')
         throw new ConflictException(
           'A validated journal requires its posting or correction workflow.',

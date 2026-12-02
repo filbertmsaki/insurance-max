@@ -1,3 +1,4 @@
+import { financeOverview, type OverviewFilter } from './finance-overview';
 import { reviewFinancialSource } from '../planning/source-approvals';
 import {
   Injectable,
@@ -98,6 +99,10 @@ export class FinancialReportingService {
       throw new ForbiddenException('Select an authorized company book.');
     const resolved = this.access.resolve(u, P.FOUNDATION_READ);
     let visibility: Visibility = null;
+    if (resolved.ownRecordsOnly)
+      throw new ForbiddenException(
+        'Company, branch or department reporting scope is required.',
+      );
     if (resolved.quotationPolicyDataScope === 'BRANCH')
       visibility = { dimension: 'BRANCH', values: resolved.allowedBranchIds };
     else if (resolved.quotationPolicyDataScope === 'DEPARTMENT')
@@ -105,10 +110,7 @@ export class FinancialReportingService {
         dimension: 'DEPARTMENT',
         values: resolved.allowedDepartmentIds ?? [],
       };
-    else if (
-      resolved.quotationPolicyDataScope !== 'COMPANY' ||
-      resolved.ownRecordsOnly
-    )
+    else if (resolved.quotationPolicyDataScope !== 'COMPANY')
       throw new ForbiddenException(
         'Company, branch or department reporting scope is required.',
       );
@@ -151,6 +153,49 @@ export class FinancialReportingService {
           throw error;
       }
     }
+  }
+  dashboard(u: AuthenticatedUser, s: Scope, filter: OverviewFilter) {
+    const grantScope = (permission: string): Visibility => {
+      const grant = this.access.resolve(u, permission);
+      if (!grant.ownRecordsOnly && grant.quotationPolicyDataScope === 'COMPANY')
+        return null;
+      if (
+        !grant.ownRecordsOnly &&
+        grant.quotationPolicyDataScope === 'DEPARTMENT'
+      )
+        return {
+          dimension: 'DEPARTMENT',
+          values: grant.allowedDepartmentIds ?? [],
+        };
+      return {
+        dimension: 'BRANCH',
+        values:
+          !grant.ownRecordsOnly && grant.quotationPolicyDataScope === 'BRANCH'
+            ? grant.allowedBranchIds
+            : [],
+      };
+    };
+    return this.run(
+      u,
+      s,
+      'READ',
+      'Read the finance dashboard',
+      async ({ m, a, visibility }) => {
+        const b = await workflowBook(m, a, s, true);
+        return financeOverview(
+          m,
+          b,
+          a,
+          visibility,
+          filter,
+          u.permissions ?? [],
+          {
+            review: grantScope(P.FOUNDATION_REVIEW),
+            journal: grantScope(P.FOUNDATION_ACCEPT_JOURNAL),
+          },
+        );
+      },
+    );
   }
   workspace(u: AuthenticatedUser, s: Scope) {
     return this.run(

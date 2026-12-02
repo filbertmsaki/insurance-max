@@ -113,7 +113,9 @@ function Workspace({
     entry = workflows[area][view - 1];
   const selected =
     entry?.actions ?? actions.filter((k) => cycleArea(k) === area);
-  const [requested, setKind] = useState<CycleKind>();
+  const [requested, setKind] = useState<CycleKind | undefined>(
+    () => params.get('action') as CycleKind | undefined,
+  );
   const kind = selected.find((k) => k === requested) ?? selected[0];
   const book = useQuery({
     queryKey: ['finance-cycles', scope.bookId, identity, area],
@@ -222,7 +224,7 @@ function Workspace({
             change={(v) => setKind(v as CycleKind)}
           />
           <Form
-            key={kind}
+            key={kind + '-' + (params.get('decision') ?? '')}
             kind={kind}
             ws={d}
             busy={busy}
@@ -290,6 +292,11 @@ function Workspace({
             <tbody>
               {d.documents
                 .filter((r: Row) => !entry || entry.actions.includes(r.kind))
+                .sort(
+                  (a: Row, b: Row) =>
+                    Number(b.id === params.get('record')) -
+                    Number(a.id === params.get('record')),
+                )
                 .map((r: Row) => {
                   const decide = (
                     url: string,
@@ -443,12 +450,32 @@ function Form({
   busy: boolean;
   save: (v: Row) => Promise<boolean>;
 }) {
-  const [reference, ref] = useState(''),
-    [day, setDay] = useState<string>(ws.today),
-    [currency, cur] = useState<string>(ws.currency),
+  const [intake] = useSearchParams();
+  const handoff =
+    ['CLAIM_LIABILITY', 'MEASUREMENT_INPUT'].includes(kind) &&
+    !!intake.get('decision');
+  const [reference, ref] = useState(
+      handoff ? 'CLAIM-' + intake.get('decision') : '',
+    ),
+    [day, setDay] = useState<string>(
+      (handoff && intake.get('day')) || ws.today,
+    ),
+    [currency, cur] = useState<string>(
+      (handoff && intake.get('currency')) || ws.currency,
+    ),
     [evidence, ev] = useState(''),
-    [f, set] = useState<Row>({}),
-    [dimensions, dim] = useState<Record<string, string>>({});
+    [f, set] = useState<Row>(
+      handoff
+        ? {
+            source: intake.get('claim'),
+            decision: intake.get('decision'),
+            basis: 'CLAIM',
+          }
+        : {},
+    ),
+    [dimensions, dim] = useState<Record<string, string>>(
+      handoff && intake.get('branch') ? { BRANCH: intake.get('branch')! } : {},
+    );
   const depositMethods = (origin: unknown): string[] => {
     const deposit = ws.origins.find((r: Row) => r.id === origin);
     const bank = ws.banks.find((r: Row) => r.id === deposit?.bank);

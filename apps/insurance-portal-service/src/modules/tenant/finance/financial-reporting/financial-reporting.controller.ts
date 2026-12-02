@@ -39,6 +39,20 @@ type Selection = FinanceBookSelection & {
 @TenantScoped()
 export class FinancialReportingController {
   constructor(private readonly service: FinancialReportingService) {}
+  @Get('dashboard')
+  @Permissions(P.FOUNDATION_READ)
+  dashboard(
+    @CurrentUser() u: AuthenticatedUser,
+    @Query()
+    s: FinanceBookSelection & {
+      from: string;
+      to: string;
+      branch?: string;
+      currency?: string;
+    },
+  ) {
+    return this.service.dashboard(u, s, s);
+  }
   @Get()
   @Permissions(P.FOUNDATION_READ)
   workspace(

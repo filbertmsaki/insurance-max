@@ -14,6 +14,7 @@ export interface ExecutiveDashboardWidget {
   data: {
     value: string | null;
     unit: string;
+    currencyCode?: string | null;
     periodStart?: string;
     periodEnd?: string;
     formulaVersion?: number;
@@ -84,9 +85,18 @@ export interface MetricCompareResponse {
 
 /** Executive dashboard and analytics metrics (`/tenant/dashboard`, `/tenant/analytics`). */
 export const analyticsApi = {
-  getExecutiveDashboard() {
+  getExecutiveDashboard(params?: {
+    from?: string;
+    to?: string;
+    branch_id?: string;
+    currency?: string;
+    product_id?: string;
+    channel_type?: string;
+  }) {
     return apiClient
-      .get<ExecutiveDashboardResponse>('/tenant/dashboard/executive')
+      .get<ExecutiveDashboardResponse>('/tenant/dashboard/executive', {
+        params,
+      })
       .then((response) => response.data);
   },
 

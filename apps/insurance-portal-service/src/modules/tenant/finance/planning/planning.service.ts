@@ -57,6 +57,7 @@ import { activateRetention } from './retention-controls';
 import { journalControls } from './journal-controls';
 import { controlHistory } from './control-history';
 import {
+  assignCaseScope,
   caseStep,
   monitor,
   openCase,
@@ -73,6 +74,20 @@ type Work = {
 };
 const canSee = (v: Visibility, dimensions: Record<string, string>) =>
   !v || v.values.includes(dimensions[v.key]);
+async function scopedCase(
+  m: EntityManager,
+  book: string,
+  key: string,
+  v: Visibility,
+) {
+  const [row] = await m.query(
+    `SELECT *,due::text FROM finance_assurance_cases WHERE book_id=$1 AND id=$2
+    AND ($3::text IS NULL OR CASE $3 WHEN 'BRANCH' THEN branch_id ELSE department_id END::text=ANY($4::text[]))`,
+    [book, id(key), v?.key ?? null, v?.values ?? []],
+  );
+  if (!row) throw new NotFoundException('Case unavailable in this scope.');
+  return row;
+}
 const meta =
   'id,book_id,kind,title,day::text,currency,amount,branch,body,maker,maker_user,state,digest,created_at';
 function subject(d: PlanDocument): DecisionSubject {
@@ -133,6 +148,21 @@ export class PlanningService {
     private readonly ledger: FinanceLedgerFoundationService,
     private readonly access: DataAccessScopeService,
   ) {}
+  private visibility(u: AuthenticatedUser, permission: string): Visibility {
+    const grant = this.access.resolve(u, permission);
+    if (grant.ownRecordsOnly)
+      throw new ForbiddenException('Select a finance reporting scope.');
+    switch (grant.quotationPolicyDataScope) {
+      case 'COMPANY':
+        return null;
+      case 'BRANCH':
+        return { key: 'BRANCH', values: grant.allowedBranchIds };
+      case 'DEPARTMENT':
+        return { key: 'DEPARTMENT', values: grant.allowedDepartmentIds ?? [] };
+      default:
+        throw new ForbiddenException('Select a finance reporting scope.');
+    }
+  }
   private run<T>(
     u: AuthenticatedUser,
     s: FinanceBookSelection,
@@ -147,7 +177,7 @@ export class PlanningService {
       u.userType === 'CUSTOMER'
     )
       throw new ForbiddenException('Select an authorized company book.');
-    const grant = this.access.resolve(
+    const v = this.visibility(
       u,
       cap === 'READ'
         ? P.FOUNDATION_READ
@@ -155,18 +185,6 @@ export class PlanningService {
           ? P.FOUNDATION_REVIEW
           : P.FOUNDATION_PREPARE,
     );
-    const scope = grant.quotationPolicyDataScope;
-    if (
-      !['COMPANY', 'BRANCH', 'DEPARTMENT'].includes(scope ?? '') ||
-      grant.ownRecordsOnly
-    )
-      throw new ForbiddenException('Select a finance reporting scope.');
-    const v: Visibility =
-      scope === 'BRANCH'
-        ? { key: 'BRANCH', values: grant.allowedBranchIds }
-        : scope === 'DEPARTMENT'
-          ? { key: 'DEPARTMENT', values: grant.allowedDepartmentIds ?? [] }
-          : null;
     return this.db.transaction(
       cap === 'READ' ? 'REPEATABLE READ' : 'READ COMMITTED',
       async (m) => {
@@ -412,6 +430,41 @@ export class PlanningService {
       UNION SELECT c.* FROM finance_assurance_cases c JOIN assigned p ON p.id=c.parent_id AND p.book_id=c.book_id)
       SELECT id,parent_id,kind,reference,title,source_ref,details,state,due::text,resolution,evidence FROM assigned ORDER BY due,reference`,
       [u.companyId, u.id],
+    );
+  }
+  caseDetails(u: AuthenticatedUser, s: FinanceBookSelection, key: string) {
+    return this.run(
+      u,
+      s,
+      'READ',
+      'Read the selected compliance case',
+      async ({ m, b, a, v }) => {
+        const row = await scopedCase(m, b.book_id, key, v);
+        const events = await m.query(
+          'SELECT * FROM finance_control_events WHERE book_id=$1 AND source=$2 ORDER BY seq DESC',
+          [b.book_id, row.id],
+        );
+        const evidence = await m.query(
+          `SELECT v.id,d.id AS "documentId",v.sha256_hash hash,d.file_name name FROM document_versions v
+        JOIN documents d ON d.id=v.document_id AND d.company_id=v.company_id WHERE v.company_id=$1 AND v.status='AVAILABLE' AND d.status='AVAILABLE'
+        AND ((d.owner_type='COMPANY' AND d.owner_id=$1) OR (d.owner_type='FINANCE_SETUP' AND d.owner_id=$2))
+        AND ($3 OR v.uploaded_by=$4 OR v.id::text=$5) ORDER BY d.file_name,v.version_number`,
+          [
+            b.company_id,
+            b.book_id,
+            !v,
+            a.sourceUserId,
+            row.evidence?.id ?? null,
+          ],
+        );
+        return {
+          cases: [row],
+          events,
+          evidence,
+          userId: a.sourceUserId,
+          actor: a.naturalPersonId,
+        };
+      },
     );
   }
   preview(
@@ -884,16 +937,34 @@ export class PlanningService {
     key: string | null,
     input: any,
   ) {
-    const review = ['verify', 'access'].includes(action);
+    const review = ['verify', 'access', 'assign-scope'].includes(action);
     return this.run(
       u,
       s,
       review ? 'REVIEW' : 'PREPARE',
       'Manage audit and compliance evidence',
       async ({ m, b, a, v }) => {
-        if (v)
+        const read = this.visibility(u, P.FOUNDATION_READ);
+        if ((v || read) && (action === 'resolve' || action === 'verify')) {
+          const row = await scopedCase(m, b.book_id, key!, v ?? read);
+          if (v && read) await scopedCase(m, b.book_id, key!, read);
+          if (input?.evidence && row.evidence?.id !== input.evidence.id) {
+            const [own] = await m.query(
+              'SELECT id FROM document_versions WHERE company_id=$1 AND id=$2 AND uploaded_by=$3',
+              [b.company_id, id(input.evidence.id), a.sourceUserId],
+            );
+            if (!own)
+              throw new ForbiddenException(
+                'Choose evidence available to this case.',
+              );
+          }
+          return caseStep(m, b, a, key!, input, review);
+        }
+        if (v || read)
           throw new ForbiddenException('Company audit authority is required.');
         if (action === 'create') return openCase(m, b, a, input);
+        if (action === 'assign-scope')
+          return assignCaseScope(m, b, a, key!, input);
         if (action === 'monitor')
           return monitor(m, b, a, input.through, a.sourceUserId, input.from);
         if (action === 'access') {

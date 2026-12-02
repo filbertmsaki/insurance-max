@@ -496,6 +496,25 @@ export async function insurancePlan(w: Work) {
   return investment(w, roles);
 }
 async function insuranceObligation(w: Work, k: string) {
+  if (k === 'CLAIM_LIABILITY' && w.f.decision) {
+    return one(
+      w,
+      `SELECT i.claim_id id,c.customer_id party,i.amount::text FROM finance_claim_recognition_intake i JOIN claims c ON c.id=i.claim_id
+      WHERE i.company_id=$1 AND i.decision_id=$2 AND i.claim_id=$3 AND i.currency=$4 AND (i.approved_at AT TIME ZONE $6)::date<=$5
+      AND NOT EXISTS(SELECT 1 FROM claim_decisions newer WHERE newer.claim_id=i.claim_id AND newer.status='APPROVED' AND (newer.approved_at,newer.id)>(i.approved_at,i.decision_id) AND (newer.approved_at AT TIME ZONE $6)::date<=$5)
+      AND ($7 OR c.paid_amount=0) FOR SHARE OF c`,
+      [
+        w.b.company_id,
+        uid(w.f.decision, 'decision'),
+        uid(w.f.source, 'claim'),
+        w.v.currency,
+        w.v.day,
+        w.b.timezone,
+        w.v.kind === 'MEASUREMENT_INPUT',
+      ],
+      'approved claim decision',
+    );
+  }
   const queries: Record<string, string> = {
     CLAIM_LIABILITY: `SELECT c.id,c.customer_id party,x.amount::text FROM claims c JOIN LATERAL(
       SELECT amount FROM (SELECT a.approved_claim_amount amount,a.approved_at moment,a.id FROM claim_assessments a WHERE a.claim_id=c.id AND a.status='APPROVED'

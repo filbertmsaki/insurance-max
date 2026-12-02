@@ -20,7 +20,7 @@ export class ExecutiveDashboardService {
       user,
       query,
       async () => {
-        return this.analyticsMetricService.getExecutiveDashboard(user);
+        return this.analyticsMetricService.getExecutiveDashboard(user, query);
       },
     );
   }

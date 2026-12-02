@@ -273,7 +273,7 @@ export class FinanceGlVoucherService {
       if (kind !== 'MANUAL' || !FINANCE_UUID.test(v.replacementOf))
         invalid('Select a reversed manual voucher for replacement.');
       const [rev] = await m.query(
-        "SELECT j.id FROM finance_foundation_journals j JOIN finance_foundation_journals r ON r.reversal_of=j.id AND r.mode='LIVE' JOIN finance_operating_postings p ON p.candidate_id=j.candidate_id WHERE j.id=$1 AND j.book_id=$2 AND p.snapshot->>'component'='MANUAL' AND NOT (p.snapshot ?| array['apDocumentId','arDocumentId','assetDocumentId','cashDocumentId'])",
+        "SELECT j.id FROM finance_foundation_journals j JOIN finance_foundation_journals r ON r.reversal_of=j.id AND r.mode='LIVE' JOIN finance_operating_postings p ON p.candidate_id=j.candidate_id WHERE j.id=$1 AND j.book_id=$2 AND p.snapshot->>'component'='MANUAL' AND NOT (p.snapshot ?| array['apDocumentId','arDocumentId','assetDocumentId','cashDocumentId','integrationSource'])",
         [v.replacementOf, b.book_id],
       );
       if (!rev)
@@ -386,6 +386,18 @@ export class FinanceGlVoucherService {
           row.source_type,
           row.source_id,
         );
+        if (
+          orig.snapshot.integrationSource &&
+          (
+            await m.query(
+              `SELECT 1 FROM finance_exchange_events run JOIN finance_exchange_events paid ON paid.parent_id=run.id WHERE run.candidate_id=$1 AND NOT EXISTS (SELECT 1 FROM finance_approval_requests a WHERE a.candidate_id=paid.candidate_id AND a.state='REJECTED_INACTIVE') AND NOT EXISTS (SELECT 1 FROM finance_foundation_journals j JOIN finance_foundation_journals v ON v.reversal_of=j.id AND v.mode='LIVE' WHERE j.candidate_id=paid.candidate_id AND j.mode='LIVE') LIMIT 1`,
+              [orig.candidate_id],
+            )
+          ).length
+        )
+          throw new ConflictException(
+            'Reverse the linked payroll settlements before reversing the run.',
+          );
         if (orig.snapshot.financeCycleId)
           throw new ConflictException(
             'This journal has a controlled finance source. Record the correction in the originating finance workspace.',

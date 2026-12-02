@@ -4,8 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { apiClient } from '@/modules/shared/api/client';
 import { FinanceDirectoryPage } from '@/modules/tenant/finance/FinanceDirectoryPage';
+import { FinanceDashboardPage } from '@/modules/tenant/finance/pages/FinanceDashboardPage';
+import { FinancialIntegrationPage } from '@/modules/tenant/finance/integrations/FinancialIntegrationPage';
 import { CashBankPage } from '@/modules/tenant/finance/cash-bank/CashBankPage';
-import { AssignedAuditsPage } from '@/modules/tenant/finance/planning/PlanningPage';
+import {
+  AssignedAuditsPage,
+  PlanningPage,
+} from '@/modules/tenant/finance/planning/PlanningPage';
 
 const session = (
   window as unknown as {
@@ -21,7 +26,19 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <Routes>
         <Route path="/apps/finance" element={<FinanceDirectoryPage />} />
+        <Route
+          path="/apps/finance/dashboard"
+          element={<FinanceDashboardPage />}
+        />
+        <Route
+          path="/apps/finance/integrations"
+          element={<FinancialIntegrationPage />}
+        />
         <Route path="/apps/finance/cash-bank" element={<CashBankPage />} />
+        <Route
+          path="/apps/finance/assurance"
+          element={<PlanningPage assurance />}
+        />
         <Route
           path="/apps/finance/audit-engagements"
           element={<AssignedAuditsPage />}

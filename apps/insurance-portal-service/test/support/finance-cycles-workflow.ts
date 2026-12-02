@@ -778,6 +778,28 @@ export async function exerciseCycles(
       "INSERT INTO claim_decisions(company_id,claim_id,decision_no,decision_type,liability_status,amount_claimed,amount_admitted,amount_declined,currency_code,reason,decision_snapshot,decision_snapshot_hash,status,created_by,approved_by,approved_at) VALUES($1,$2,'MEASURE-DECISION','APPROVE','ADMITTED',24,24,0,'TZS','Admitted loss',jsonb_build_object('admitted',24),$3,'APPROVED',$4,$5,$6)",
       [f.company, loss.id, evidence.hash, maker, checker, today],
     );
+    const intake = await call(checker, 'integrations?' + query);
+    const admitted = intake.claims.find(
+      (r: { claim_id: string }) => r.claim_id === loss.id,
+    );
+    expect(admitted).toMatchObject({ finance_document: null, state: null });
+    const claimRecon = async () =>
+      (
+        await call(
+          checker,
+          'integrations/reconciliation?' +
+            query +
+            '&from=' +
+            today +
+            '&to=' +
+            today +
+            '&system=NATIVE&currency=TZS',
+        )
+      ).rows.find(
+        (row: { key: string }) =>
+          row.key === 'CLAIM_DECISION/' + admitted.decision_id,
+      );
+    expect((await claimRecon()).status).toBe('AWAITING_POSTING');
     const [cession] = await f.db.query(
       "INSERT INTO policy_cessions(company_id,branch_id,policy_id,cession_no,cession_type,effective_from,effective_to,currency,gross_sum_insured,gross_premium,retention_amount,retained_premium,ceded_sum_insured,ceded_premium,ceded_share_percent) VALUES($1,$2,$3,'MEASURE-CESSION','TREATY',$4::date,$4::date+30,'TZS',100,22,50,11,50,11,50) RETURNING id",
       [f.company, f.branch, policyHolder.id, today],
@@ -996,6 +1018,9 @@ export async function exerciseCycles(
             component: entry.component,
             basis: entry.basis,
             source: entry.source,
+            ...(entry.basis === 'CLAIM'
+              ? { decision: admitted.decision_id }
+              : {}),
           }),
         );
         expect(sourceDoc.data).toMatchObject({
@@ -1023,6 +1048,11 @@ export async function exerciseCycles(
         });
         expect((await send(signed)).id).toBe(movement.id);
         insuranceJournals.push(journalId);
+        if (entry.basis === 'CLAIM')
+          expect(await claimRecon()).toMatchObject({
+            status: 'MEASUREMENT_POSTED',
+            journal_id: journalId,
+          });
         const legs = await f.db.query(
           'SELECT role_code role,transaction_debit::float debit,transaction_credit::float credit FROM finance_foundation_lines WHERE journal_id=$1 ORDER BY transaction_debit DESC',
           [journalId],

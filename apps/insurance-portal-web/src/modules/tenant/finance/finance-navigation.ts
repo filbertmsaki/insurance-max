@@ -231,7 +231,62 @@ function documents(
 }
 
 export const financeDestinations: NavLeaf[] = [
-  link('', 'Finance dashboard', 'dashboard', 'finance:dashboard'),
+  link('', 'Finance dashboard', 'dashboard', undefined, {
+    anyPermission: ['finance:dashboard', foundation],
+    keywords: ['FIN-13'],
+  }),
+  ...views('Finance dashboard', 'dashboard', [
+    ['executive', 'Executive overview', 'FIN-13.01'],
+    ['manager', 'Finance manager', 'FIN-13.02'],
+    ['receivables', 'Receivables dashboard', 'FIN-13.03'],
+    ['payables', 'Payables dashboard', 'FIN-13.04'],
+    ['treasury', 'Treasury dashboard', 'FIN-13.05'],
+    ['budget', 'Budget dashboard', 'FIN-13.06'],
+    ['assets', 'Asset dashboard', 'FIN-13.07'],
+    ['insurance', 'Insurance performance', 'FIN-13.08'],
+    ['compliance', 'Compliance dashboard', 'FIN-13.09'],
+    ['approvals', 'Pending finance approvals', 'FIN-13.10'],
+    ['alerts', 'Financial alerts', 'FIN-13.11'],
+    ['kpis', 'Financial KPIs', 'FIN-13.12'],
+  ]),
+  link(
+    'Financial integration',
+    'Financial integration',
+    'integrations',
+    foundation,
+    { keywords: ['FIN-14'] },
+  ),
+  ...views('Financial integration', 'integrations', [
+    ['sources', 'Source systems', 'FIN-14.01'],
+    [
+      'rules',
+      'Financial event configuration and posting mappings',
+      'FIN-14.02 FIN-14.03',
+    ],
+    ['claims', 'Claims recognition intake', 'FIN-14.05'],
+    [
+      'import',
+      'Payroll and financial event import',
+      'FIN-14.08 FIN-14.14 FIN-14.17',
+    ],
+    [
+      'channels',
+      'Payment and fiscal connections',
+      'FIN-14.10 FIN-14.11 FIN-14.12 FIN-14.13',
+    ],
+    ['controls', 'Source control totals', 'FIN-14.18'],
+    [
+      'reconciliation',
+      'Integration reconciliation',
+      'FIN-14.04 FIN-14.06 FIN-14.07 FIN-14.09 FIN-14.18',
+    ],
+    [
+      'monitor',
+      'Integration monitoring and replay',
+      'FIN-14.15 FIN-14.16 FIN-14.19',
+    ],
+    ['migration', 'Legacy transaction migration', 'FIN-14.20'],
+  ]),
   link('', 'My expenses and imprests', 'my-expenses', undefined, {
     allowedScopes: ['company'],
   }),
@@ -496,6 +551,8 @@ const bookWorkspaces = new Set(
     'receivables',
     'fixed-assets',
     'cash-bank',
+    'dashboard',
+    'integrations',
     'financial-reporting',
     ...Object.values(CYCLE_PATHS),
     'budgeting',

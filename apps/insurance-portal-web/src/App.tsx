@@ -97,6 +97,7 @@ import { TiramisFailedSubmissionsPage } from '@/modules/tenant/tiramis/pages/Tir
 import { TiramisRetryablePage } from '@/modules/tenant/tiramis/pages/TiramisRetryablePage';
 import { PlatformTiramisIntegrationPage } from '@/modules/platform/tiramis-integration/pages/PlatformTiramisIntegrationPage';
 import { VerificationsPage } from '@/modules/tenant/verifications/pages/VerificationsPage';
+import { FinancialIntegrationPage } from '@/modules/tenant/finance/integrations/FinancialIntegrationPage';
 import { FinanceDashboardPage } from '@/modules/tenant/finance/pages/FinanceDashboardPage';
 import { FinanceDirectoryPage } from '@/modules/tenant/finance/FinanceDirectoryPage';
 import { financeDirectory } from '@/modules/tenant/finance/finance-navigation';
@@ -1164,12 +1165,31 @@ export default function App() {
               </Route>
               <Route
                 element={
-                  <ProtectedRoute requiredPermission="finance:dashboard" />
+                  <ProtectedRoute
+                    allowedScopes={['company']}
+                    anyPermission={[
+                      'finance:dashboard',
+                      'finance-foundation:read',
+                    ]}
+                  />
                 }
               >
                 <Route
                   path="/apps/finance/dashboard"
                   element={<FinanceDashboardPage />}
+                />
+              </Route>
+              <Route
+                element={
+                  <ProtectedRoute
+                    allowedScopes={['company']}
+                    requiredPermission="finance-foundation:read"
+                  />
+                }
+              >
+                <Route
+                  path="/apps/finance/integrations"
+                  element={<FinancialIntegrationPage />}
                 />
               </Route>
               <Route

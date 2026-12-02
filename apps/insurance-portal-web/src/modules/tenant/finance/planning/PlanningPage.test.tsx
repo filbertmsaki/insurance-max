@@ -305,6 +305,52 @@ it('keeps read-only auditor views free of write actions', async () => {
   expect(await screen.findByText('No cases in this register.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Open case' })).toBeNull();
 });
+it('assigns an existing company-wide exception to an approved branch', async () => {
+  const id = uuid(86),
+    branch = uuid(87);
+  const send = mount('exceptions', true, ['read', 'review'], {
+    cases: [
+      {
+        id,
+        kind: 'EXCEPTION',
+        reference: 'EX-14',
+        title: 'Open cash exception',
+        state: 'OPEN',
+      },
+    ],
+    dimensions: [
+      {
+        code: 'BRANCH',
+        label: 'Branch',
+        options: [{ value: branch, label: 'Coast' }],
+      },
+    ],
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'EX-14' }));
+  fireEvent.click(
+    screen.getByText('Assign this case to a branch or department'),
+  );
+  const assign = screen.getByRole('button', { name: 'Assign case scope' });
+  expect(assign).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Assigned branch'), {
+    target: { value: branch },
+  });
+  fireEvent.change(screen.getByLabelText('Scope assignment reason'), {
+    target: { value: 'Coast owns the cash office' },
+  });
+  fireEvent.click(assign);
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      '/tenant/finance/planning/cases/' + id + '/assign-scope',
+      expect.objectContaining({
+        input: expect.objectContaining({
+          branch,
+          reason: 'Coast owns the cash office',
+        }),
+      }),
+    ),
+  );
+});
 it('exposes all 39 modules from the directory and keeps the active accounting book', () => {
   for (const [module, total] of [
     ['08', 20],

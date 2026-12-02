@@ -21,6 +21,7 @@ import {
 } from './planning-controls';
 import type { PlanDocument } from './budget-program';
 import { financeConfigurationHash } from '../foundation/finance-configuration/finance-configuration.types';
+import { documentDimensionFields } from '../foundation/finance-setup/finance-operating-dimensions';
 
 export async function publishObligation(
   m: EntityManager,
@@ -152,6 +153,88 @@ type MonitorActor = {
   naturalPersonId: string | null;
   sourceUserId?: string | null;
 };
+type CaseScope = { branch_id: string | null; department_id: string | null };
+async function validateCaseScope(
+  m: EntityManager,
+  b: ActivePostingBook,
+  kind: string,
+  parent: CaseScope | undefined,
+  branch: string | null,
+  department: string | null,
+) {
+  if (!branch && !department) return;
+  if (
+    kind === 'ACCESS_REVIEW' ||
+    (parent?.branch_id && parent.branch_id !== branch) ||
+    (parent?.department_id && parent.department_id !== department)
+  )
+    bad('Select a scope consistent with the parent case and case type.');
+  const fields = await documentDimensionFields(m, b.company_id, b.book_id);
+  for (const [code, value] of [
+    ['BRANCH', branch],
+    ['DEPARTMENT', department],
+  ]) {
+    if (
+      value &&
+      !fields
+        .find((f) => f.code === code)
+        ?.options?.some((o) => o.value === value)
+    )
+      bad('Select a branch or department approved for this book.');
+  }
+}
+
+export async function assignCaseScope(
+  m: EntityManager,
+  b: ActivePostingBook,
+  a: FoundationActor,
+  key: string,
+  input: { branch?: string; department?: string; reason?: string },
+) {
+  const branch = input?.branch ? id(input.branch) : null;
+  const department = input?.department ? id(input.department) : null;
+  const reason = label(input?.reason, 'scope assignment reason', 1000);
+  if (!branch && !department)
+    bad('Select a branch or department for this case.');
+  const [c] = await m.query(
+    'SELECT *,due::text FROM finance_assurance_cases WHERE book_id=$1 AND id=$2 FOR UPDATE',
+    [b.book_id, id(key)],
+  );
+  if (!c) bad('Select an existing case in this book.');
+  if (c.branch_id === branch && c.department_id === department) return c;
+  if (c.state === 'CLOSED' || c.branch_id || c.department_id)
+    conflict('Select an active company-wide case to assign.');
+  const [parent] = c.parent_id
+    ? await m.query(
+        'SELECT branch_id,department_id FROM finance_assurance_cases WHERE book_id=$1 AND id=$2',
+        [b.book_id, c.parent_id],
+      )
+    : [];
+  await validateCaseScope(m, b, c.kind, parent, branch, department);
+  const [child] = await m.query(
+    `SELECT id FROM finance_assurance_cases WHERE book_id=$1 AND parent_id=$2
+    AND (($3::uuid IS NOT NULL AND branch_id IS DISTINCT FROM $3) OR ($4::uuid IS NOT NULL AND department_id IS DISTINCT FROM $4)) LIMIT 1`,
+    [b.book_id, key, branch, department],
+  );
+  if (child)
+    conflict('Assign compatible scopes to the linked child cases first.');
+  const [assigned] = await m.query(
+    'UPDATE finance_assurance_cases SET branch_id=$3, department_id=$4 WHERE book_id=$1 AND id=$2 RETURNING *,due::text',
+    [b.book_id, key, branch, department],
+  );
+  await event(
+    m,
+    { book: b.book_id, source: key, action: c.kind },
+    a,
+    'ASSIGN_SCOPE',
+    c.state,
+    c.state,
+    reason,
+    'REVIEWER',
+    { branch, department },
+  );
+  return assigned;
+}
 export async function openCase(
   m: EntityManager,
   b: ActivePostingBook,
@@ -166,6 +249,16 @@ export async function openCase(
     details = label(input.details, 'case details', 3000),
     source = label(input.source, 'source reference', 255);
   const auditor = kind === 'EXTERNAL_AUDIT' ? id(input.auditor) : null;
+  const [parent] = input.parent
+    ? await m.query(
+        'SELECT kind,state,branch_id,department_id FROM finance_assurance_cases WHERE book_id=$1 AND id=$2 FOR SHARE',
+        [b.book_id, id(input.parent)],
+      )
+    : [];
+  const branch = input.branch ? id(input.branch) : (parent?.branch_id ?? null);
+  const department = input.department
+    ? id(input.department)
+    : (parent?.department_id ?? null);
   if (auditor) {
     const [invited] = await m.query(
       "SELECT user_id FROM company_users WHERE company_id=$1 AND user_id=$2 AND status='active'",
@@ -189,18 +282,28 @@ export async function openCase(
       existing.parent_id !== (input.parent ?? null)
     )
       conflict('This reference identifies another case.');
+    if (
+      existing.branch_id !== branch ||
+      existing.department_id !== department
+    ) {
+      const [assigned] =
+        !branch && !department
+          ? await m.query(
+              "SELECT 1 FROM finance_control_events WHERE book_id=$1 AND source=$2 AND action='ASSIGN_SCOPE' LIMIT 1",
+              [b.book_id, existing.id],
+            )
+          : [];
+      if (!assigned) conflict('This reference identifies another case scope.');
+    }
     return existing;
   }
+  await validateCaseScope(m, b, kind, parent, branch, department);
   const [member] = await m.query(
     "SELECT user_id FROM company_users WHERE company_id=$1 AND user_id=$2 AND status='active'",
     [b.company_id, owner],
   );
   if (!member) bad('Assign an active company member.');
   if (parentKinds[kind] || input.parent) {
-    const [parent] = await m.query(
-      'SELECT kind,state FROM finance_assurance_cases WHERE book_id=$1 AND id=$2',
-      [b.book_id, id(input.parent)],
-    );
     if (
       !parent ||
       parent.state === 'CLOSED' ||
@@ -209,8 +312,8 @@ export async function openCase(
       bad('Choose an open parent engagement, risk or finding.');
   }
   const [c] = await m.query(
-    `INSERT INTO finance_assurance_cases(book_id,kind,reference,title,owner_id,maker,due,parent_id,source_ref,details,auditor_user)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *,due::text`,
+    `INSERT INTO finance_assurance_cases(book_id,kind,reference,title,owner_id,maker,due,parent_id,source_ref,details,auditor_user,branch_id,department_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *,due::text`,
     [
       b.book_id,
       kind,
@@ -223,6 +326,8 @@ export async function openCase(
       source,
       details,
       auditor,
+      branch,
+      department,
     ],
   );
   if (kind === 'ACCESS_REVIEW') {

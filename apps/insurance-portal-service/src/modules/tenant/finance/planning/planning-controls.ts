@@ -184,14 +184,13 @@ export async function assertCurrentVotes(m: EntityManager, s: DecisionSubject) {
       'An earlier approval mandate changed. Withdraw and resubmit this transaction for fresh approval.',
     );
 }
-export async function decide(
+async function decisionStep(
   m: EntityManager,
   s: DecisionSubject,
   a: FoundationActor,
   approve: boolean,
-  reason: string,
-  optional = false,
-  otherStages = 0,
+  optional: boolean,
+  lock: boolean,
 ) {
   const rule = await matrix(m, s);
   if (!rule && optional) return { remaining: 0, configured: false };
@@ -236,7 +235,7 @@ export async function decide(
       AND leaf.max_amount>=$6 AND root.max_amount>=leaf.max_amount AND root.natural_person_id<>ALL($7::uuid[])
       AND leaf.state='ENABLED' AND root.state='ENABLED' AND leaf.revoked_at IS NULL AND root.revoked_at IS NULL
       AND root.valid_from<=leaf.valid_from AND (root.valid_to IS NULL OR (leaf.valid_to IS NOT NULL AND leaf.valid_to<=root.valid_to))
-      AND leaf.valid_from<=now() AND root.valid_from<=now() AND (leaf.valid_to IS NULL OR leaf.valid_to>now()) AND (root.valid_to IS NULL OR root.valid_to>now()) FOR SHARE OF leaf,root`,
+      AND leaf.valid_from<=now() AND root.valid_from<=now() AND (leaf.valid_to IS NULL OR leaf.valid_to>now()) AND (root.valid_to IS NULL OR root.valid_to>now()) ${lock ? 'FOR SHARE OF leaf,root' : ''}`,
       [
         s.book,
         a.subjectId,
@@ -255,14 +254,64 @@ export async function decide(
     represented = mandate.represented;
   }
   const remaining = approve ? roles.length - votes.length - 1 : 0;
+  return {
+    remaining,
+    configured: !!rule,
+    step: {
+      stage: votes.length + 1,
+      ruleId: rule?.id ?? null,
+      role,
+      mandateId,
+      represented,
+    },
+  };
+}
+export async function canReviewDecision(
+  m: EntityManager,
+  s: DecisionSubject,
+  a: FoundationActor,
+  optional = false,
+) {
+  try {
+    const result = await decisionStep(m, s, a, true, optional, false);
+    return !!result.step || (optional && !result.configured);
+  } catch (error) {
+    if (
+      error instanceof ForbiddenException ||
+      error instanceof ConflictException ||
+      error instanceof BadRequestException
+    )
+      return false;
+    throw error;
+  }
+}
+export async function decide(
+  m: EntityManager,
+  s: DecisionSubject,
+  a: FoundationActor,
+  approve: boolean,
+  reason: string,
+  optional = false,
+  otherStages = 0,
+) {
+  const { remaining, configured, step } = await decisionStep(
+    m,
+    s,
+    a,
+    approve,
+    optional,
+    true,
+  );
+  if (!step) return { remaining, configured };
+  const { stage, ruleId, role, mandateId, represented } = step;
   await m.query(
     `INSERT INTO finance_control_steps(book_id,source,action,stage,rule_id,person,actor,role_code,decision,reason,amount,currency,mandate_id,represented_person) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
     [
       s.book,
       s.source,
       s.action,
-      votes.length + 1,
-      rule?.id ?? null,
+      stage,
+      ruleId,
       a.naturalPersonId,
       a.subjectId,
       role,
@@ -284,7 +333,7 @@ export async function decide(
     reason,
     role,
   );
-  return { remaining, configured: !!rule };
+  return { remaining, configured };
 }
 
 export async function requirePaymentExecutor(

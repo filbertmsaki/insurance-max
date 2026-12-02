@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { CashBankController } from './cash-bank/cash-bank.controller';
 import { CashBankService } from './cash-bank/cash-bank.service';
+import { ExchangeController } from './integrations/exchange/exchange.controller';
+import { ExchangeService } from './integrations/exchange/exchange.service';
 import { CyclesController } from './cycles/cycles.controller';
 import { CyclesService } from './cycles/cycles.service';
 import { FiscalDeliveryService } from './cycles/fiscal-delivery';
@@ -61,6 +63,7 @@ import { FinanceReconciliationModule } from './reconciliation/finance-reconcilia
     FixedAssetsController,
     CashBankController,
     FinancialReportingController,
+    ExchangeController,
     CyclesController,
     PlanningController,
   ],
@@ -71,6 +74,7 @@ import { FinanceReconciliationModule } from './reconciliation/finance-reconcilia
     FixedAssetsService,
     CashBankService,
     FinancialReportingService,
+    ExchangeService,
     CyclesService,
     FiscalDeliveryService,
     { provide: 'FIN_CYCLE_POSTING', useExisting: CyclesService },

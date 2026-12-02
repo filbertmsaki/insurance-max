@@ -9,6 +9,10 @@ import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { InvoiceStatus, PaymentMethod } from '@insurance-max/contracts';
 import { ProductDefinitionHashService } from '@insurance-max/shared-kernel';
 
+import {
+  issueProviderCrn,
+  requireDelivery,
+} from '../../integrations/payment-providers/signed-collection-gateway';
 import { DecimalUtil } from '../../../../shared/finance/decimal.util';
 import { Invoice } from '../invoices/entities/invoice.entity';
 import { PaymentReference } from './entities/payment-reference.entity';
@@ -57,7 +61,9 @@ export class PaymentReferenceService {
     invoiceId: string,
     dto: CreatePaymentReferenceDto,
   ) {
-    return this.dataSource.transaction(async (manager) => {
+    const integrated = dto.provider?.trim().toUpperCase() === 'INTEGRATED';
+    const externalCrn = integrated && dto.method === 'CONTROL_NUMBER';
+    const reference = await this.dataSource.transaction(async (manager) => {
       const invoice = await manager
         .getRepository(Invoice)
         .createQueryBuilder('invoice')
@@ -90,12 +96,23 @@ export class PaymentReferenceService {
       }
 
       const method = dto.method.trim().toUpperCase() as PaymentMethod;
-      const provider = this.resolveProvider(method, dto.provider);
+      const [issuer] = integrated
+        ? await manager.query(
+            "SELECT c.id,c.alias FROM finance_exchange_channels c JOIN finance_operating_setups s ON s.book_id=c.book_id AND s.company_id=c.company_id WHERE c.company_id=$1 AND c.purpose=$2 AND c.state='ACTIVE' AND s.book_role='PRIMARY' AND s.withdrawn_at IS NULL AND finance_fin01_current(s.id) FOR SHARE OF c",
+            [user.companyId, externalCrn ? 'CRN' : 'PAYMENT'],
+          )
+        : [];
+      if (integrated && !issuer)
+        throw new BadRequestException(
+          'Activate the selected collection channel in Financial integration.',
+        );
+      const provider =
+        issuer?.alias ?? this.resolveProvider(method, dto.provider);
       const channel = this.resolveChannel(method, dto.channel);
       const referenceRepo = manager.getRepository(PaymentReference);
       const now = new Date();
 
-      const existing = await referenceRepo.findOne({
+      const activeReference = await referenceRepo.findOne({
         where: {
           company_id: user.companyId!,
           invoice_id: invoice.id,
@@ -106,6 +123,17 @@ export class PaymentReferenceService {
         order: { created_at: 'DESC' },
       });
 
+      const linked = activeReference
+        ? await manager.query(
+            'SELECT channel_id FROM finance_exchange_reference_channels WHERE reference_id=$1',
+            [activeReference.id],
+          )
+        : [];
+      const existing =
+        activeReference &&
+        (issuer ? linked[0]?.channel_id === issuer.id : !linked.length)
+          ? activeReference
+          : null;
       if (existing && !this.isExpired(existing, now)) {
         return existing;
       }
@@ -123,12 +151,12 @@ export class PaymentReferenceService {
         dto.metadata,
       );
       const controlNumber =
-        method === 'CONTROL_NUMBER'
+        method === 'CONTROL_NUMBER' && !externalCrn
           ? await this.generateControlNumber(user.companyId!, invoice, manager)
           : null;
       const expiresAt = this.calculateExpiry(method);
 
-      return referenceRepo.save(
+      const saved = await referenceRepo.save(
         referenceRepo.create({
           company_id: user.companyId!,
           invoice_id: invoice.id,
@@ -140,10 +168,13 @@ export class PaymentReferenceService {
           external_bill_id: `${invoice.invoice_no}-${method}`,
           amount: DecimalUtil.value(invoice.balance_amount).toFixed(2),
           currency: invoice.currency,
-          status: PaymentReferenceStatus.ACTIVE,
+          status: externalCrn
+            ? PaymentReferenceStatus.PENDING
+            : PaymentReferenceStatus.ACTIVE,
           expires_at: expiresAt,
           provider_metadata: {
             ...(dto.metadata ?? {}),
+            collection_channel: integrated ? 'APPROVED_GATEWAY' : 'LOCAL',
             invoice_no: invoice.invoice_no,
             total_amount: invoice.total_amount,
             balance_amount: invoice.balance_amount,
@@ -154,7 +185,30 @@ export class PaymentReferenceService {
           updated_by: user.id,
         }),
       );
+      if (issuer)
+        await manager.query(
+          'INSERT INTO finance_exchange_reference_channels(reference_id,channel_id) VALUES($1,$2)',
+          [saved.id, issuer.id],
+        );
+      if (externalCrn)
+        await manager.query(
+          'INSERT INTO finance_exchange_crns(reference_id,channel_id) VALUES($1,$2)',
+          [saved.id, issuer.id],
+        );
+      return saved;
     });
+    if (externalCrn && reference.status === 'PENDING') {
+      requireDelivery(
+        await this.dataSource.transaction((m) =>
+          issueProviderCrn(m, user.companyId!, reference.id),
+        ),
+      );
+      return this.referenceRepository.findOneByOrFail({
+        id: reference.id,
+        company_id: user.companyId!,
+      });
+    }
+    return reference;
   }
 
   async markPaidByReference(

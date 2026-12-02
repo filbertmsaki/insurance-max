@@ -1099,11 +1099,34 @@ export async function exerciseTradePayables(f: {
       ),
     );
     const rejected = await rejectGl(reviewBill);
+    const assertBillReconciliation = async (status: string) => {
+      const params = new URLSearchParams({
+        ...scope,
+        system: 'NATIVE',
+        currency: 'TZS',
+        from: today,
+        to: today,
+      });
+      const result = await call(
+        checker,
+        'integrations/reconciliation?' + params,
+      );
+      expect(
+        result.rows.filter(
+          (r: { key: string }) => r.key === 'AP/' + reviewBill.id,
+        ),
+      ).toEqual([
+        expect.objectContaining({ code: 'SUPPLIER_INVOICE_APPROVED', status }),
+      ]);
+    };
+    await assertBillReconciliation('REJECTED');
     await post(maker, 'payables/' + reviewBill.id + '/renew', {
       evidence: document,
       reason: 'Additional supporting evidence',
     });
+    await assertBillReconciliation('AWAITING_POSTING');
     await ledger(rejected);
+    await assertBillReconciliation('POSTED');
     const withdrawn = await approve(
       doc(
         'BILL',

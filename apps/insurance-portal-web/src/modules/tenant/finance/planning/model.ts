@@ -56,6 +56,8 @@ export type BudgetPosition = Omit<Budget, 'allocation' | 'revision'> & {
   unbudgeted?: boolean;
 };
 export type AuditCase = {
+  branch_id?: string | null;
+  department_id?: string | null;
   id: string;
   kind: string;
   reference: string;

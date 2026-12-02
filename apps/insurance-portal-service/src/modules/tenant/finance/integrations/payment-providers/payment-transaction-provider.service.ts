@@ -31,6 +31,18 @@ export class PaymentTransactionProviderService {
     const existing = await this.findExistingTransaction(manager, event);
 
     if (existing) {
+      if (event.companyId && existing.company_id !== event.companyId)
+        throw new ConflictException(
+          'Provider transaction company differs from the signed event.',
+        );
+      if (
+        event.companyId &&
+        existing.payment_reference &&
+        existing.payment_reference !== event.paymentReference
+      )
+        throw new ConflictException(
+          'Provider transaction reference differs from the original payment.',
+        );
       if (event.status === PaymentTransactionStatus.SUCCESSFUL) {
         const expectedAmount = DecimalUtil.value(
           existing.provider_amount ?? existing.amount,
@@ -91,7 +103,17 @@ export class PaymentTransactionProviderService {
       return manager.getRepository(PaymentTransaction).save(existing);
     }
 
-    const invoice = await this.resolveInvoiceByReference(manager, event);
+    if (
+      event.companyId &&
+      [
+        PaymentTransactionStatus.REFUNDED,
+        PaymentTransactionStatus.PARTIALLY_REFUNDED,
+        PaymentTransactionStatus.REVERSED,
+      ].some((status) => status === event.status)
+    )
+      return null;
+    const match = await this.resolveInvoiceByReference(manager, event);
+    const invoice = match?.invoice;
 
     if (!invoice) {
       return null;
@@ -116,7 +138,7 @@ export class PaymentTransactionProviderService {
         provider_transaction_id: event.providerTransactionId,
         provider_event_id: event.eventId,
         internal_reference: transactionNo,
-        payment_method: null,
+        payment_method: match?.method ?? null,
         status: event.status,
         amount: DecimalUtil.value(event.amount).toFixed(4),
         currency: event.currencyCode.trim().toUpperCase(),
@@ -173,13 +195,39 @@ export class PaymentTransactionProviderService {
   private async resolveInvoiceByReference(
     manager: EntityManager,
     event: PaymentProviderEvent,
-  ): Promise<Invoice | null> {
+  ): Promise<{ invoice: Invoice; method: string | null } | null> {
     const paymentReference = event.paymentReference?.trim();
 
     if (!paymentReference) {
       return null;
     }
 
+    if (event.companyId) {
+      const refs: { invoice_id: string; method: string }[] =
+        await manager.query(
+          `SELECT p.invoice_id,p.method FROM payment_references p
+          JOIN finance_exchange_reference_channels x ON x.reference_id=p.id
+          JOIN finance_exchange_channels c ON c.id=x.channel_id AND c.company_id=p.company_id
+          WHERE p.company_id=$1 AND p.currency=$3 AND p.status='ACTIVE' AND p.deleted_at IS NULL
+            AND ((c.purpose='PAYMENT' AND c.alias=$2 AND p.provider_reference=$4)
+              OR (c.purpose='CRN' AND p.control_number=$4 AND EXISTS (
+                SELECT 1 FROM finance_exchange_crns n WHERE n.reference_id=p.id AND n.acknowledgement IS NOT NULL)))
+            AND p.created_at<=$5 AND (p.expires_at IS NULL OR p.expires_at>=$5) AND p.amount>=$6 LIMIT 2`,
+          [
+            event.companyId,
+            event.providerCode,
+            event.currencyCode,
+            paymentReference,
+            event.settledAt ?? event.receivedAt,
+            event.amount,
+          ],
+        );
+      if (refs.length !== 1) return null;
+      const invoice = await manager
+        .getRepository(Invoice)
+        .findOneBy({ id: refs[0].invoice_id, company_id: event.companyId });
+      return invoice ? { invoice, method: refs[0].method } : null;
+    }
     const matches = await manager.getRepository(Invoice).find({
       where: {
         invoice_no: paymentReference,
@@ -187,7 +235,7 @@ export class PaymentTransactionProviderService {
       take: 2,
     });
 
-    return matches.length === 1 ? matches[0] : null;
+    return matches.length === 1 ? { invoice: matches[0], method: null } : null;
   }
 
   private canApplyStatusTransition(

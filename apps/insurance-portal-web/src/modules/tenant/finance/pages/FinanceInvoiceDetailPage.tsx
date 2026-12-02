@@ -44,7 +44,21 @@ import { InvoiceTaxBreakdown } from '../components/InvoiceTaxBreakdown';
 import { invoiceTaxBreakdown } from '../utils/invoice-tax-breakdown';
 
 const paymentMethods = [
-  { value: 'CONTROL_NUMBER', label: 'Control number', provider: 'GEPG' },
+  {
+    value: 'CONTROL_NUMBER',
+    label: 'Local control number',
+    provider: 'CONTROL_NUMBER_PROVIDER',
+  },
+  {
+    value: 'EXTERNAL_CRN',
+    label: 'Provider-issued control number',
+    provider: 'INTEGRATED',
+  },
+  {
+    value: 'GATEWAY_CARD',
+    label: 'Payment gateway (card)',
+    provider: 'INTEGRATED',
+  },
   { value: 'CASH', label: 'Cash', provider: 'CASH_DESK' },
   { value: 'EFT', label: 'EFT', provider: 'BANK' },
   { value: 'BANK_TRANSFER', label: 'Bank transfer', provider: 'BANK' },
@@ -74,6 +88,14 @@ export function FinanceInvoiceDetailPage() {
   const record = can('payments:record-manual');
   const postReceipt = record && can('receipts:post');
   const [paymentMethod, setPaymentMethod] = useState('CONTROL_NUMBER');
+  const referenceMethod =
+    paymentMethod === 'EXTERNAL_CRN'
+      ? 'CONTROL_NUMBER'
+      : paymentMethod === 'GATEWAY_CARD'
+        ? 'CARD'
+        : paymentMethod;
+  const gatewayReference =
+    paymentMethod === 'EXTERNAL_CRN' || paymentMethod === 'GATEWAY_CARD';
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
   const [payerName, setPayerName] = useState('');
@@ -140,9 +162,9 @@ export function FinanceInvoiceDetailPage() {
         (item) => item.value === paymentMethod,
       );
       return financeApi.createPaymentReference(invoice.id, {
-        method: paymentMethod,
+        method: referenceMethod,
         provider: option?.provider,
-        channel: paymentMethod,
+        channel: referenceMethod,
         metadata: {
           payer_name: payerName || partyName(invoice.customer),
         },
@@ -169,7 +191,7 @@ export function FinanceInvoiceDetailPage() {
       const payment = await financeApi.recordManualPayment({
         invoice_id: invoice.id,
         customer_id: invoice.customer_id,
-        payment_method: paymentMethod,
+        payment_method: referenceMethod,
         provider_code: 'MANUAL',
         payment_reference: paymentReference || `INV-${invoice.invoice_no}`,
         amount,
@@ -228,7 +250,10 @@ export function FinanceInvoiceDetailPage() {
   const references = referencesQuery.data ?? [];
   const activeReference = references.find(
     (reference) =>
-      reference.method === paymentMethod &&
+      reference.method === referenceMethod &&
+      (reference.provider_metadata?.collection_channel ===
+        'APPROVED_GATEWAY') ===
+        gatewayReference &&
       ['ACTIVE', 'PENDING'].includes(reference.status),
   );
 
@@ -487,16 +512,19 @@ export function FinanceInvoiceDetailPage() {
                         ? 'Use Existing Reference'
                         : 'Generate Reference'}
                   </Button>
-                  {postReceipt && (
-                    <Button
-                      onClick={() => recordPaymentMutation.mutate()}
-                      disabled={recordPaymentMutation.isPending}
-                    >
-                      {recordPaymentMutation.isPending
-                        ? 'Posting...'
-                        : 'Record and Allocate Payment'}
-                    </Button>
-                  )}
+                  {postReceipt &&
+                    !['GATEWAY_CARD', 'EXTERNAL_CRN'].includes(
+                      paymentMethod,
+                    ) && (
+                      <Button
+                        onClick={() => recordPaymentMutation.mutate()}
+                        disabled={recordPaymentMutation.isPending}
+                      >
+                        {recordPaymentMutation.isPending
+                          ? 'Posting...'
+                          : 'Record and Allocate Payment'}
+                      </Button>
+                    )}
                 </div>
               </>
             )}

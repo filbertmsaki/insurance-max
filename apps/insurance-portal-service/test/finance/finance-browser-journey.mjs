@@ -30,7 +30,8 @@ const vite = await createServer({
   logLevel: 'error',
   server: {
     host: '127.0.0.1',
-    port: 0,
+    strictPort: false,
+    port: 5173,
     hmr: false,
     open: false,
     proxy: {
@@ -190,6 +191,110 @@ try {
         state: checked.state,
       });
     }
+  } else if (journey === 'finance-overview') {
+    const maker = await open(actors[0]),
+      reviewer = await open(actors[1]);
+    await task(maker, 'Receivables dashboard', '/dashboard?view=receivables');
+    await maker
+      .getByLabel('Accounting book', { exact: true })
+      .selectOption(data.bookId);
+    await maker.getByLabel('From', { exact: true }).fill(data.from);
+    await maker.getByLabel('Through', { exact: true }).fill(data.to);
+    await maker.getByText(data.reference, { exact: true }).waitFor();
+    await maker.getByLabel('Through', { exact: true }).fill(data.after);
+    await maker
+      .getByText(data.reference, { exact: true })
+      .waitFor({ state: 'detached' });
+    steps.push({
+      role: 'preparer',
+      action: 'compare month-end receivables',
+      reference: data.reference,
+    });
+    await task(maker, 'Source systems', '/integrations?view=sources');
+    await maker
+      .getByLabel('Accounting book', { exact: true })
+      .selectOption(data.bookId);
+    await maker
+      .getByLabel('Source code', { exact: true })
+      .fill('BROWSER_SOURCE');
+    await maker
+      .getByLabel('Source name', { exact: true })
+      .fill('Browser acceptance source');
+    const source = await posted(
+      maker,
+      '/backend/tenant/finance/integrations/sources',
+      () =>
+        maker
+          .getByRole('button', { name: 'Submit source', exact: true })
+          .click(),
+    );
+    assert.equal(source.state, 'PENDING');
+    await task(reviewer, 'Source systems', '/integrations?view=sources');
+    await reviewer
+      .getByLabel('Accounting book', { exact: true })
+      .selectOption(data.bookId);
+    await reviewer
+      .getByLabel('Decision or replay reason')
+      .fill('Verified source registration in the portal');
+    const row = reviewer.getByRole('row').filter({ hasText: 'BROWSER_SOURCE' });
+    const result = await posted(
+      reviewer,
+      '/backend/tenant/finance/integrations/sources/' + source.id + '/decision',
+      () => row.getByRole('button', { name: 'approve', exact: true }).click(),
+    );
+    assert.equal(result.state, 'ACTIVE');
+    await reviewer.getByLabel('Integration workspace').selectOption('monitor');
+    await reviewer
+      .getByRole('heading', { name: 'Signed payment collections' })
+      .waitFor();
+    await reviewer
+      .getByLabel('Search integration history')
+      .fill(data.failedBatch);
+    await reviewer.getByRole('button', { name: 'Search', exact: true }).click();
+    await reviewer.waitForURL(
+      (url) => url.searchParams.get('search') === data.failedBatch,
+    );
+    const oldBatch = reviewer
+      .getByRole('row')
+      .filter({ hasText: data.failedBatch });
+    await oldBatch.waitFor();
+    await reviewer.getByLabel('Unresolved items only').check();
+    await reviewer.waitForURL(
+      (url) => url.searchParams.get('unresolved') === 'true',
+    );
+    await reviewer
+      .getByLabel('Decision or replay reason')
+      .fill('Recheck the historical exception');
+    const replay = await posted(
+      reviewer,
+      '/backend/tenant/finance/integrations/batches/' +
+        data.failedBatch +
+        '/replay',
+      () =>
+        oldBatch.getByRole('button', { name: 'Replay', exact: true }).click(),
+    );
+    assert.equal(replay.id, data.failedBatch);
+    assert.ok(replay.attempts > 1);
+    await task(reviewer, 'Compliance dashboard', '/dashboard?view=compliance');
+    await reviewer
+      .getByLabel('Accounting book', { exact: true })
+      .selectOption(data.bookId);
+    await reviewer
+      .getByLabel('Branch', { exact: true })
+      .selectOption(data.caseBranch);
+    await reviewer
+      .getByRole('link', { name: 'Coast control exception' })
+      .click();
+    await reviewer
+      .getByRole('heading', { name: 'Coast control exception' })
+      .waitFor();
+    assert.equal(new URL(reviewer.url()).searchParams.get('case'), data.caseId);
+    steps.push({
+      role: 'reviewer',
+      action:
+        'approve source, replay an older failed import and open a branch compliance case',
+      reference: 'BROWSER_SOURCE',
+    });
   } else {
     assert.equal(journey, 'audit');
     const reader = await open(actors[0]);

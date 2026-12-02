@@ -17,6 +17,7 @@ export async function approveTestBook(
     cyclesOnly?: boolean;
     planningOnly?: boolean;
     reportingOnly?: boolean;
+    includePriorMonth?: boolean;
     operatingJourneys?: boolean;
     additionalPreparers?: string[];
   },
@@ -52,7 +53,7 @@ export async function approveTestBook(
       .slice(0, 7) + '-01';
   const priorMonth = previousMonth(monthStart);
   const since =
-    !insurer && !cyclesOnly
+    !insurer && !cyclesOnly && !options.includePriorMonth
       ? today
       : cyclesOnly
         ? previousMonth(priorMonth)
@@ -1205,7 +1206,7 @@ export async function approveTestBook(
   // book clock back to the session date before exercising the scheduler.
   const queryDatabase = db.query.bind(db);
   const cutoverClock =
-    insurer || cyclesOnly
+    insurer || cyclesOnly || options.includePriorMonth
       ? jest
           .spyOn(db, 'query')
           .mockImplementation((sql, parameters, runner) =>

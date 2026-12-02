@@ -648,46 +648,41 @@ export class DashboardService {
     query: DashboardQueryDto,
     period: DashboardPeriod,
   ) {
-    const today = this.todayInTimeZone();
-
-    const invoiceMetrics = await this.createInvoiceQuery(scope, query, period)
-      .select('COUNT(DISTINCT invoice.id)', 'total')
+    const balance =
+      'COALESCE((SELECT SUM(h.delta) FROM finance_ar_native_balance_changes h WHERE h.invoice_id=invoice.id AND h.effective_on<=:asOf),0)';
+    const positions = await this.createInvoiceQuery(scope, query)
+      .select('invoice.currency', 'currency')
+      .addSelect('COUNT(*) FILTER (WHERE ' + balance + ' > 0)', 'open')
       .addSelect(
-        `COUNT(DISTINCT invoice.id) FILTER (
-          WHERE invoice.balance_amount > 0
-        )`,
-        'open',
-      )
-      .addSelect(
-        `COUNT(DISTINCT invoice.id) FILTER (
-          WHERE invoice.balance_amount > 0
-            AND invoice.due_date IS NOT NULL
-            AND invoice.due_date < :today
-        )`,
+        'COUNT(*) FILTER (WHERE ' +
+          balance +
+          ' > 0 AND invoice.due_date < :asOf)',
         'overdue',
       )
-      .setParameter('today', today)
-      .getRawOne<{
-        total: string;
-        open: string;
-        overdue: string;
-      }>();
-
-    const invoiceTotals = await this.createInvoiceQuery(scope, query, period)
-      .select('invoice.currency', 'currency')
-      .addSelect('COALESCE(SUM(invoice.total_amount), 0)', 'total_amount')
-      .addSelect('COALESCE(SUM(invoice.balance_amount), 0)', 'balance_amount')
+      .addSelect(
+        'COALESCE(SUM(GREATEST(' + balance + ',0)),0)::text',
+        'balance',
+      )
+      .setParameter('asOf', period.to)
       .groupBy('invoice.currency')
       .orderBy('invoice.currency', 'ASC')
       .getRawMany<{
         currency: string;
-        total_amount: string;
-        balance_amount: string;
+        open: string;
+        overdue: string;
+        balance: string;
       }>();
+    const invoiceTotals = await this.createInvoiceQuery(scope, query, period)
+      .select('invoice.currency', 'currency')
+      .addSelect('COUNT(DISTINCT invoice.id)', 'total')
+      .addSelect('COALESCE(SUM(invoice.total_amount), 0)', 'total_amount')
+      .groupBy('invoice.currency')
+      .orderBy('invoice.currency', 'ASC')
+      .getRawMany<{ currency: string; total: string; total_amount: string }>();
 
     const invoiceTrend = await this.createInvoiceQuery(scope, query, period)
       .select(
-        this.dateBucketExpression('invoice.created_at', period.groupBy),
+        this.dateBucketExpression('invoice.issued_at', period.groupBy),
         'period',
       )
       .addSelect('invoice.currency', 'currency')
@@ -712,7 +707,10 @@ export class DashboardService {
 
     const receiptTrend = await this.createReceiptQuery(scope, query, period)
       .select(
-        this.dateBucketExpression('receipt.created_at', period.groupBy),
+        this.dateBucketExpression(
+          'coalesce(receipt.received_at,receipt.posted_at)',
+          period.groupBy,
+        ),
         'period',
       )
       .addSelect('receipt.currency', 'currency')
@@ -726,17 +724,23 @@ export class DashboardService {
 
     return {
       kpis: {
-        total_invoices: this.toNumber(invoiceMetrics?.total),
-        open_invoices: this.toNumber(invoiceMetrics?.open),
-        overdue_invoices: this.toNumber(invoiceMetrics?.overdue),
+        total_invoices: invoiceTotals.reduce(
+          (n, r) => n + this.toNumber(r.total),
+          0,
+        ),
+        open_invoices: positions.reduce((n, r) => n + this.toNumber(r.open), 0),
+        overdue_invoices: positions.reduce(
+          (n, r) => n + this.toNumber(r.overdue),
+          0,
+        ),
         total_receipts: this.toNumber(receiptMetrics?.total),
         invoiced_amount: invoiceTotals.map((row) => ({
           currency: row.currency,
           amount: this.toAmountString(row.total_amount),
         })),
-        outstanding_amount: invoiceTotals.map((row) => ({
+        outstanding_amount: positions.map((row) => ({
           currency: row.currency,
-          amount: this.toAmountString(row.balance_amount),
+          amount: this.toAmountString(row.balance),
         })),
         collected_amount: this.normalizeMoneyRows(receiptTotals),
         finance_visibility_mode: 'ACTIVE_COMPANY_ONLY',
@@ -999,10 +1003,13 @@ export class DashboardService {
         })
         .select('COUNT(DISTINCT tracking.id)', 'count')
         .getRawOne<{ count: string }>(),
-      this.createInvoiceQuery(scope, query, period)
-        .andWhere('invoice.balance_amount > 0')
+      this.createInvoiceQuery(scope, query)
+        .andWhere(
+          '(SELECT SUM(h.delta) FROM finance_ar_native_balance_changes h WHERE h.invoice_id=invoice.id AND h.effective_on<=:cutoff)>0',
+          { cutoff: period.to },
+        )
         .andWhere('invoice.due_date IS NOT NULL')
-        .andWhere('invoice.due_date < :today', { today })
+        .andWhere('invoice.due_date < :cutoff', { cutoff: period.to })
         .select('COUNT(DISTINCT invoice.id)', 'count')
         .getRawOne<{ count: string }>(),
       this.createPolicyQuery(scope, query, period)
@@ -1554,21 +1561,24 @@ export class DashboardService {
   private createInvoiceQuery(
     scope: TenantDataScope,
     query: DashboardQueryDto,
-    period: DashboardPeriod,
+    period?: DashboardPeriod,
   ) {
     const queryBuilder = this.invoiceRepository
       .createQueryBuilder('invoice')
       .leftJoin('invoice.policy', 'policy')
       .leftJoin('invoice.quotation', 'quotation')
       .andWhere('invoice.company_id = :scopeCompanyId')
-      .andWhere('invoice.deleted_at IS NULL')
+      .withDeleted()
       .setParameters({
         scopeCompanyId: scope.companyId,
         scopeUserId: scope.userId,
         scopeBranchIds: scope.allowedBranchIds,
       });
 
-    this.applyCreatedAtPeriod(queryBuilder, 'invoice.created_at', period);
+    if (period) {
+      queryBuilder.andWhere('invoice.issued_at IS NOT NULL');
+      this.applyCreatedAtPeriod(queryBuilder, 'invoice.issued_at', period);
+    }
     this.applyFinancialRecordScope(
       queryBuilder,
       'invoice',
@@ -1627,7 +1637,12 @@ export class DashboardService {
         scopeBranchIds: scope.allowedBranchIds,
       });
 
-    this.applyCreatedAtPeriod(queryBuilder, 'receipt.created_at', period);
+    queryBuilder.andWhere('receipt.posted_at IS NOT NULL');
+    this.applyCreatedAtPeriod(
+      queryBuilder,
+      'coalesce(receipt.received_at,receipt.posted_at)',
+      period,
+    );
     this.applyReceiptScope(queryBuilder, scope, query.branch_id);
 
     if (query.product_id) {
@@ -1771,9 +1786,9 @@ export class DashboardService {
     if (requestedBranchId) {
       queryBuilder.andWhere(
         new Brackets((branchQuery) => {
-          branchQuery
-            .where(`${policyAlias}.branch_id = :requestedBranchId`)
-            .orWhere(`${quotationAlias}.branch_id = :requestedBranchId`);
+          branchQuery.where(
+            `coalesce(${recordAlias}.branch_id,${policyAlias}.branch_id,${quotationAlias}.branch_id) = :requestedBranchId`,
+          );
         }),
       );
       return;
@@ -1792,8 +1807,9 @@ export class DashboardService {
       new Brackets((scopeQuery) => {
         scopeQuery
           .where(`${recordAlias}.created_by = :scopeUserId`)
-          .orWhere(`${policyAlias}.branch_id IN (:...scopeBranchIds)`)
-          .orWhere(`${quotationAlias}.branch_id IN (:...scopeBranchIds)`);
+          .orWhere(
+            `coalesce(${recordAlias}.branch_id,${policyAlias}.branch_id,${quotationAlias}.branch_id) IN (:...scopeBranchIds)`,
+          );
       }),
     );
   }

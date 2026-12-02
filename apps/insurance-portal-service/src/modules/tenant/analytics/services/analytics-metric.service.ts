@@ -1,3 +1,4 @@
+import type { DashboardQueryDto } from '../../dashboard/dto/dashboard-query.dto';
 import {
   BadRequestException,
   Injectable,
@@ -164,12 +165,23 @@ export class AnalyticsMetricService {
     };
   }
 
-  async getExecutiveDashboard(user: AuthenticatedUser) {
+  async getExecutiveDashboard(
+    user: AuthenticatedUser,
+    range: DashboardQueryDto = {},
+  ) {
     await this.ensureDefaultDefinitions();
     const permissions = user.permissions ?? [];
     const now = DateTime.utc();
-    const monthStart = now.startOf('month').toISODate() ?? now.toISODate();
-    const monthEnd = now.endOf('day').toISODate() ?? now.toISODate();
+    const monthEnd = range.to ?? now.toISODate()!;
+    const monthStart = range.from ?? monthEnd.slice(0, 7) + '-01';
+    const span = DateTime.fromISO(monthEnd).diff(
+      DateTime.fromISO(monthStart),
+      'days',
+    ).days;
+    if (!Number.isFinite(span) || span < 0 || span > 366)
+      throw new BadRequestException(
+        'Select a reporting range of up to 367 days.',
+      );
     const widgetCodes = [
       'policy.issued_count',
       'premium.gross_written',
@@ -210,6 +222,7 @@ export class AnalyticsMetricService {
             user,
             monthStart,
             monthEnd,
+            range,
           );
 
           const calculatedAt = new Date().toISOString();
@@ -223,6 +236,7 @@ export class AnalyticsMetricService {
                 ? null
                 : {
                     value: live.value,
+                    currencyCode: live.currencyCode,
                     unit: definition.value_type,
                     periodStart: monthStart,
                     periodEnd: monthEnd,

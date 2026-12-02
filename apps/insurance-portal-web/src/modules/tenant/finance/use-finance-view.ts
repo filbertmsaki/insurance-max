@@ -19,6 +19,7 @@ export function useFinanceView(allowed: readonly string[]) {
   return {
     view,
     control: params.get('control'),
+    record: params.get('record'),
     openView,
     action: view === 'New document' ? (params.get('action') ?? '') : '',
   };

@@ -167,7 +167,7 @@ function BookWorkspace({
       ? ['Write-offs']
       : []),
   ];
-  const { view: tab, openView: Tab } = useFinanceView(tabs);
+  const { view: tab, openView: Tab, record } = useFinanceView(tabs);
   if (!w.data)
     return (
       <p role={w.isError ? 'alert' : 'status'}>
@@ -323,6 +323,7 @@ function BookWorkspace({
       )}
       {tab === 'Approvals' && (
         <OperatingPostings
+          prioritizedId={record}
           scope={scope}
           canApprove={perms.includes('finance-foundation:accept-journal')}
           onDecision={() => w.refetch()}

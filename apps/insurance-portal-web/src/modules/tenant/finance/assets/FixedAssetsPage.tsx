@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useFinanceView } from '../use-finance-view';
 import {
   FinanceBookEmpty,
@@ -514,7 +515,8 @@ function Review({
   save: Save;
   busy: boolean;
 }) {
-  const [selected, set] = useState(''),
+  const [recordParams] = useSearchParams();
+  const [selected, set] = useState(recordParams.get('record') ?? ''),
     [reason, R] = useState('');
   const d = w.documents.find((x) => x.id === selected);
   const act = (r: FaDocument, decision: string) =>

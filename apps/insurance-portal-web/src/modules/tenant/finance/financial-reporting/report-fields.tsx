@@ -23,6 +23,7 @@ export function Select({
       {label}
       <select
         className={field}
+        aria-label={label}
         value={value}
         onChange={(e) => change(e.target.value)}
       >

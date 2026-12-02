@@ -1,3 +1,4 @@
+import type { DashboardQueryDto } from '../../dashboard/dto/dashboard-query.dto';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { AuthenticatedUser } from '@insurance-max/portal-shared/interfaces/authenticated-user.interface';
@@ -45,7 +46,21 @@ export class ExecutiveMetricsSourceService {
     user: AuthenticatedUser,
     periodStart: string,
     periodEnd: string,
+    filters: DashboardQueryDto = {},
   ): Promise<LiveMetricResult | null> {
+    if (filters.branch_id)
+      this.dataAccessScopeService.assertRequestedBranchAllowed(
+        this.dataAccessScopeService.resolve(user),
+        filters.branch_id,
+      );
+    if (
+      metricCode === 'tiramis.success_rate' &&
+      (filters.branch_id ||
+        filters.product_id ||
+        filters.channel_type ||
+        filters.currency)
+    )
+      return null;
     // Ledger and TIRAMIS aggregates below are company-wide. Do not expose
     // them to users whose data access is limited to a branch, department or user.
     if (
@@ -72,13 +87,14 @@ export class ExecutiveMetricsSourceService {
     }
     switch (metricCode) {
       case 'policy.issued_count':
-        return this.computeIssuedCount(user, periodStart, periodEnd);
+        return this.computeIssuedCount(user, periodStart, periodEnd, filters);
       case 'premium.gross_written':
         return this.computePremiumSum(
           user,
           periodStart,
           periodEnd,
           'gross_written_premium',
+          filters,
         );
       case 'premium.commission':
         return this.computePremiumSum(
@@ -86,6 +102,7 @@ export class ExecutiveMetricsSourceService {
           periodStart,
           periodEnd,
           'commission_amount',
+          filters,
         );
       case 'tiramis.success_rate':
         return this.computeTiramisSuccessRate(user, periodStart, periodEnd);
@@ -98,6 +115,7 @@ export class ExecutiveMetricsSourceService {
     user: AuthenticatedUser,
     periodStart: string,
     periodEnd: string,
+    filters: DashboardQueryDto,
   ): Promise<LiveMetricResult> {
     const scope = this.dataAccessScopeService.resolve(user);
 
@@ -114,6 +132,22 @@ export class ExecutiveMetricsSourceService {
       scope,
     );
 
+    if (filters.branch_id)
+      queryBuilder.andWhere('policy.branch_id=:branch', {
+        branch: filters.branch_id,
+      });
+    if (filters.product_id)
+      queryBuilder.andWhere('policy.product_id=:product', {
+        product: filters.product_id,
+      });
+    if (filters.channel_type)
+      queryBuilder.andWhere('policy.channel_type=:channel', {
+        channel: filters.channel_type,
+      });
+    if (filters.currency)
+      queryBuilder.andWhere('policy.currency=:currency', {
+        currency: filters.currency,
+      });
     const total = await queryBuilder.getCount();
 
     return {
@@ -128,10 +162,12 @@ export class ExecutiveMetricsSourceService {
     periodStart: string,
     periodEnd: string,
     column: 'gross_written_premium' | 'commission_amount',
+    filters: DashboardQueryDto,
   ): Promise<LiveMetricResult> {
     const scope = this.dataAccessScopeService.resolve(user);
 
-    const result = await this.premiumLedgerRepository
+    const currency = filters.currency ?? 'TZS';
+    const entries = this.premiumLedgerRepository
       .createQueryBuilder('entry')
       .select(`COALESCE(SUM(entry.${column}), 0)`, 'total')
       .addSelect('COUNT(*)', 'entry_count')
@@ -141,12 +177,35 @@ export class ExecutiveMetricsSourceService {
       })
       .andWhere('entry.transaction_date >= :periodStart', { periodStart })
       .andWhere('entry.transaction_date <= :periodEnd', { periodEnd })
-      .getRawOne<{ total: string; entry_count: string }>();
+      .andWhere('entry.currency=:currency', { currency });
+    if (filters.branch_id)
+      entries.andWhere('entry.branch_id=:branch', {
+        branch: filters.branch_id,
+      });
+    if (filters.product_id || filters.channel_type) {
+      entries.innerJoin(
+        Policy,
+        'policy',
+        'policy.id=entry.policy_id AND policy.company_id=entry.company_id',
+      );
+      if (filters.product_id)
+        entries.andWhere('policy.product_id=:product', {
+          product: filters.product_id,
+        });
+      if (filters.channel_type)
+        entries.andWhere('policy.channel_type=:channel', {
+          channel: filters.channel_type,
+        });
+    }
+    const result = await entries.getRawOne<{
+      total: string;
+      entry_count: string;
+    }>();
 
     return {
       value: String(result?.total ?? '0'),
       observationCount: Number(result?.entry_count ?? 0),
-      currencyCode: 'TZS',
+      currencyCode: currency,
     };
   }
 

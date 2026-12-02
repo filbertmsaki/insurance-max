@@ -736,6 +736,18 @@ export async function exerciseCustomerAccounts(f: {
     expect(ids[0].due).toBe(older);
     const openingInvoice = await call(checker, 'invoices/' + ids[0].invoice_id);
     expect(openingInvoice.accounting_status).toBe('CERTIFIED_OPENING');
+    const openingReconciliation = await call(
+      checker,
+      'integrations/reconciliation?' +
+        q +
+        '&system=NATIVE&currency=USD&from=' +
+        today +
+        '&to=' +
+        today,
+    );
+    expect(
+      openingReconciliation.rows.map((r: { key: string }) => r.key),
+    ).not.toContain('INVOICE/' + ids[0].invoice_id);
     expect(openingInvoice.opening_invoice.reference).toBe(item.reference);
     const beforeCollection = await usd(today);
     const collectionReceipt = await receipt(

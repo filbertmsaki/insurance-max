@@ -1,8 +1,9 @@
+import { FinanceOverviewPage } from '../overview/FinanceOverviewPage';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { canSeeNavLeaf } from '@/components/layout/nav-config';
 import { financeDestinations, financeDirectory } from '../finance-navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -29,6 +30,29 @@ function recordCount(rows: FinanceDashboardAmount[]) {
 }
 
 export function FinanceDashboardPage() {
+  const bookReader = useAuthStore((s) =>
+    s.authorizationContext?.permissions?.includes('finance-foundation:read'),
+  );
+  const [params] = useSearchParams();
+  const operations = useAuthStore((s) =>
+    s.authorizationContext?.permissions?.includes('finance:dashboard'),
+  );
+  if (!bookReader) return <OperationalDashboard />;
+  const showOperations = operations && params.get('view') === 'operations';
+  const destination = new URLSearchParams(params);
+  destination.set('view', showOperations ? 'manager' : 'operations');
+  return (
+    <>
+      {operations && (
+        <Link className="underline" to={'?' + destination}>
+          {showOperations ? 'Open book dashboard' : 'Open finance operations'}
+        </Link>
+      )}
+      {showOperations ? <OperationalDashboard /> : <FinanceOverviewPage />}
+    </>
+  );
+}
+function OperationalDashboard() {
   const user = useAuthStore((s) => s.user);
   const shortcuts = [
     financeDirectory,
@@ -42,7 +66,7 @@ export function FinanceDashboardPage() {
     ),
   ].filter((leaf) => canSeeNavLeaf(user, leaf));
   const summary = useQuery({
-    queryKey: ['finance', 'dashboard', 'summary'],
+    queryKey: ['finance', 'dashboard', 'summary', user?.companyId, user?.id],
     queryFn: financeApi.getDashboardSummary,
   });
 

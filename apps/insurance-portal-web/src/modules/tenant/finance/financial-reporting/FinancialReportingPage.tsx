@@ -124,7 +124,7 @@ function Workspace({
     requested = search.get('view'),
     doc = search.get('doc') ?? '',
     templateId = search.get('template') ?? '';
-  const [reviewId, setReview] = useState(''),
+  const [reviewId, setReview] = useState(search.get('record') ?? ''),
     [reason, setReason] = useState(''),
     [notice, setNotice] = useState(''),
     [error, setError] = useState(''),

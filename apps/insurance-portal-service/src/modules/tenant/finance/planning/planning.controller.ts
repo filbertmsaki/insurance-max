@@ -37,6 +37,15 @@ export class PlanningController {
   ) {
     return this.service.archive(u, s, id);
   }
+  @Get('cases/:id')
+  @Permissions(P.FOUNDATION_READ)
+  caseDetails(
+    @CurrentUser() u: AuthenticatedUser,
+    @Query() s: FinanceBookSelection,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.caseDetails(u, s, id);
+  }
   @Get('engagements')
   @Permissions(P.FOUNDATION_READ)
   engagements(@CurrentUser() u: AuthenticatedUser) {
@@ -145,6 +154,15 @@ export class PlanningController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.service.assurance(u, b.scope, 'resolve', id, b.input);
+  }
+  @Post('cases/:id/assign-scope')
+  @Permissions(P.FOUNDATION_REVIEW)
+  assignCaseScope(
+    @CurrentUser() u: AuthenticatedUser,
+    @Body() b: Form,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.assurance(u, b.scope, 'assign-scope', id, b.input);
   }
   @Post('cases/:id/verify')
   @Permissions(P.FOUNDATION_REVIEW)

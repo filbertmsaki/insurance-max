@@ -150,14 +150,18 @@ function Book({
     [error, setError] = useState('');
   const query = ['finance-planning', identity, scope.bookId],
     selection = { bookId: scope.bookId, legalEntityId: scope.legalEntityId };
+  const focusedCase = assurance ? params.get('case') : null;
   const work = useQuery({
-    queryKey: [...query, assurance],
+    queryKey: [...query, assurance, focusedCase],
     queryFn: async ({ signal }) =>
       (
-        await apiClient.get<Workspace>(api, {
-          params: { ...selection, area: assurance ? 'assurance' : 'budget' },
-          signal,
-        })
+        await apiClient.get<Workspace>(
+          focusedCase ? api + '/cases/' + encodeURIComponent(focusedCase) : api,
+          {
+            params: { ...selection, area: assurance ? 'assurance' : 'budget' },
+            signal,
+          },
+        )
       ).data,
   });
   const save: Save = async (path, input) => {
@@ -191,6 +195,32 @@ function Book({
   const prepare = permissions.includes('finance-foundation:prepare'),
     review = permissions.includes('finance-foundation:review'),
     w = work.data;
+  if (focusedCase) {
+    const kind = w?.cases?.[0]?.kind;
+    const caseView =
+      Object.keys(caseKind).find((key) => caseKind[key] === kind) ?? 'risks';
+    return (
+      <>
+        {work.error && <p role="alert">{getApiErrorMessage(work.error)}</p>}
+        {work.isLoading && <p role="status">Loading case…</p>}
+        {notice && <p role="status">{notice}</p>}
+        {error && <p role="alert">{error}</p>}
+        {w && (
+          <fieldset disabled={busy}>
+            <AssuranceRegister
+              key={focusedCase}
+              initialCase={focusedCase}
+              w={w}
+              view={caseView}
+              prepare={prepare}
+              review={review}
+              save={save}
+            />
+          </fieldset>
+        )}
+      </>
+    );
+  }
   return (
     <>
       <Select
@@ -955,7 +985,8 @@ function Decisions({
   scope: Selection;
   identity: string;
 }) {
-  const [selected, setSelected] = useState(''),
+  const [recordParams] = useSearchParams();
+  const [selected, setSelected] = useState(recordParams.get('record') ?? ''),
     [reason, setReason] = useState(''),
     [route, setRoute] = useState('');
   const rows = w.documents.filter((d) =>

@@ -28,6 +28,8 @@ import { TradePayablesController } from '../../src/modules/tenant/finance/payabl
 import { FixedAssetsController } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-assets.controller';
 import { FixedAssetsService } from '../../src/modules/tenant/finance/assets/fixed-assets/fixed-assets.service';
 import { CashBankService } from '../../src/modules/tenant/finance/cash-bank/cash-bank.service';
+import { ExchangeController } from '../../src/modules/tenant/finance/integrations/exchange/exchange.controller';
+import { ExchangeService } from '../../src/modules/tenant/finance/integrations/exchange/exchange.service';
 import { CyclesController } from '../../src/modules/tenant/finance/cycles/cycles.controller';
 import { CyclesService } from '../../src/modules/tenant/finance/cycles/cycles.service';
 import { FiscalDeliveryService } from '../../src/modules/tenant/finance/cycles/fiscal-delivery';
@@ -66,6 +68,11 @@ import { ReinsuranceRecoveryService } from '../../src/modules/tenant/reinsurance
 import { BusinessReferenceService } from '../../src/modules/shared/identifiers/business-reference.service';
 import { IdentifierGeneratorService } from '../../src/modules/shared/identifiers/identifier-generator.service';
 import { AuditService } from '../../src/modules/shared/audit/audit.service';
+import { ProviderWebhookService } from '../../src/modules/tenant/finance/integrations/payment-providers/provider-webhook.service';
+import { FinanceAutoReceiptService } from '../../src/modules/tenant/finance/receivables/receipts/finance-auto-receipt.service';
+import { PaymentPayloadRedactionService } from '../../src/modules/tenant/finance/integrations/payment-providers/payment-payload-redaction.service';
+import { PaymentProviderRegistry } from '../../src/modules/tenant/finance/integrations/payment-providers/payment-provider.registry';
+import { PaymentTransactionProviderService } from '../../src/modules/tenant/finance/integrations/payment-providers/payment-transaction-provider.service';
 import { FinancePermissions } from '../../src/modules/tenant/finance/governance/finance-permissions/finance.permissions';
 import { withFinanceTestDatabase } from './finance-test-database';
 import { installFinanceBaseline } from './finance-baseline';
@@ -144,9 +151,10 @@ interface PortalSession {
   userType: string;
   roles: string[];
   assignedBranchIds?: string[];
+  assignedDepartmentIds?: string[];
   permissionDataScopes?: {
     permission: string;
-    dataScope: 'BRANCH';
+    dataScope: 'BRANCH' | 'DEPARTMENT';
     source: 'DIRECT';
     explicit: boolean;
   }[];
@@ -163,6 +171,7 @@ async function startFinancePortal(db: DataSource) {
       FixedAssetsController,
       CashBankController,
       FinancialReportingController,
+      ExchangeController,
       CyclesController,
       ReinsuranceController,
       PlanningController,
@@ -200,6 +209,7 @@ async function startFinancePortal(db: DataSource) {
       FixedAssetsService,
       CashBankService,
       FinancialReportingService,
+      ExchangeService,
       CyclesService,
       FiscalDeliveryService,
       { provide: 'FIN_CYCLE_POSTING', useExisting: CyclesService },
@@ -216,6 +226,12 @@ async function startFinancePortal(db: DataSource) {
       FinanceCommandService,
       FinanceOutboxService,
       InvoiceBalanceService,
+      ConfigService,
+      ProviderWebhookService,
+      PaymentPayloadRedactionService,
+      PaymentProviderRegistry,
+      PaymentTransactionProviderService,
+      FinanceAutoReceiptService,
       PaymentReferenceService,
       FinancePostingPolicyService,
     ],
@@ -489,6 +505,7 @@ async function provisionCompany(
     role: string,
     restrictedBranch?: string,
     targetCompany = company,
+    restrictedDepartment?: string,
   ) => {
     const [m] = await db.query(
       'SELECT id FROM company_users WHERE company_id=$1 AND user_id=$2',
@@ -507,16 +524,23 @@ async function provisionCompany(
       scope: 'company',
       userType: 'COMPANY_USER',
       roles: [role],
-      ...(restrictedBranch
+      ...(restrictedBranch || restrictedDepartment
         ? {
-            assignedBranchIds: [restrictedBranch],
+            assignedBranchIds: restrictedBranch ? [restrictedBranch] : [],
+            assignedDepartmentIds: restrictedDepartment
+              ? [restrictedDepartment]
+              : [],
             permissionDataScopes: [
               FinancePermissions.FOUNDATION_READ,
               FinancePermissions.FOUNDATION_REVIEW,
+              FinancePermissions.FOUNDATION_PREPARE,
+              FinancePermissions.FOUNDATION_ACCEPT_JOURNAL,
               'reinsurance:read',
             ].map((permission) => ({
               permission,
-              dataScope: 'BRANCH' as const,
+              dataScope: restrictedBranch
+                ? ('BRANCH' as const)
+                : ('DEPARTMENT' as const),
               source: 'DIRECT' as const,
               explicit: true,
             })),
@@ -710,9 +734,28 @@ async function provisionCompany(
         'GET',
         '/tenant/reinsurance/' + path,
       ),
-    branchRead: async (branch: string, path: string, status?: number) =>
+    branchRead: async (
+      branch: string,
+      path: string,
+      status?: number,
+      reviewer = checker,
+    ) =>
       request(
-        await companySession(checker, adminRoleName, branch),
+        await companySession(reviewer, sessionRoles.get(reviewer)!, branch),
+        'GET',
+        '/tenant/finance/' + path,
+        undefined,
+        status,
+      ),
+    departmentRead: async (department: string, path: string, status?: number) =>
+      request(
+        await companySession(
+          checker,
+          adminRoleName,
+          undefined,
+          company,
+          department,
+        ),
         'GET',
         '/tenant/finance/' + path,
         undefined,
@@ -735,6 +778,7 @@ export async function companyEvidence(
   db: DataSource,
   company: string,
   hash: string,
+  uploader?: string,
 ) {
   const documentId = randomUUID(),
     id = randomUUID();
@@ -743,8 +787,8 @@ export async function companyEvidence(
     [documentId, company, hash, 'uat/' + id],
   );
   await db.query(
-    "INSERT INTO document_versions(id,company_id,document_id,version_number,status,storage_provider,storage_key,safe_file_name,detected_mime_type,file_size,sha256_hash,uploaded_at) VALUES($1,$2,$3,1,'AVAILABLE','TEST',$5,'evidence.pdf','application/pdf',5,$4,now())",
-    [id, company, documentId, hash, 'uat/' + id],
+    "INSERT INTO document_versions(id,company_id,document_id,version_number,status,storage_provider,storage_key,safe_file_name,detected_mime_type,file_size,sha256_hash,uploaded_at,uploaded_by) VALUES($1,$2,$3,1,'AVAILABLE','TEST',$5,'evidence.pdf','application/pdf',5,$4,now(),$6)",
+    [id, company, documentId, hash, 'uat/' + id, uploader ?? null],
   );
   await db.query('UPDATE documents SET current_version_id=$2 WHERE id=$1', [
     documentId,

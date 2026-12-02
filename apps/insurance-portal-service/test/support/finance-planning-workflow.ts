@@ -37,7 +37,12 @@ type Fixture = Parameters<typeof exerciseTradePayables>[0] & {
     status?: number,
     reviewer?: string,
   ) => Promise<any>;
-  branchRead: (branch: string, path: string, status?: number) => Promise<any>;
+  branchRead: (
+    branch: string,
+    path: string,
+    status?: number,
+    reviewer?: string,
+  ) => Promise<any>;
 };
 export async function exercisePlanning(f: Fixture) {
   const {
@@ -229,6 +234,29 @@ export async function exercisePlanning(f: Fixture) {
       expect.objectContaining({ account: '510002', dimensions: dim }),
     ]),
   );
+  const dashboardPath =
+    'financial-reporting/dashboard?' +
+    query +
+    '&from=' +
+    today +
+    '&to=' +
+    today;
+  const oversight = await call(checker, dashboardPath);
+  expect(oversight.budget).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        account: '510002',
+        unbudgeted: true,
+        actual: '1000000',
+        warning: 'OVER',
+      }),
+    ]),
+  );
+  expect((await f.branchRead(f.otherBranch, dashboardPath)).budget).not.toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ account: '510002', dimensions: dim }),
+    ]),
+  );
   const undo = await post(
     maker,
     'foundation/gl/journals/' + extraJournal + '/reverse',
@@ -416,6 +444,22 @@ export async function exercisePlanning(f: Fixture) {
     months: dates(1000000),
     reason: 'New branch',
   });
+  const dash = await call(
+    checker,
+    'financial-reporting/dashboard?' +
+      query +
+      '&from=' +
+      today +
+      '&to=' +
+      today,
+  );
+  expect(
+    dash.budget.find((r: { label: string }) => r.label === internet.label)
+      .allocated,
+  ).toBe(
+    (await figures()).rows.find((r: { id: string }) => r.id === internet.id)
+      .allocated,
+  );
   const scenario = await approve('SCENARIO', 'Upside forecast', {
     cycle: cycle.id,
     horizon: 2,
@@ -1691,6 +1735,12 @@ export async function exercisePlanning(f: Fixture) {
     })),
   });
   await submit(mixed);
+  const regionalApprovals = async (reviewer: string) =>
+    (
+      await f.branchRead(branch, dashboardPath, undefined, reviewer)
+    ).attention.approvals.map((r: { id: string }) => r.id);
+  expect(await regionalApprovals(deputy)).toContain(mixed.id);
+  expect(await regionalApprovals(checker)).not.toContain(mixed.id);
   const regional = (
     await f.branchRead(branch, 'planning?' + query)
   ).documents.find((r: any) => r.id === mixed.id);
@@ -1748,6 +1798,7 @@ export async function exercisePlanning(f: Fixture) {
     deputy,
   );
   expect(localDecision).toMatchObject({ state: 'PENDING', remaining: 1 });
+  expect(await regionalApprovals(deputy)).not.toContain(mixed.id);
   expect(localDecision).not.toHaveProperty('body');
   expect((await vote(deputy, branch)).state).toBe('PENDING');
   expect(

@@ -47,10 +47,12 @@ type Request = {
 export function OperatingPostings({
   scope,
   canApprove,
+  prioritizedId,
   onDecision,
 }: {
   scope: FoundationScope;
   canApprove: boolean;
+  prioritizedId?: string | null;
   onDecision?: () => void;
 }) {
   const selection = {
@@ -110,6 +112,14 @@ export function OperatingPostings({
       onDecision?.();
     },
   });
+  const items =
+    prioritizedId && requests.data
+      ? [...requests.data].sort(
+          (a, b) =>
+            Number(b.candidateId === prioritizedId) -
+            Number(a.candidateId === prioritizedId),
+        )
+      : (requests.data ?? []);
   return (
     <section className="space-y-3 rounded border p-4">
       <h2 className="font-semibold">Journals awaiting approval</h2>
@@ -117,7 +127,7 @@ export function OperatingPostings({
         <p role="status">Loading accounting requests…</p>
       ) : requests.isError ? (
         <p role="alert">Accounting requests could not be loaded.</p>
-      ) : requests.data?.length ? (
+      ) : items.length ? (
         <>
           <label>
             Decision reason{' '}
@@ -128,7 +138,7 @@ export function OperatingPostings({
               maxLength={2000}
             />
           </label>
-          {requests.data.map((item) => (
+          {items.map((item) => (
             <article className="rounded border p-3" key={item.candidateId}>
               <p>
                 {['INVOICE_ISSUED', 'RECEIPT_POSTED'].includes(
