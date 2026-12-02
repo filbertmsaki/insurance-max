@@ -30,6 +30,7 @@ import { AuthLayout } from '@/modules/shared/auth/components/AuthLayout';
 import { DefaultLandingPage } from '@/modules/shared/auth/components/DefaultLandingPage';
 import { ForbiddenPage } from '@/modules/shared/auth/pages/ForbiddenPage';
 import { AuthBootstrap } from '@/modules/shared/auth/components/AuthBootstrap';
+import { SessionGate } from '@/modules/shared/auth/components/SessionGate';
 import { NumberFormatProvider } from '@/modules/shared/formatting/NumberFormatProvider';
 import { DocumentTitle } from '@/modules/shared/meta/DocumentTitle';
 
@@ -199,6 +200,7 @@ export default function App() {
 
           {/* Authenticated routes */}
           <Route element={<ProtectedRoute />}>
+            <Route element={<SessionGate />}>
             <Route
               path="/apps/customer"
               element={<PortalShell audience="customer" />}
@@ -1428,6 +1430,7 @@ export default function App() {
                   element={<TiramisTrackingPage />}
                 />
               </Route>
+            </Route>
             </Route>
           </Route>
 
