@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { LoaderCircle, ShieldCheck } from 'lucide-react';
+import { RotateCw, ShieldCheck, WifiOff } from 'lucide-react';
 import { authorizationApi } from '@/modules/shared/auth/api/authorization';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 
@@ -31,31 +31,62 @@ export function SessionGate() {
 
   if (!result || result.key !== key) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-12">
-        <div role="status" aria-live="polite" className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white px-8 py-10 text-center shadow-sm">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-            <ShieldCheck className="h-8 w-8" aria-hidden="true" />
-          </div>
-          <h1 className="mt-6 text-lg font-semibold text-slate-900">
-            Checking your session
-          </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Please wait while we verify your access.
-          </p>
-          <LoaderCircle className="mx-auto mt-6 h-6 w-6 animate-spin text-blue-600 motion-reduce:animate-none" aria-hidden="true" />
+      <GateScreen role="status">
+        <div className="relative mx-auto h-16 w-16">
+          <span className="absolute inset-0 rounded-full border-4 border-blue-100" aria-hidden="true" />
+          <span className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-blue-600 motion-reduce:animate-none" aria-hidden="true" />
+          <span className="absolute inset-0 flex items-center justify-center text-blue-600">
+            <ShieldCheck className="h-7 w-7" aria-hidden="true" />
+          </span>
         </div>
-      </div>
+        <h1 className="mt-6 text-lg font-semibold text-slate-900">
+          Loading…
+        </h1>
+        <p className="mt-1.5 text-sm text-slate-500">
+          Getting everything ready for you.
+        </p>
+      </GateScreen>
     );
   }
   if (!result.ok) {
     return (
-      <div role="alert" className="p-6">
-        <p>Unable to verify your session. Please try again.</p>
-        <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+      <GateScreen role="alert">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-50 text-amber-600 ring-4 ring-amber-100/70">
+          <WifiOff className="h-7 w-7" aria-hidden="true" />
+        </div>
+        <h1 className="mt-6 text-lg font-semibold text-slate-900">
+          Something went wrong
+        </h1>
+        <p className="mt-1.5 text-sm text-slate-500">
+          We couldn&apos;t load your account. Please check your connection and try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => setAttempt((value) => value + 1)}
+          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+        >
+          <RotateCw className="h-4 w-4" aria-hidden="true" />
           Retry
         </button>
-      </div>
+      </GateScreen>
     );
   }
   return <Outlet />;
+}
+
+/** Full-screen translucent backdrop with a frosted card, shared by the loading and error states. */
+function GateScreen({ role, children }: { role: 'status' | 'alert'; children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-slate-100/60 px-6 backdrop-blur-sm">
+      <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-blue-200/40 blur-3xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-indigo-200/40 blur-3xl" />
+      <div
+        role={role}
+        aria-live={role === 'alert' ? 'assertive' : 'polite'}
+        className="relative w-full max-w-xs rounded-3xl border border-white/60 bg-white/70 px-8 py-10 text-center shadow-xl shadow-slate-900/5 backdrop-blur-md"
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
