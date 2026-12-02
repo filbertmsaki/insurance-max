@@ -118,7 +118,7 @@ export async function statutoryPricing(
         rate: new exact(
           exempt || fixed ? 0 : d ? new exact(d.rate).div(100) : tax.tax_rate,
         ),
-        fixedAmount: new exact(!exempt && fixed ? d!.rate : 0),
+        fixedAmount: new exact(!exempt && fixed ? d.rate : 0),
         round: d
           ? rounding[d.rounding as keyof typeof rounding]
           : Decimal.ROUND_HALF_UP,

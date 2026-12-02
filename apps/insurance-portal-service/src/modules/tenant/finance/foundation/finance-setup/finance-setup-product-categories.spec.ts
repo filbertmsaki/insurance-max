@@ -2,7 +2,7 @@ import { FinanceSetupService } from './finance-setup.service';
 import { financeConfigurationHash } from '../finance-configuration/finance-configuration.types';
 
 it('keeps historical legal-scope evidence unchanged when category labels are added to inventory', () => {
-  const service = Object.create(FinanceSetupService.prototype) as any;
+  const service = Object.create(FinanceSetupService.prototype);
   const input = { step: 'G04-01' };
   const inventory = {
     company: { id: 'company' },

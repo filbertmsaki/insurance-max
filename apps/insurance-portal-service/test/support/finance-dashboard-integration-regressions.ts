@@ -30,7 +30,13 @@ export async function exerciseIntegrationRegressions(
     call(
       checker,
       'integrations/reconciliation?' +
-        new URLSearchParams({ ...scope, from, to, currency, system }),
+        new URLSearchParams({
+          ...scope,
+          from,
+          to,
+          currency,
+          system,
+        }).toString(),
     );
   const dash =
     'financial-reporting/dashboard?' +

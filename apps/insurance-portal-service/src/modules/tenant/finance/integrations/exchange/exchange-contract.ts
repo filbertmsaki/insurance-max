@@ -91,7 +91,9 @@ export function publicKey(pem: unknown) {
     const key = createPublicKey(label(pem, 2048));
     if (key.asymmetricKeyType === 'ed25519')
       return key.export({ format: 'pem', type: 'spki' }).toString();
-  } catch {}
+  } catch {
+    // Invalid keys are reported through the validation error below.
+  }
   return invalid('Provide an Ed25519 public signing key.');
 }
 export function verifyBatch(book: string, key: string, b: EventBatch) {

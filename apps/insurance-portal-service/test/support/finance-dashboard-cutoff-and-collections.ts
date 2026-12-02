@@ -143,7 +143,12 @@ export async function exerciseDashboardCutoff(
       'customer-accounts/reports?' +
         query +
         '&' +
-        new URLSearchParams({ from: start, to: last, branch, currency }),
+        new URLSearchParams({
+          from: start,
+          to: last,
+          branch,
+          currency,
+        }).toString(),
     );
   const customerAging = await agingAt(branches[0].id, 'TZS');
   expect(

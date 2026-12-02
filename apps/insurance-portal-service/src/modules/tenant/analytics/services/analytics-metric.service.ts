@@ -172,7 +172,7 @@ export class AnalyticsMetricService {
     await this.ensureDefaultDefinitions();
     const permissions = user.permissions ?? [];
     const now = DateTime.utc();
-    const monthEnd = range.to ?? now.toISODate()!;
+    const monthEnd = range.to ?? now.toISODate();
     const monthStart = range.from ?? monthEnd.slice(0, 7) + '-01';
     const span = DateTime.fromISO(monthEnd).diff(
       DateTime.fromISO(monthStart),

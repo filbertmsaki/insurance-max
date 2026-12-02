@@ -202,7 +202,7 @@ describe('PremiumLevyReturnService', () => {
     returnRepository.findOne.mockResolvedValue({ ...regulatoryReturn });
     levyRuleRepository.find.mockResolvedValue([]);
     await expect(
-      service.calculate(user as any, regulatoryReturn.id, {
+      service.calculate(user, regulatoryReturn.id, {
         levy_rate: 1.5,
       } as any),
     ).rejects.toThrow('Approve one effective');

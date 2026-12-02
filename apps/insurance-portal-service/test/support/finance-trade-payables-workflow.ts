@@ -79,7 +79,7 @@ export async function exerciseTradePayables(f: {
           currency,
           from,
           to,
-        }),
+        }).toString(),
     );
   const postRecord = (
     r: { id: string },
@@ -871,7 +871,7 @@ export async function exerciseTradePayables(f: {
               discounts: 'true',
               branch,
               currency,
-            }),
+            }).toString(),
         )
       ).some((r: { id: string }) => r.id === service.id);
     expect(await scheduleIn(f.branch, 'TZS')).toBe(true);
@@ -988,7 +988,7 @@ export async function exerciseTradePayables(f: {
               'cycles/documents/' +
                 created.id +
                 '?' +
-                new URLSearchParams(scope),
+                new URLSearchParams(scope).toString(),
             )
           ).document;
     };
@@ -1225,7 +1225,7 @@ export async function exerciseTradePayables(f: {
         currency: 'TZS',
         from: today,
         to: today,
-      });
+      }).toString();
       const result = await call(
         checker,
         'integrations/reconciliation?' + params,

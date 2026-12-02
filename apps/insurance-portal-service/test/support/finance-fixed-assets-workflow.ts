@@ -419,7 +419,11 @@ export async function exerciseFixedAssets(f: {
     (
       await call(
         checker,
-        root + '?' + q + '&' + new URLSearchParams({ asOf, branch, currency }),
+        root +
+          '?' +
+          q +
+          '&' +
+          new URLSearchParams({ asOf, branch, currency }).toString(),
       )
     ).assets.some((asset: { code: string }) => asset.code === 'AST-000001');
   expect(await registerContainsLaptop(start, f.otherBranch, 'TZS')).toBe(true);

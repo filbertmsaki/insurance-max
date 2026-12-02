@@ -56,7 +56,7 @@ export function tanzaniaProfileIssues(
     const value = p[field.key];
     need(
       setupText(value, field.max ?? 500) &&
-        (!field.options || field.options.includes(value as string)) &&
+        (!field.options || field.options.includes(value)) &&
         (!field.date || isFinanceDate(value)),
       'Complete ' + field.label + '.',
     );

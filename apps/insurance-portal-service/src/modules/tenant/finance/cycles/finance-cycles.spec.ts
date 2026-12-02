@@ -76,15 +76,15 @@ describe('Insurance and statutory transaction controls', () => {
         },
       } as unknown as Work;
       const result = await insurancePlan(w);
-      expect(result!.data).toMatchObject({
+      expect(result.data).toMatchObject({
         sold: '5',
         change: '-600',
         reserveChange: '-100',
       });
       const amounts = (side: 'debit' | 'credit') =>
-        result!.lines.reduce((sum, l) => sum.plus(l[side]), new Decimal(0));
+        result.lines.reduce((sum, l) => sum.plus(l[side]), new Decimal(0));
       expect(amounts('debit').equals(amounts('credit'))).toBe(true);
-      expect(result!.lines).toContainEqual(
+      expect(result.lines).toContainEqual(
         expect.objectContaining({
           role: instrumentType === 'EQUITY' ? 'RETAINED' : 'GAIN',
           credit: instrumentType === 'EQUITY' ? '125' : '100',
@@ -180,9 +180,9 @@ describe('Insurance and statutory transaction controls', () => {
         },
       } as unknown as Work;
       const plan = await statutoryPlan(w);
-      expect(plan!.amount).toBe(expected);
-      expect(plan!.data.coveredAssessments).toEqual(['interim']);
-      expect(plan!.lines).toContainEqual(
+      expect(plan.amount).toBe(expected);
+      expect(plan.data.coveredAssessments).toEqual(['interim']);
+      expect(plan.lines).toContainEqual(
         expect.objectContaining({
           role: debitRole,
           debit: expected,

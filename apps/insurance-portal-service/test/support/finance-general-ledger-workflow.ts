@@ -730,7 +730,7 @@ export async function exerciseGeneralLedger(f: {
         openingHash: f.openingHash,
         from: today,
         to: until,
-      }),
+      }).toString(),
   );
   expect(tb.totalDebit).toBe(tb.totalCredit);
   const adjustment = await post(maker, path + '/vouchers', {

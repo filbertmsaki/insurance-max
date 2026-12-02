@@ -103,7 +103,7 @@ export function statementRows(
     credit = split ? col(f.creditColumn || 'credit') : -1;
   const number = (s: string, signed = false) =>
     money(
-      (s || '0').replace(/^(\-?\d{1,3}(,\d{3})+)(\.\d+)?$/, (v) =>
+      (s || '0').replace(/^(-?\d{1,3}(,\d{3})+)(\.\d+)?$/, (v) =>
         v.replace(/,/g, ''),
       ),
       scale,

@@ -246,7 +246,7 @@ export async function exercisePlanning(f: Fixture) {
     'planning?' +
     query +
     '&' +
-    new URLSearchParams({ asOf: today, branch, currency: 'TZS' });
+    new URLSearchParams({ asOf: today, branch, currency: 'TZS' }).toString();
   const datedActuals = await call(checker, monthlyPath);
   const selectedOverview = await call(
     checker,

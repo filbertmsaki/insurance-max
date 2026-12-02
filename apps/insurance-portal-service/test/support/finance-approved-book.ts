@@ -1300,8 +1300,9 @@ export async function approveOperationalInsurer(
     throw Error(
       'Operating insurer fixtures require a disposable acceptance database.',
     );
-  const { financeSession } =
-    require('./finance-new-company-session') as typeof import('./finance-new-company-session');
+  // Load lazily because the finance fixtures depend on each other.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { financeSession } = require('./finance-new-company-session') as typeof import('./finance-new-company-session');
   const session = await financeSession(db, true, false, false, company);
   try {
     const book = await approveTestBook(session, {

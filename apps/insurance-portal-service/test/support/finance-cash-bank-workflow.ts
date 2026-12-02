@@ -192,7 +192,7 @@ export async function exerciseCashBank(f: {
           to: through,
           branch,
           currency,
-        }),
+        }).toString(),
     );
   const treasury = await scopedForecast(today, f.branch, 'TZS');
   expect(treasury.accounts.map((r: { id: string }) => r.id)).toContain(claims);

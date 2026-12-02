@@ -21,7 +21,7 @@ export function operatingSettingsIssues(
       issues.push('Supply valid rows for ' + key + '.');
       return [];
     }
-    return values as Record<string, unknown>[];
+    return values;
   };
   const numberRules = rows('numbering');
   const types = numberRules.map((r) => r.documentType);
