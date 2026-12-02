@@ -250,7 +250,7 @@ export async function insurancePlan(w: Work) {
     );
     if (routes.length !== 1)
       stale(
-        'Choose an approved incoming FIN-01 payment method mapped to this deposit account in the primary book.',
+        'Choose an approved incoming payment method mapped to this deposit account in the primary book.',
       );
     const paymentMethod = routes[0].method;
     const bankReference = src.data.bankReference;

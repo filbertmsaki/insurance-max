@@ -289,7 +289,7 @@ export async function prepareAr(
       }
     ).paymentTerms;
     if (!terms.some((t) => t.party === 'CUSTOMER' && t.code === data.termCode))
-      invalid('Choose a customer payment term enabled in FIN-01.');
+      invalid('Choose a customer payment term enabled in finance setup.');
   } else if (k === 'PAYER_MANDATE') {
     data.payerId = uuid(v.payerId, 'payer');
     if (

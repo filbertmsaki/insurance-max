@@ -2464,7 +2464,7 @@ export const FINANCE_SETUP_CATALOG = {
     },
     {
       id: 'QC12',
-      name: 'Phase 1 completion and later activation boundaries',
+      name: 'Setup completion and activation boundaries',
       category: 'Acceptance choice',
       policyReferences: 'DEC-11 DEC-12 DEC-14; GC10 MC16',
       proposedDecision:

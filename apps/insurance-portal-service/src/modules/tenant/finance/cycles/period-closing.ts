@@ -361,7 +361,7 @@ export async function closePlan(
     );
     if (!approved?.cutoff)
       stale(
-        'Approve the FIN-01 fiscal year calendar before scheduling the close.',
+        'Approve the fiscal year calendar in finance setup before scheduling the close.',
       );
     return result({
       ...base,

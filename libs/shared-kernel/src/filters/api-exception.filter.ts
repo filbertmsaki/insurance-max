@@ -63,7 +63,27 @@ export class ApiExceptionFilter implements ExceptionFilter {
       const code = financeConflicts.get(exception.code);
       if (code)
         exception = new HttpException(
-          { code, message: exception.message },
+          {
+            code,
+            message: exception.message
+              .replace(
+                /FIN-01 requires a current approved primary book and company profile\./g,
+                'Set up, approve and activate a current primary financial book and company profile before continuing.',
+              )
+              .replace(
+                /Complete and activate FIN-01 for this book\./g,
+                'Complete and activate the finance setup for this book.',
+              )
+              .replace(
+                /approved FIN-01 release/g,
+                'approved finance setup release',
+              )
+              .replace(/approved FIN-01 settings/g, 'approved finance settings')
+              .replace(
+                /approved FIN-01 calendar/g,
+                'approved financial calendar',
+              ),
+          },
           HttpStatus.CONFLICT,
         );
     }

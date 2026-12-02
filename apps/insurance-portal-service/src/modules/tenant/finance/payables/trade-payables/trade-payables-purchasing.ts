@@ -97,7 +97,9 @@ export function settlementRole(c: Context, value: unknown, incoming = false) {
         ),
     )
   )
-    fail('Choose a settlement account enabled for this direction in FIN-01.');
+    fail(
+      'Choose a settlement account enabled for this direction in finance setup.',
+    );
   return r;
 }
 function optional(v: unknown, label: string, max = 160) {

@@ -49,7 +49,9 @@ export async function operatingInventory(
     );
     if (state.blocker) {
       const [module, detail] = state.blocker.split('|');
-      issues[module] = [detail];
+      issues[module] = [
+        detail.replace(/ in G04-0[78]/g, ' in the finance setup'),
+      ];
     }
     if (!state.open)
       issues['FIN-01.07'] = ['No open regular accounting period covers today.'];
