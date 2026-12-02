@@ -100,7 +100,11 @@ function LeafItem({
   active,
 }: LeafItemProps) {
   const { pathname, search } = useLocation();
-  const isActive = active ?? isNavLinkActive(pathname, search, leaf.to);
+  const isActive =
+    active ??
+    (leaf.end
+      ? pathname === leaf.to
+      : isNavLinkActive(pathname, search, leaf.to));
 
   if (indented) {
     return (
@@ -167,11 +171,6 @@ function GroupItem({ group, collapsed, onExpandSidebar }: GroupItemProps) {
     .filter((leaf) => isNavLinkActive(pathname, search, leaf.to))
     .sort((a, b) => b.to.length - a.to.length)[0];
   const hasActive = !!matched;
-  const sections = new Map<string, NavLeaf[]>();
-  for (const leaf of children) {
-    const name = leaf.subgroup ?? '';
-    sections.set(name, [...(sections.get(name) ?? []), leaf]);
-  }
 
   const [isOpen, setIsOpen] = useState(hasActive);
 
@@ -251,29 +250,15 @@ function GroupItem({ group, collapsed, onExpandSidebar }: GroupItemProps) {
       >
         <div className="overflow-hidden">
           <div className="pb-1.5">
-            {Array.from(sections, ([section, leaves]) => {
-              const links = leaves.map((leaf) => (
-                <LeafItem
-                  key={leaf.to}
-                  leaf={leaf}
-                  collapsed={false}
-                  indented
-                  active={leaf.to === matched?.to}
-                />
-              ));
-              if (!section) return <Fragment key="main">{links}</Fragment>;
-              return (
-                <details
-                  key={section}
-                  open={matched?.subgroup === section || undefined}
-                >
-                  <summary className="cursor-pointer py-2 pl-9 pr-3 text-[13px] font-semibold text-white focus-visible:ring-2 focus-visible:ring-inset">
-                    {section}
-                  </summary>
-                  {links}
-                </details>
-              );
-            })}
+            {children.map((leaf) => (
+              <LeafItem
+                key={leaf.to}
+                leaf={leaf}
+                collapsed={false}
+                indented
+                active={leaf.to === matched?.to}
+              />
+            ))}
           </div>
         </div>
       </div>

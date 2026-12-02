@@ -43,9 +43,9 @@ import {
   ScrollText,
 } from 'lucide-react';
 import {
-  financeDestinations,
-  financeDirectory,
-} from '@/modules/tenant/finance/finance-navigation';
+  buildFinanceNavNodes,
+  buildMyExpensesNavNodes,
+} from '@/modules/tenant/finance/nav';
 import { buildClaimsNavNodes } from '@/modules/tenant/claims/nav';
 import { buildUnderwriteNavNodes } from '@/modules/tenant/underwrite/nav';
 import { buildMotorInsuranceNavNodes } from '@/modules/tenant/motor-insurance/nav';
@@ -61,7 +61,10 @@ export interface NavLeaf {
   icon: ComponentType<{ className?: string }>;
   subgroup?: string;
   keywords?: string[];
+  /** Kept out of the sidebar; still reachable from search and breadcrumbs. */
   directoryOnly?: boolean;
+  /** Highlight only on this exact path, not on pages beneath it. */
+  end?: boolean;
   permission?: string;
   anyPermission?: string[];
   /** Each group must have at least one permission the user holds. */
@@ -121,6 +124,7 @@ export const NAV_NODES: NavNode[] = [
     to: '/apps/customer/dashboard',
     icon: User,
   },
+  ...buildMyExpensesNavNodes(),
   {
     kind: 'group',
     section: 'Administration',
@@ -374,12 +378,7 @@ export const NAV_NODES: NavNode[] = [
       },
     ],
   },
-  {
-    kind: 'group',
-    label: 'Finance',
-    icon: Receipt,
-    children: [financeDirectory, ...financeDestinations],
-  },
+  ...buildFinanceNavNodes(),
   {
     kind: 'group',
     section: 'Operations',

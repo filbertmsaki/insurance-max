@@ -523,7 +523,7 @@ export const financeDestinations: NavLeaf[] = [
 
 export const financeDirectory: NavLeaf = link(
   '',
-  'Finance directory',
+  'All finance tasks',
   '',
   undefined,
   {

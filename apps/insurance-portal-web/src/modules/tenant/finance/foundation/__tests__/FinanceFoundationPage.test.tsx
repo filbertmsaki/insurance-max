@@ -241,12 +241,10 @@ describe('Read-only foundation workspace', () => {
     ).not.toBeInTheDocument();
   });
   it('offers the navigation entry only to a company user with the explicit read permission', () => {
-    const finance = NAV_NODES.find(
-      (n) => n.kind === 'group' && n.label === 'Finance',
-    );
-    if (!finance || finance.kind !== 'group')
-      throw Error('Finance menu missing');
-    const entry = finance.children.find((n) => n.to === FOUNDATION_PATH)!;
+    const entry = NAV_NODES.flatMap((n) =>
+      n.kind === 'group' ? n.children : [n],
+    ).find((n) => n.to === FOUNDATION_PATH);
+    if (!entry) throw Error('Foundation review menu entry missing');
     const options = {
       requiredPermission: entry.permission,
       allowedScopes: entry.allowedScopes,

@@ -38,7 +38,7 @@ export function FinanceDirectoryPage() {
   return (
     <section className="space-y-5">
       <PageHeader
-        title="Finance directory"
+        title="All finance tasks"
         description="Find a finance workspace, report or task."
       />
       <div className="relative max-w-lg">
