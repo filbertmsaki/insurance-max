@@ -71,7 +71,8 @@ export class FinancePlanningAndAssurance1800700000000 implements MigrationInterf
       CREATE TABLE finance_retention_archives (
         id uuid PRIMARY KEY DEFAULT finance_uuid_v4(),company_id uuid,resource text NOT NULL,record_id text NOT NULL,
         contents jsonb NOT NULL,related jsonb NOT NULL DEFAULT '{}',archived_at timestamptz NOT NULL DEFAULT now());
-      CREATE UNIQUE INDEX finance_archived_version ON finance_retention_archives(company_id,resource,record_id,md5(contents::text),md5(related::text)) NULLS NOT DISTINCT;
+      CREATE UNIQUE INDEX finance_archived_version ON finance_retention_archives(company_id,resource,record_id,md5(contents::text),md5(related::text));
+      CREATE UNIQUE INDEX finance_archived_global_version ON finance_retention_archives(resource,record_id,md5(contents::text),md5(related::text)) WHERE company_id IS NULL;
       CREATE FUNCTION finance_plan_immutable() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         RAISE EXCEPTION 'Finance control history is immutable'; END $$;
       CREATE TRIGGER finance_control_events_immutable BEFORE UPDATE OR DELETE ON finance_control_events FOR EACH ROW EXECUTE FUNCTION finance_plan_immutable();
