@@ -77,8 +77,8 @@ export class FinanceReceivableBalanceHistory1799900000000 implements MigrationIn
         SELECT invoice_id,day,sum(invoice_delta) FROM events GROUP BY invoice_id,day HAVING sum(invoice_delta)<>0;
 
       -- A pre-existing difference is independently observable at cutover. Its original date is unknown.
-      WITH baseline AS (SELECT invoice_id,sum(delta) position FROM finance_ar_native_balance_changes GROUP BY invoice_id),
-      differences AS (SELECT i.id,i.company_id,finance_ar_native_position(i)-coalesce(b.position,0) delta
+      WITH baseline AS (SELECT invoice_id,sum(delta) AS balance_total FROM finance_ar_native_balance_changes GROUP BY invoice_id),
+      differences AS (SELECT i.id,i.company_id,finance_ar_native_position(i)-coalesce(b.balance_total,0) delta
         FROM invoices i LEFT JOIN baseline b ON b.invoice_id=i.id)
       INSERT INTO finance_ar_native_balance_changes(invoice_id,effective_on,delta)
         SELECT d.id,(statement_timestamp() AT TIME ZONE coalesce(s.timezone,'UTC'))::date,d.delta FROM differences d
