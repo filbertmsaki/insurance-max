@@ -3726,7 +3726,39 @@ export function unseededFullModulePermissions(): string[] {
 const FULL_COMPANY_PERMISSION_ROLE_NAMES = new Set([
   'ADMINISTRATOR',
   'INSURANCE_ADMIN',
+  'REINSURANCE_ADMIN',
+  'BROKER_ADMIN',
+  'AGENCY_ADMIN',
+  'BANCASSURANCE_ADMIN',
+  'SERVICE_PROVIDER_ADMIN',
 ]);
+
+const COMPANY_FINANCE_MENU_ADMIN_ROLES = new Set([
+  'ADMINISTRATOR',
+  'INSURANCE_ADMIN',
+  'REINSURANCE_ADMIN',
+  'BROKER_ADMIN',
+  'AGENCY_ADMIN',
+  'BANCASSURANCE_ADMIN',
+  'SERVICE_PROVIDER_ADMIN',
+]);
+
+export const COMPANY_FINANCE_MENU_PERMISSIONS = [
+  'finance:dashboard',
+  'finance-foundation:read',
+  'finance-foundation:prepare',
+  'finance-journals:read',
+  'invoices:read',
+  'invoices:create-manual',
+  'invoices:write-off',
+  'payments:read',
+  'receipts:read',
+  'refunds:read',
+  'reconciliation:read',
+  'commissions:read',
+  'finance-events:read',
+  'reinsurance:read',
+];
 
 const PORTAL_ADMIN_PERMISSION_NAMES = [
   'portal:account-read',
@@ -4726,6 +4758,9 @@ export function expandSeedRolePermissions(
 ): string[] {
   const expanded = withPricingPermissionAliases([
     ...withCustomerAuditPermission(name, permissions),
+    ...(COMPANY_FINANCE_MENU_ADMIN_ROLES.has(name)
+      ? COMPANY_FINANCE_MENU_PERMISSIONS
+      : []),
   ]);
   return [
     ...new Set(

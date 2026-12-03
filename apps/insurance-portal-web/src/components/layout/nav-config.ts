@@ -42,10 +42,7 @@ import {
   MapPinned,
   ScrollText,
 } from 'lucide-react';
-import {
-  buildFinanceNavNodes,
-  buildMyExpensesNavNodes,
-} from '@/modules/tenant/finance/nav';
+import { buildFinanceNavNodes } from '@/modules/tenant/finance/nav';
 import { buildClaimsNavNodes } from '@/modules/tenant/claims/nav';
 import { buildUnderwriteNavNodes } from '@/modules/tenant/underwrite/nav';
 import { buildMotorInsuranceNavNodes } from '@/modules/tenant/motor-insurance/nav';
@@ -124,7 +121,6 @@ export const NAV_NODES: NavNode[] = [
     to: '/apps/customer/dashboard',
     icon: User,
   },
-  ...buildMyExpensesNavNodes(),
   {
     kind: 'group',
     section: 'Administration',

@@ -26,7 +26,7 @@ type SidebarLink = [to: string, label: string];
 interface SidebarGroup {
   label: string;
   icon: NavLeaf['icon'];
-  /** Links shown in the dropdown, in order. Everything else stays search-only. */
+  /** Priority links shown first in the dropdown. */
   links: SidebarLink[];
 }
 
@@ -125,8 +125,7 @@ const GROUPS: SidebarGroup[] = [
 ];
 
 /**
- * Where each Finance directory area's remaining tasks live. They are kept as
- * search-only entries (command palette, breadcrumbs) under the matching dropdown.
+ * Where each Finance directory area's remaining tasks live in the sidebar.
  */
 const AREA_HOME: Record<string, string> = {
   'Finance dashboard': DASHBOARD,
@@ -164,8 +163,8 @@ function rename(leaf: NavLeaf, label: string, icon = leaf.icon): NavLeaf {
   };
 }
 
-function searchOnly(leaf: NavLeaf): NavLeaf {
-  return { ...leaf, subgroup: undefined, directoryOnly: true };
+function sidebarLeaf(leaf: NavLeaf): NavLeaf {
+  return { ...leaf, subgroup: undefined, directoryOnly: false };
 }
 
 function findDestination(to: string): NavLeaf {
@@ -179,19 +178,30 @@ function buildNodes() {
   const placed = new Map<string, { group: string; leaf: NavLeaf }>();
   for (const group of GROUPS) {
     for (const [to, label] of group.links) {
-      placed.set(to, { group: group.label, leaf: rename(findDestination(to), label) });
+      placed.set(to, {
+        group: group.label,
+        leaf: rename(findDestination(to), label),
+      });
     }
   }
 
   const hidden = new Map<string, NavLeaf[]>();
   for (const leaf of financeDestinations) {
-    if (placed.has(leaf.to) || leaf.to === DASHBOARD_PATH || leaf.to === MY_EXPENSES_PATH)
+    if (
+      placed.has(leaf.to) ||
+      leaf.to === DASHBOARD_PATH ||
+      leaf.to === MY_EXPENSES_PATH
+    )
       continue;
     const home = AREA_HOME[leaf.subgroup ?? ''] ?? 'Finance Setup';
-    hidden.set(home, [...(hidden.get(home) ?? []), searchOnly(leaf)]);
+    hidden.set(home, [...(hidden.get(home) ?? []), sidebarLeaf(leaf)]);
   }
 
-  const group = (label: string, icon: NavLeaf['icon'], links: NavLeaf[]): NavGroup => ({
+  const group = (
+    label: string,
+    icon: NavLeaf['icon'],
+    links: NavLeaf[],
+  ): NavGroup => ({
     kind: 'group',
     label,
     icon,
@@ -203,24 +213,23 @@ function buildNodes() {
       ...rename(findDestination(DASHBOARD_PATH), DASHBOARD, LayoutDashboard),
       section: 'Finance',
     },
-    // Search-only dashboard views; renders nothing in the sidebar.
     group(DASHBOARD, LayoutDashboard, []),
     ...GROUPS.map(({ label, icon, links }) =>
-      group(label, icon, links.map(([to]) => placed.get(to)!.leaf)),
+      group(
+        label,
+        icon,
+        links.map(([to]) => placed.get(to)!.leaf),
+      ),
     ),
+    rename(findDestination(MY_EXPENSES_PATH), MY_EXPENSES, Wallet),
+    group(MY_EXPENSES, Wallet, []),
     {
       ...rename(financeDirectory, 'All Finance Tasks', LayoutGrid),
       end: true,
     },
   ];
 
-  const myExpenses: NavNode[] = [
-    rename(findDestination(MY_EXPENSES_PATH), MY_EXPENSES, Wallet),
-    // Search-only employee forms; renders nothing in the sidebar.
-    group(MY_EXPENSES, Wallet, []),
-  ];
-
-  return { finance, myExpenses };
+  return { finance };
 }
 
 const nodes = buildNodes();
@@ -228,9 +237,4 @@ const nodes = buildNodes();
 /** The Finance sidebar section: dashboard, task dropdowns, and a link to every finance task. */
 export function buildFinanceNavNodes(): NavNode[] {
   return nodes.finance;
-}
-
-/** Personal expense and imprest entry for every company user, shown in the main menu. */
-export function buildMyExpensesNavNodes(): NavNode[] {
-  return nodes.myExpenses;
 }

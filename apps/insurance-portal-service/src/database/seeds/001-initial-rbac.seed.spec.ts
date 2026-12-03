@@ -1,5 +1,6 @@
 import {
   ALL_COMPANY_PERMISSION_NAMES,
+  COMPANY_FINANCE_MENU_PERMISSIONS,
   FULL_MODULE_ROLE_PERMISSIONS,
   expandSeedRolePermissions,
   unseededFullModulePermissions,
@@ -15,6 +16,81 @@ import {
 import { FinancePermissions } from '../../modules/tenant/finance/governance/finance-permissions/finance.permissions';
 
 describe('full module role permissions', () => {
+  it.each([
+    'ADMINISTRATOR',
+    'INSURANCE_ADMIN',
+    'REINSURANCE_ADMIN',
+    'BROKER_ADMIN',
+    'AGENCY_ADMIN',
+    'BANCASSURANCE_ADMIN',
+    'SERVICE_PROVIDER_ADMIN',
+  ])('seeds all company permissions for %s', async (name) => {
+    const existing = {
+      id: 'role',
+      name,
+      company_id: 'other',
+      is_system_generated: true,
+      permissions: [],
+    };
+    const repo = {
+      find: jest.fn().mockResolvedValue([existing]),
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn((role) => role),
+      save: jest.fn(async (role) => role),
+      manager: { query: jest.fn().mockResolvedValue([]) },
+    };
+    const permissions = new Map(
+      ALL_COMPANY_PERMISSION_NAMES.map((permission) => [
+        permission,
+        { id: permission, name: permission },
+      ]),
+    );
+    const seed = new InitialRbacSeeder();
+    await (seed as any).syncRoles(
+      repo,
+      [
+        {
+          name,
+          displayName: name,
+          description: '',
+          scopes: ['default_company'],
+          permissionNames: [],
+        },
+      ],
+      permissions,
+      'default',
+      'INSURANCE_COMPANY',
+    );
+    const saved = repo.save.mock.calls.find(
+      ([role]) => role.id === 'role',
+    )?.[0];
+    expect(saved.permissions.map((permission) => permission.name)).toEqual(
+      expect.arrayContaining(
+        expandSeedRolePermissions(name, ALL_COMPANY_PERMISSION_NAMES),
+      ),
+    );
+  });
+  it.each([
+    'ADMINISTRATOR',
+    'INSURANCE_ADMIN',
+    'REINSURANCE_ADMIN',
+    'BROKER_ADMIN',
+    'AGENCY_ADMIN',
+    'BANCASSURANCE_ADMIN',
+    'SERVICE_PROVIDER_ADMIN',
+  ])('grants seeded Finance menu permissions to %s', (role) => {
+    expect(expandSeedRolePermissions(role, [])).toEqual(
+      expect.arrayContaining(COMPANY_FINANCE_MENU_PERMISSIONS),
+    );
+    expect(ALL_COMPANY_PERMISSION_NAMES).toEqual(
+      expect.arrayContaining(COMPANY_FINANCE_MENU_PERMISSIONS),
+    );
+  });
+  it('does not grant Finance menu permissions to ordinary users implicitly', () => {
+    expect(expandSeedRolePermissions('USER', [])).not.toContain(
+      'finance-foundation:read',
+    );
+  });
   it.each(['ADMINISTRATOR', 'INSURANCE_ADMIN'])(
     'grants every Finance permission to %s',
     (role) => {

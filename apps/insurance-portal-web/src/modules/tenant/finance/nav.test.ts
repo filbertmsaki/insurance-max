@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
 import type { NavGroup, NavLeaf } from '@/components/layout/nav-config';
+import { canSeeNavLeaf } from '@/components/layout/nav-config';
+import type { AuthUser } from '@/types';
 import { financeDestinations, financeDirectory } from './finance-navigation';
-import { buildFinanceNavNodes, buildMyExpensesNavNodes } from './nav';
+import { buildFinanceNavNodes } from './nav';
 
-const nodes = [...buildFinanceNavNodes(), ...buildMyExpensesNavNodes()];
+const nodes = buildFinanceNavNodes();
 const leaves = nodes.flatMap((node): NavLeaf[] =>
   node.kind === 'group' ? node.children : [node],
 );
@@ -17,6 +19,33 @@ it('keeps every finance destination reachable exactly once', () => {
   expect([...paths].sort()).toEqual(
     [financeDirectory, ...financeDestinations].map((leaf) => leaf.to).sort(),
   );
+});
+
+it('uses assigned permissions for company administrator sidebar visibility', () => {
+  const admin: AuthUser = {
+    id: 'admin',
+    email: 'admin@example.com',
+    scope: 'company',
+    userType: 'COMPANY_ADMIN',
+    roles: ['ADMINISTRATOR'],
+    permissions: [],
+  };
+  const restricted = leaves.find(
+    (leaf) => leaf.to === '/apps/finance/payables',
+  )!;
+  expect(canSeeNavLeaf(admin, restricted)).toBe(false);
+  expect(
+    canSeeNavLeaf(
+      { ...admin, permissions: ['finance-foundation:read'] },
+      restricted,
+    ),
+  ).toBe(true);
+  expect(
+    canSeeNavLeaf(
+      { ...admin, scope: 'platform', permissions: ['finance-foundation:read'] },
+      restricted,
+    ),
+  ).toBe(false);
 });
 
 it('opens a Finance section with a dashboard and ends with every finance task', () => {
@@ -35,9 +64,10 @@ it('opens a Finance section with a dashboard and ends with every finance task', 
   });
 });
 
-it('shows short, flat dropdowns without nested sub-sections', () => {
+it('shows all finance destinations in sidebar dropdowns', () => {
   const visible = groups.filter((group) => sidebarLinks(group).length > 0);
   expect(visible.map((group) => group.label)).toEqual([
+    'Finance Dashboard',
     'Receivables',
     'Payables',
     'Cash & Bank',
@@ -47,19 +77,18 @@ it('shows short, flat dropdowns without nested sub-sections', () => {
     'Insurance Finance',
     'Audit & Compliance',
     'Finance Setup',
+    'My Expenses',
   ]);
-  for (const group of visible) {
-    expect(sidebarLinks(group).length).toBeLessThanOrEqual(6);
-  }
+  expect(leaves.every((leaf) => !leaf.directoryOnly)).toBe(true);
   expect(leaves.every((leaf) => leaf.subgroup === undefined)).toBe(true);
 });
 
-it('keeps create actions out of the sidebar but searchable', () => {
+it('shows create actions in the sidebar', () => {
   const actions = leaves.filter(
     (leaf) => leaf.to.includes('view=new-document') || leaf.to.endsWith('/new'),
   );
   expect(actions.length).toBeGreaterThan(0);
-  expect(actions.every((leaf) => leaf.directoryOnly)).toBe(true);
+  expect(actions.every((leaf) => !leaf.directoryOnly)).toBe(true);
 });
 
 it('keeps the previous name searchable when a link is renamed', () => {
