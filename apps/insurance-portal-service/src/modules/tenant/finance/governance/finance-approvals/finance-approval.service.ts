@@ -1,3 +1,4 @@
+import { hasBookReviewConflict } from '../../foundation/finance-setup/finance-book-review';
 import {
   BadRequestException,
   ConflictException,
@@ -297,8 +298,8 @@ export class FinanceApprovalService {
     const request = await this.request(c, token);
     await this.current(c, request, row);
     if (
-      this.conflicts(request).has(actor.naturalPersonId) ||
-      actor.subjectId === row.maker_subject_id
+      this.beneficiaries(request).has(actor.naturalPersonId) ||
+      (await hasBookReviewConflict(manager, scope.bookId, actor, row))
     )
       throw new ForbiddenException(
         'A maker or beneficiary cannot consume this inactive approval.',
@@ -513,13 +514,10 @@ export class FinanceApprovalService {
         'Inactive approval expired before completion.',
       );
   }
-  private conflicts(r: ApprovalRequest) {
-    return new Set([
-      r.maker_natural_person_id,
-      ...(r.beneficiary.mode === 'REFERENCED'
-        ? r.beneficiary.naturalPersonIds
-        : []),
-    ]);
+  private beneficiaries(r: ApprovalRequest) {
+    return new Set(
+      r.beneficiary.mode === 'REFERENCED' ? r.beneficiary.naturalPersonIds : [],
+    );
   }
   private async mandate(
     c: Context,
@@ -547,10 +545,15 @@ export class FinanceApprovalService {
       leaf.currency !== r.currency ||
       candidateAmount(leaf.max_amount, 12).units <
         candidateAmount(r.amount, 12).units ||
-      this.conflicts(r).has(leaf.natural_person_id) ||
-      this.conflicts(r).has(root.natural_person_id) ||
-      leaf.subject_id === r.maker_subject_id ||
-      root.subject_id === r.maker_subject_id
+      this.beneficiaries(r).has(leaf.natural_person_id) ||
+      this.beneficiaries(r).has(root.natural_person_id) ||
+      (leaf.delegated_from_id
+        ? [leaf, root].some(
+            (m) =>
+              m.subject_id === r.maker_subject_id ||
+              m.natural_person_id === r.maker_natural_person_id,
+          )
+        : await hasBookReviewConflict(c.manager, c.scope.bookId, actor, r))
     )
       throw new ForbiddenException(
         'Mandate identity, role, entire amount/currency or person-level segregation fails.',

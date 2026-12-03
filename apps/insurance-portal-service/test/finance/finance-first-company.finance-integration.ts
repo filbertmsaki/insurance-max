@@ -29,6 +29,79 @@ import { rehearseFinanceRestore } from '../support/finance-restore-rehearsal';
 import { approveTestBook } from '../support/finance-approved-book';
 
 describe('FIN-01 first company through first live journals', () => {
+  it(
+    'allows one appointed insurer administrator to release a book and approve premium journals',
+    () =>
+      withNewCompany(
+        async (session) => {
+          const { db, company, call, checker, customer, document } = session;
+          const [members] = await db.query(
+            "SELECT count(*)::int AS count FROM company_users WHERE company_id=$1 AND status='active'",
+            [company],
+          );
+          expect(members.count).toBe(1);
+          expect(await call(checker, 'setup/onboarding/members')).toMatchObject(
+            {
+              administratorId: checker,
+              members: [],
+            },
+          );
+          const book = await approveTestBook(session, {
+            profile: 'INSURER',
+            singleUserReview: true,
+          });
+          expect(
+            (await call(checker, 'setup?' + book.query)).viewerIdentity,
+          ).toMatchObject({ singleUserReview: true });
+          const { readiness } = await call(
+            checker,
+            'foundation/gl?' + book.query,
+          );
+          expect(readiness.blockers).toEqual([]);
+          await book.post(checker, 'foundation/gl/deployments', {
+            input: {
+              action: 'ENABLE',
+              releaseId: readiness.releaseId,
+              previousSequence: null,
+              evidence: document,
+              excludedSources: Object.fromEntries(
+                readiness.missingNative.map((source: string) => [
+                  source,
+                  'Outside the approved premium accounting test.',
+                ]),
+              ),
+            },
+          });
+          await exerciseInsurerPremium({
+            ...session,
+            ...book,
+            singleUserReview: true,
+            feeInput: { ...book.feeInput, payment_term_code: 'DUE_NOW' },
+            issue: {
+              finance_dimensions: {
+                COST_CENTRE: 'HQ',
+                BRANCH: book.branches[0].id,
+              },
+            },
+            paymentInput: {
+              customer_id: customer,
+              provider_code: 'MANUAL',
+              payment_method: 'CASH',
+              currency_code: 'TZS',
+              amount: 100,
+              payer_name: 'Customer One',
+            },
+            receiptInput: { allocation_amount: 100 },
+          });
+        },
+        true,
+        false,
+        false,
+        true,
+      ),
+    Number(process.env.FINANCE_TEST_ACCEPTANCE_TIMEOUT_MS ?? 720000),
+  );
+
   const cases = ['BROKER', 'INSURER'].flatMap((profile) => [
     {
       profile,

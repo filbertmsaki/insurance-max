@@ -39,6 +39,7 @@ const overview = z.object({
   viewerIdentity: z.object({
     subjectId: z.string().uuid(),
     naturalPersonId: z.string().uuid(),
+    singleUserReview: z.boolean().optional(),
   }),
   inventory: z.object({
     reportingEntity: z

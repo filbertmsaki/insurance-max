@@ -381,11 +381,17 @@ function StepEditor({
       evidence: [],
       dependencies: [],
     } as SetupInput);
-  const independent =
-    selected.latest &&
-    selected.latest.makerSubjectId !== overview.viewerIdentity.subjectId &&
-    selected.latest.makerNaturalPersonId !==
+  const selfReview =
+    overview.viewerIdentity.singleUserReview &&
+    selected.latest?.makerSubjectId === overview.viewerIdentity.subjectId &&
+    selected.latest?.makerNaturalPersonId ===
       overview.viewerIdentity.naturalPersonId;
+  const canReview =
+    selected.latest &&
+    (selfReview ||
+      (selected.latest.makerSubjectId !== overview.viewerIdentity.subjectId &&
+        selected.latest.makerNaturalPersonId !==
+          overview.viewerIdentity.naturalPersonId));
   const start = () => {
     const index = overview.steps.findIndex((s) => s.id === selected.id);
     setDraft({
@@ -548,7 +554,7 @@ function StepEditor({
           detail.data &&
           ((preparer && selected.latest.state === 'DRAFT') ||
             (reviewer &&
-              independent &&
+              canReview &&
               selected.latest.state === 'SUBMITTED')) && (
             <div className="finance-form-section space-y-3">
               <label className="finance-field">
@@ -579,7 +585,7 @@ function StepEditor({
                   </Button>
                 )}
               {reviewer &&
-                independent &&
+                canReview &&
                 selected.latest.state === 'SUBMITTED' && (
                   <div className="finance-form-actions">
                     <Button
@@ -595,7 +601,9 @@ function StepEditor({
                         )
                       }
                     >
-                      Record independent inactive review
+                      {selfReview
+                        ? 'Record self-review'
+                        : 'Record independent inactive review'}
                     </Button>
                     <Button
                       variant="outline"

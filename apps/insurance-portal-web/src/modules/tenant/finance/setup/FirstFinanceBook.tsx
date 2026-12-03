@@ -22,6 +22,8 @@ export function FirstFinanceBook({
       (
         await apiClient.get<{
           members: { id: string; firstName: string; lastName: string }[];
+          roles?: { name: string; displayName: string }[];
+          administratorId?: string;
           currency: string;
         }>('/tenant/finance/setup/onboarding/members')
       ).data,
@@ -36,6 +38,7 @@ export function FirstFinanceBook({
     maximum: '',
   });
   const [preparers, setPreparers] = useState<string[]>([]);
+  const [singleUserReview, setSingleUserReview] = useState(false);
   const [checkers, setCheckers] = useState<string[]>([]);
   const [currencies, setCurrencies] = useState<
     { currency: string; maximum: string }[]
@@ -51,6 +54,12 @@ export function FirstFinanceBook({
       const { maximum, ...body } = values;
       const appointment = {
         ...body,
+        ...(singleUserReview
+          ? {
+              singleUserReview: true,
+              preparerUserId: staff.data!.administratorId,
+            }
+          : {}),
         ...(preparers.length
           ? {
               additionalPreparerUserIds: preparers.filter(
@@ -96,8 +105,7 @@ export function FirstFinanceBook({
             : 'Set up the first finance book'}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          You will review and release this book. Select a different company
-          member to prepare its configuration.
+          Choose who prepares and reviews this book.
         </p>
       </div>
       <label className="finance-field">
@@ -108,7 +116,8 @@ export function FirstFinanceBook({
         Business profile{' '}
         <NativeSelect
           containerClassName="finance-select"
-          disabled={!!scope} {...field('businessProfile')}
+          disabled={!!scope}
+          {...field('businessProfile')}
         >
           <option value="">Select a business profile</option>
           {['GENERAL_INSURER', 'INSURER', 'BROKER', 'REINSURER', 'OTHER'].map(
@@ -120,20 +129,41 @@ export function FirstFinanceBook({
           )}
         </NativeSelect>
       </label>
-      <label className="finance-field">
-        Finance preparer{' '}
-        <NativeSelect
-          containerClassName="finance-select"
-          {...field('preparerUserId')}
-        >
-          <option value="">Select a member</option>
-          {staff.data?.members.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.firstName} {p.lastName}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
+      {staff.data?.administratorId && (
+        <label className="finance-field col-span-full">
+          <span>
+            <input
+              className="finance-choice-control"
+              type="checkbox"
+              checked={singleUserReview}
+              onChange={(e) => setSingleUserReview(e.target.checked)}
+            />{' '}
+            Allow me to prepare, review and approve this book
+          </span>
+          {singleUserReview && (
+            <span className="text-sm text-muted-foreground">
+              You will be appointed as the preparer and reviewer. Set the
+              journal approval rule to one reviewer if you are the only user.
+            </span>
+          )}
+        </label>
+      )}
+      {!singleUserReview && (
+        <label className="finance-field">
+          Finance preparer{' '}
+          <NativeSelect
+            containerClassName="finance-select"
+            {...field('preparerUserId')}
+          >
+            <option value="">Select a member</option>
+            {staff.data?.members.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.firstName} {p.lastName}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      )}
       <label className="finance-field">
         Appointment reference{' '}
         <Input {...field('authorityReference')} maxLength={200} />
@@ -143,11 +173,17 @@ export function FirstFinanceBook({
       </label>
       <label className="finance-field">
         Journal approval role{' '}
-        <Input
+        <NativeSelect
+          containerClassName="finance-select"
           {...field('approvalRole')}
-          placeholder="FINANCE_REVIEWER"
-          pattern="[A-Z][A-Z0-9_.:-]*"
-        />
+        >
+          <option value="">Select an approval role</option>
+          {staff.data?.roles?.map((role) => (
+            <option key={role.name} value={role.name}>
+              {role.displayName} ({role.name})
+            </option>
+          ))}
+        </NativeSelect>
       </label>
       <label className="finance-field">
         Journal approval limit ({staff.data?.currency}){' '}
@@ -278,7 +314,7 @@ export function FirstFinanceBook({
       <Button
         type="submit"
         className="col-span-full h-auto min-h-11 whitespace-normal py-2 sm:justify-self-end"
-        disabled={!staff.data || create.isPending}
+        disabled={!staff.data?.roles?.length || create.isPending}
       >
         Create draft book and appoint reviewers
       </Button>

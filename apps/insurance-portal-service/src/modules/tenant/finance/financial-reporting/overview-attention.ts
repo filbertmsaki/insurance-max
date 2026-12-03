@@ -65,10 +65,14 @@ export async function overviewAttention(
       ARRAY(SELECT l.dimensions FROM finance_journal_candidate_lines l WHERE l.candidate_id=r.candidate_id)
       FROM finance_approval_requests r JOIN finance_operating_postings p USING(candidate_id)
       WHERE r.book_id=$1 AND r.state='OPEN_INACTIVE' AND r.expires_at>now() AND p.snapshot->>'integrationMaker' IS DISTINCT FROM $2::uuid::text
+      AND ((r.maker_natural_person_id<>$2 AND r.maker_subject_id<>$5)
+        OR (r.maker_natural_person_id=$2 AND r.maker_subject_id=$5 AND finance_book_allows_self_review(r.book_id,$5,$2)))
+      AND NOT (r.beneficiary->>'mode'='REFERENCED' AND r.beneficiary->'naturalPersonIds' ? $2::uuid::text)
       AND p.snapshot->>'apEmployeePerson' IS DISTINCT FROM $2::uuid::text AND p.snapshot->>'apParty' IS DISTINCT FROM ('E:'||$6::text)
       AND NOT EXISTS(SELECT 1 FROM finance_approval_decisions v WHERE v.request_id=r.id AND (v.actor_natural_person_id=$2 OR v.represented_natural_person_id=$2))
       AND EXISTS(SELECT 1 FROM finance_approval_mandates g WHERE g.book_id=r.book_id AND g.subject_id=$5 AND g.natural_person_id=$2
         AND g.currency=r.currency AND g.max_amount>=r.amount AND g.role_code=r.subject#>>'{profile,roleCode}' AND g.state='ENABLED'
+        AND (r.maker_natural_person_id<>$2 OR g.delegated_from_id IS NULL)
         AND g.revoked_at IS NULL AND g.valid_from<=now() AND (g.valid_to IS NULL OR g.valid_to>now()))
     UNION ALL SELECT id,alias||' / '||purpose,'Collection or fiscal channel',maker,'integrations?view=channels',ARRAY[]::jsonb[] FROM finance_exchange_channels WHERE book_id=$1 AND state='PENDING'
     UNION ALL SELECT id,code,'Source registration',maker,'integrations?view=sources',ARRAY[]::jsonb[] FROM finance_exchange_sources WHERE book_id=$1 AND state='PENDING'
@@ -84,7 +88,7 @@ export async function overviewAttention(
       UNION ALL SELECT 'ASSET_'||d.kind,d.effective_date,d.currency,d.plan->>'amount',coalesce(d.plan#>>'{asset,dimensions,BRANCH}',d.input#>>'{dimensions,BRANCH}') FROM finance_fa_documents d WHERE d.id=w.id AND w.route='fixed-assets?view=review-and-history'
       UNION ALL SELECT pl.kind,pl.day,pl.currency,pl.amount::text,pl.branch WHERE pl.id IS NOT NULL
     ) control ON true
-    WHERE w.maker<>$2::uuid AND (CASE WHEN w.kind='Journal' THEN $4::boolean ELSE $3::boolean
+    WHERE (w.kind='Journal' OR w.maker<>$2::uuid) AND (CASE WHEN w.kind='Journal' THEN $4::boolean ELSE $3::boolean
       AND EXISTS(SELECT 1 FROM finance_foundation_authorities g WHERE g.book_id=$1 AND g.subject_id=$5 AND g.natural_person_id=$2 AND g.capability='REVIEW'
       AND g.revoked_at IS NULL AND g.valid_from<=now() AND (g.valid_to IS NULL OR g.valid_to>now())) END) ORDER BY w.kind,w.reference,w.id`,
           [

@@ -1,3 +1,4 @@
+import { hasBookReviewConflict } from '../../foundation/finance-setup/finance-book-review';
 import {
   ConflictException,
   ForbiddenException,
@@ -143,8 +144,7 @@ export class FinancePolicyService {
           'RETIRE',
           'NOT_APPLICABLE',
         ].includes(action) &&
-        (row.maker_subject_id === actor.subjectId ||
-          row.maker_natural_person_id === actor.naturalPersonId)
+        (await hasBookReviewConflict(manager, scope.bookId, actor, row))
       )
         throw new ForbiddenException(
           'The policy preparer cannot independently validate, approve or activate the same version, including through another login.',

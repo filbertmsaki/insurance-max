@@ -19,7 +19,10 @@ type Fixture = Pick<
   | 'db'
   | 'paymentInput'
   | 'receiptInput'
-> & { issue: { finance_dimensions: Record<string, string> } };
+> & {
+  issue: { finance_dimensions: Record<string, string> };
+  singleUserReview?: boolean;
+};
 
 export async function exerciseInsurerPremium(f: Fixture) {
   const { call, post, maker, checker, deputy, company, scope, contextPin, db } =
@@ -113,8 +116,10 @@ export async function exerciseInsurerPremium(f: Fixture) {
     post(maker, 'foundation/gl/measurements', { input }, status);
   const approve = async (id: string, hash: string) => {
     const url = 'foundation/operating-postings/' + id + '/approve';
-    await post(maker, url, { subjectHash: hash }, 403);
-    await post(deputy, url, { subjectHash: hash });
+    if (!f.singleUserReview) {
+      await post(maker, url, { subjectHash: hash }, 403);
+      await post(deputy, url, { subjectHash: hash });
+    }
     return (await post(checker, url, { subjectHash: hash })).journalId;
   };
   try {
@@ -175,10 +180,41 @@ export async function exerciseInsurerPremium(f: Fixture) {
       'CASH',
       'LRC',
     ]);
+    if (f.singleUserReview) {
+      expect(pending.selfReview).toBe(true);
+      const dashboard = await call(
+        checker,
+        'financial-reporting/dashboard?' +
+          f.query +
+          '&from=' +
+          f.today +
+          '&to=' +
+          f.today,
+      );
+      expect(dashboard.attention.approvals).toContainEqual(
+        expect.objectContaining({ id: pending.candidateId, kind: 'Journal' }),
+      );
+    }
     await approve(pending.candidateId, pending.hash);
     expect(
       (await call(maker, 'receipts/post', receiptInput)).accounting_status,
     ).toBe('POSTED');
+    if (f.singleUserReview) {
+      const decisions = await db.query(
+        `SELECT r.maker_subject_id, d.actor_subject_id
+         FROM finance_approval_requests r
+         JOIN finance_approval_decisions d ON d.request_id=r.id
+         WHERE r.candidate_id=ANY($1::uuid[]) ORDER BY r.candidate_id`,
+        [[first.id, pending.candidateId]],
+      );
+      expect(decisions).toEqual(
+        Array(2).fill({
+          maker_subject_id: maker,
+          actor_subject_id: maker,
+        }),
+      );
+      return;
+    }
     const cancelled = await premiumInvoice();
     const issuedBeforeVoid = await call(
       maker,

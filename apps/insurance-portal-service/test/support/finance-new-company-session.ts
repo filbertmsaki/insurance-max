@@ -82,6 +82,7 @@ export async function withNewCompany(
   insurer = false,
   assuranceReviewer = false,
   nativeSettlements = false,
+  singleUser = false,
 ) {
   await withFinanceTestDatabase(
     async ({ dataSource: empty }) => {
@@ -126,6 +127,8 @@ export async function withNewCompany(
           insurer,
           assuranceReviewer,
           nativeSettlements,
+          undefined,
+          singleUser,
         );
         try {
           await work(session);
@@ -352,6 +355,7 @@ export async function financeSession(
   assuranceReviewer = false,
   nativeSettlements = false,
   existingCompany?: string,
+  singleUser = false,
 ) {
   const portal = await startFinancePortal(db);
   try {
@@ -362,6 +366,7 @@ export async function financeSession(
       assuranceReviewer,
       nativeSettlements,
       existingCompany,
+      singleUser,
     );
   } catch (error) {
     await portal.app.close();
@@ -381,6 +386,7 @@ async function provisionCompany(
   assuranceReviewer: boolean,
   nativeSettlements: boolean,
   existingCompany?: string,
+  singleUser = false,
 ) {
   const companyType = insurer ? 'INSURANCE_COMPANY' : 'BROKER';
   const adminRoleName = insurer ? 'INSURANCE_ADMIN' : 'BROKER_ADMIN';
@@ -589,16 +595,18 @@ async function provisionCompany(
     "INSERT INTO customers(id,company_id,customer_no,display_name,customer_type,phone,country_code,region,district) VALUES($1,$2,'C1','Customer One','INDIVIDUAL','000000000','TZ','Dar es Salaam','Ilala')",
     [customer, company],
   );
-  for (const [user, roleName, phone] of [
-    [maker, 'FINANCE_PREPARER', '0700000000'],
-    [deputy, 'JOURNAL_REVIEWER', '0700000002'],
-    ...(assuranceReviewer
-      ? [
-          [poster, 'INDEPENDENT_POSTER', '0700000003'],
-          [auditor, 'ENGAGEMENT_READER', '0700000009'],
-        ]
-      : []),
-  ]) {
+  for (const [user, roleName, phone] of singleUser
+    ? []
+    : [
+        [maker, 'FINANCE_PREPARER', '0700000000'],
+        [deputy, 'JOURNAL_REVIEWER', '0700000002'],
+        ...(assuranceReviewer
+          ? [
+              [poster, 'INDEPENDENT_POSTER', '0700000003'],
+              [auditor, 'ENGAGEMENT_READER', '0700000009'],
+            ]
+          : []),
+      ]) {
     await db.query(
       "INSERT INTO users(id,first_name,last_name,email,phone,user_type) VALUES($1,$2,'Finance',$3,$4,'COMPANY_USER')",
       [user, roleName, roleName + '@example.invalid', phone],
@@ -763,7 +771,7 @@ async function provisionCompany(
       ),
     company,
     customer,
-    maker,
+    maker: singleUser ? checker : maker,
     checker,
     deputy,
     poster,

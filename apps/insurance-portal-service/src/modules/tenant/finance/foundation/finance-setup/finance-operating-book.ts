@@ -1,3 +1,4 @@
+import { hasBookReviewConflict } from './finance-book-review';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { FinanceJournalCandidateService } from '../../accounting/journal-entries/finance-journal-candidate.service';
@@ -236,10 +237,7 @@ export async function releaseBook(
     throw new ConflictException(
       'The opening reconciliation must use the evidence reviewed in the source population or rehearsal step.',
     );
-  if (
-    actor.naturalPersonId === release.maker_natural_person_id ||
-    actor.subjectId === release.maker_subject_id
-  )
+  if (await hasBookReviewConflict(m, ids[2], actor, release))
     throw new ForbiddenException(
       'The maker of the ledger release cannot activate the book.',
     );

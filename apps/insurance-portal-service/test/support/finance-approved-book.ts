@@ -20,6 +20,7 @@ export async function approveTestBook(
     includePriorMonth?: boolean;
     operatingJourneys?: boolean;
     additionalPreparers?: string[];
+    singleUserReview?: boolean;
   },
 ) {
   const {
@@ -43,6 +44,7 @@ export async function approveTestBook(
     planningOnly,
     reportingOnly,
     operatingJourneys,
+    singleUserReview,
   } = options;
   const insurer = profile === 'INSURER',
     basis = insurer ? 'IFRS' : 'STATUTORY';
@@ -67,6 +69,7 @@ export async function approveTestBook(
     businessProfile: profile,
     preparerUserId: maker,
     approvalRole: 'FINANCE_REVIEWER',
+    singleUserReview,
     limits: {
       TZS: reportingOnly ? '10000000000' : '25000000',
       USD: '100000',
@@ -74,9 +77,13 @@ export async function approveTestBook(
     validUntil: until,
     authorityReference: 'Board appointment 4',
     additionalPreparerUserIds: options.additionalPreparers ?? [],
-    additionalCheckerUserIds: planningOnly ? [deputy, poster] : [deputy],
+    additionalCheckerUserIds: singleUserReview
+      ? []
+      : planningOnly
+        ? [deputy, poster]
+        : [deputy],
   };
-  await call(maker, 'setup/onboarding', onboarding, 403);
+  if (!singleUserReview) await call(maker, 'setup/onboarding', onboarding, 403);
   const book = await call(checker, 'setup/onboarding', onboarding);
   await call(checker, 'setup/onboarding', onboarding, 409);
   const scope = {
@@ -112,7 +119,8 @@ export async function approveTestBook(
   expect(await call(maker, 'manual-invoice/options')).toEqual({
     ready: false,
   });
-  await call(deputy, 'manual-invoice/customers?search=C1', undefined, 403);
+  if (!singleUserReview)
+    await call(deputy, 'manual-invoice/customers?search=C1', undefined, 403);
   const held = await call(maker, 'invoices', feeInput, 409);
   expect(held.error.code).toBe('FINANCE_SETUP_REQUIRED');
   expect(
@@ -145,7 +153,7 @@ export async function approveTestBook(
     await post(maker, path + '/submit', {
       subjectHash: row.subjectHash,
     });
-    if (code === 'G04-01')
+    if (code === 'G04-01' && !singleUserReview)
       await post(
         maker,
         path + '/review',
@@ -731,7 +739,7 @@ export async function approveTestBook(
     schema: 'FINANCE_APPROVAL_PROFILE_V1',
     purpose: 'JOURNAL_CANDIDATE_ONLY',
     roleCode: 'FINANCE_REVIEWER',
-    requiredCheckers: 2,
+    requiredCheckers: singleUserReview ? 1 : 2,
     ttlSeconds: 86400,
   });
   const contract = await config('EVENT_CONTRACTS', {

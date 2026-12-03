@@ -1,3 +1,4 @@
+import { hasBookReviewConflict } from '../../foundation/finance-setup/finance-book-review';
 import {
   BadRequestException,
   ConflictException,
@@ -465,8 +466,7 @@ export class FinanceJournalCandidateService {
             'Candidate scope, hash or state differs.',
           );
         if (
-          row.maker_subject_id === c.actor.subjectId ||
-          row.maker_natural_person_id === c.actor.naturalPersonId
+          await hasBookReviewConflict(c.manager, c.scope.bookId, c.actor, row)
         )
           throw new ForbiddenException(
             'The preparer cannot validate their candidate, including through an alias.',

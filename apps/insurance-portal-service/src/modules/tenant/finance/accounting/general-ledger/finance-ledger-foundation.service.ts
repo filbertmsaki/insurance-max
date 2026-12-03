@@ -1,3 +1,4 @@
+import { hasBookReviewConflict } from '../../foundation/finance-setup/finance-book-review';
 import {
   ForbiddenException,
   ConflictException,
@@ -405,10 +406,7 @@ export class FinanceLedgerFoundationService {
           foundationFail(
             'Technical review and company-admin release approval are different decisions.',
           );
-        if (
-          d.maker_subject_id === c.actor.subjectId ||
-          d.maker_natural_person_id === c.actor.naturalPersonId
-        )
+        if (await hasBookReviewConflict(c.manager, c.ids[2], c.actor, d))
           throw new ForbiddenException(
             'The same natural person cannot prepare and review a foundation subject, including with a second login.',
           );
@@ -726,11 +724,10 @@ export class FinanceLedgerFoundationService {
         );
         if (
           !approval ||
-          candidate.maker_natural_person_id === c.actor.naturalPersonId ||
-          candidate.maker_subject_id === c.actor.subjectId
+          (await hasBookReviewConflict(c.manager, c.ids[2], c.actor, candidate))
         )
           throw new ForbiddenException(
-            'A consumed B09 validation approval and independent current ledger acceptance are required.',
+            'The journal needs completed approval and acceptance by a currently authorized reviewer.',
           );
         const component = config.allowedComponents.find(
           (a) =>
@@ -1893,7 +1890,7 @@ export class FinanceLedgerFoundationService {
       if (action === 'ENABLE') {
         await this.revalidate(c, release);
         await this.policies(c, config, 'ACTIVE');
-        if (release.maker_natural_person_id === c.actor.naturalPersonId)
+        if (await hasBookReviewConflict(c.manager, c.ids[2], c.actor, release))
           throw new ForbiddenException(
             'Release preparer cannot independently enable the ledger.',
           );

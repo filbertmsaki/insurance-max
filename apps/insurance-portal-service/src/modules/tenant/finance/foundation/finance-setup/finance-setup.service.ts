@@ -1,4 +1,8 @@
 import {
+  canSelfReviewBook,
+  hasBookReviewConflict,
+} from './finance-book-review';
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -342,8 +346,21 @@ export class FinanceSetupService {
     inventory: Awaited<ReturnType<FinanceSetupService['inventory']>>,
     checkDependencies = true,
   ) {
-    const issues = setupAnswerIssues(input),
-      a = input.answers;
+    const a = input.answers;
+    const sameBinding =
+      input.step === 'G04-02' && a.preparerBindingId === a.reviewerBindingId
+        ? inventory.people.find(
+            (p: any) => p.binding_id === a.preparerBindingId,
+          )
+        : undefined;
+    const singleUserReview = Boolean(
+      sameBinding &&
+      (await canSelfReviewBook(m, scope.bookId, {
+        subjectId: sameBinding.subject_id,
+        naturalPersonId: sameBinding.natural_person_id,
+      })),
+    );
+    const issues = setupAnswerIssues(input, singleUserReview);
     const need = (ok: unknown, message: string) => {
       if (!ok) issues.push(message);
     };
@@ -520,8 +537,9 @@ export class FinanceSetupService {
       need(
         preparer &&
           reviewer &&
-          preparer.subject_id !== reviewer.subject_id &&
-          preparer.natural_person_id !== reviewer.natural_person_id,
+          (singleUserReview ||
+            (preparer.subject_id !== reviewer.subject_id &&
+              preparer.natural_person_id !== reviewer.natural_person_id)),
         'Preparer and reviewer must be different real people, including across logins.',
       );
       for (const p of [preparer, reviewer])
@@ -961,6 +979,7 @@ export class FinanceSetupService {
           viewerIdentity: {
             subjectId: actor.subjectId,
             naturalPersonId: actor.naturalPersonId,
+            singleUserReview: await canSelfReviewBook(m, scope.bookId, actor),
           },
           inventory,
           operating: await operatingInventory(
@@ -1019,10 +1038,7 @@ export class FinanceSetupService {
           throw new ConflictException(
             'All ten current company setup reviews must be complete.',
           );
-        if (
-          final.maker_natural_person_id === actor.naturalPersonId ||
-          final.maker_subject_id === actor.subjectId
-        )
+        if (await hasBookReviewConflict(m, scope.bookId, actor, final))
           throw new ForbiddenException(
             'An independent release officer must activate the reviewed setup.',
           );
@@ -1335,7 +1351,11 @@ export class FinanceSetupService {
         const maker =
           row.maker_subject_id === actor.subjectId ||
           row.maker_natural_person_id === actor.naturalPersonId;
-        if ((submit && !maker) || (!submit && maker))
+        if (
+          (submit && !maker) ||
+          (!submit &&
+            (await hasBookReviewConflict(m, scope.bookId, actor, row)))
+        )
           throw new ForbiddenException(
             'Preparation and independent review require different natural persons.',
           );
@@ -1432,8 +1452,18 @@ export class FinanceSetupService {
     if (
       !preparer ||
       !reviewer ||
-      preparer.subject_id === reviewer.subject_id ||
-      preparer.natural_person_id === reviewer.natural_person_id
+      (await hasBookReviewConflict(
+        m,
+        scope.bookId,
+        {
+          subjectId: reviewer.subject_id,
+          naturalPersonId: reviewer.natural_person_id,
+        },
+        {
+          maker_subject_id: preparer.subject_id,
+          maker_natural_person_id: preparer.natural_person_id,
+        },
+      ))
     )
       throw new ConflictException(
         'Current independent, bounded appointment identities are required.',

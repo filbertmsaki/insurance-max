@@ -13,6 +13,7 @@ type Request = {
   hash: string;
   expired: boolean;
   maker: boolean;
+  selfReview?: boolean;
   snapshot: {
     sourceId: string;
     eventType: string;
@@ -127,7 +128,9 @@ export function OperatingPostings({
       {requests.isLoading ? (
         <p role="status">Loading accounting requests…</p>
       ) : requests.isError ? (
-        <p role="alert" className="finance-form-error">Accounting requests could not be loaded.</p>
+        <p role="alert" className="finance-form-error">
+          Accounting requests could not be loaded.
+        </p>
       ) : items.length ? (
         <>
           <label className="finance-field">
@@ -257,7 +260,9 @@ export function OperatingPostings({
                 >
                   Renew approval request
                 </Button>
-              ) : !item.expired && !item.maker && canApprove ? (
+              ) : !item.expired &&
+                (!item.maker || item.selfReview) &&
+                canApprove ? (
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
@@ -270,7 +275,7 @@ export function OperatingPostings({
                     disabled={!reason.trim() || decision.isPending}
                     onClick={() => decision.mutate({ item, action: 'approve' })}
                   >
-                    Approve journal
+                    {item.selfReview ? 'Approve my journal' : 'Approve journal'}
                   </Button>
                 </div>
               ) : null}
@@ -281,10 +286,14 @@ export function OperatingPostings({
         <p>No journals await approval.</p>
       )}
       {evidence.isError && (
-        <p role="alert" className="finance-form-error">The supporting document could not be downloaded.</p>
+        <p role="alert" className="finance-form-error">
+          The supporting document could not be downloaded.
+        </p>
       )}
       {decision.isError && (
-        <p role="alert" className="finance-form-error">{getApiErrorMessage(decision.error)}</p>
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(decision.error)}
+        </p>
       )}
       {decision.isSuccess && (
         <p role="status">

@@ -1,3 +1,4 @@
+import { hasBookReviewConflict } from '../../foundation/finance-setup/finance-book-review';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import type { FoundationActor } from './finance-ledger-foundation.service';
@@ -150,10 +151,7 @@ export async function recordGlDeployment(
     'SELECT maker_subject_id,maker_natural_person_id FROM finance_foundation_documents WHERE id=$1',
     [b.release_id],
   );
-  if (
-    release.maker_subject_id === a.subjectId ||
-    release.maker_natural_person_id === a.naturalPersonId
-  )
+  if (await hasBookReviewConflict(m, b.book_id, a, release))
     throw new ForbiddenException(
       'The release preparer cannot authorize rollout.',
     );

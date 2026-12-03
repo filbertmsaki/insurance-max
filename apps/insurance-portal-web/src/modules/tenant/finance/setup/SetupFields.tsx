@@ -136,7 +136,10 @@ function Rows({
     <fieldset className="finance-form-section space-y-3">
       <legend className="px-1 text-sm font-semibold">{label}</legend>
       {rows.map((row, index) => (
-        <div key={index} className="finance-form-item grid gap-3 sm:grid-cols-2">
+        <div
+          key={index}
+          className="finance-form-item grid gap-3 sm:grid-cols-2"
+        >
           {fields.map((f) => (
             <SetupField
               key={f.key}
@@ -605,7 +608,9 @@ export function SetupFields({
           )}
           {f(
             'reviewerBindingId',
-            'Independent company reviewer',
+            overview.viewerIdentity.singleUserReview
+              ? 'Company reviewer'
+              : 'Independent company reviewer',
             undefined,
             overview.inventory.people.map((p) => ({
               value: p.binding_id,

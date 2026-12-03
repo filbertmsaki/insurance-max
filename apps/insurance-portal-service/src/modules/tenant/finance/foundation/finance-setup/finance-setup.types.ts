@@ -130,7 +130,10 @@ export function setupInput(value: unknown): FinanceSetupInput {
 }
 
 /** Drafts may be incomplete. Submission and independent review use these same rules. */
-export function setupAnswerIssues(input: FinanceSetupInput): string[] {
+export function setupAnswerIssues(
+  input: FinanceSetupInput,
+  singleUserReview = false,
+): string[] {
   const a = input.answers,
     issues: string[] = [];
   const need = (ok: unknown, message: string) => {
@@ -160,7 +163,7 @@ export function setupAnswerIssues(input: FinanceSetupInput): string[] {
       need(
         setupUuid(a.preparerBindingId) &&
           setupUuid(a.reviewerBindingId) &&
-          a.preparerBindingId !== a.reviewerBindingId,
+          (singleUserReview || a.preparerBindingId !== a.reviewerBindingId),
         'Select different real preparer and reviewer identity bindings.',
       );
       need(

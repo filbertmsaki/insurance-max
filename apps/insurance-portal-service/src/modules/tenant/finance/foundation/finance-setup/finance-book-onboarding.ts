@@ -53,7 +53,19 @@ export async function onboardingMembers(
     AND u.status='active' AND cu.status='active' AND u.deleted_at IS NULL ORDER BY u.first_name,u.last_name,u.id`,
     [company.id, user.id],
   );
-  return { members, currency: company.default_currency };
+  const roles = await m.query(
+    `SELECT DISTINCT ON (name) name, display_name AS "displayName" FROM roles
+    WHERE (company_id::text=$1 OR (company_id IS NULL AND scope='tenant_template'))
+    AND name ~ '^[A-Z][A-Z0-9_.:-]*$'
+    ORDER BY name, (company_id IS NOT NULL) DESC, display_name`,
+    [company.id],
+  );
+  return {
+    members,
+    roles,
+    currency: company.default_currency,
+    administratorId: user.id,
+  };
 }
 export async function createAppointedBook(
   m: EntityManager,
@@ -63,6 +75,8 @@ export async function createAppointedBook(
 ) {
   if (
     !setupObject(input) ||
+    (input.singleUserReview !== undefined &&
+      typeof input.singleUserReview !== 'boolean') ||
     !setupUuid(input.preparerUserId) ||
     !setupText(input.bookCode, 50) ||
     !/^[A-Za-z0-9_-]+$/.test(input.bookCode) ||
@@ -112,7 +126,17 @@ export async function createAppointedBook(
     throw new BadRequestException(
       'Select active company members as additional journal preparers.',
     );
-  const staffIds = [user.id, input.preparerUserId, ...preparers, ...additional];
+  const singleUserReview = input.singleUserReview === true;
+  if (singleUserReview && input.preparerUserId !== user.id)
+    throw new BadRequestException(
+      'Select yourself as the preparer to enable single-user review.',
+    );
+  const staffIds = [
+    user.id,
+    ...(singleUserReview ? [] : [input.preparerUserId]),
+    ...preparers,
+    ...additional,
+  ];
   if (new Set(staffIds).size !== staffIds.length)
     throw new BadRequestException(
       'Assign each appointment to a different person.',
@@ -162,6 +186,7 @@ export async function createAppointedBook(
   for (const staff of people) {
     const releaseOfficer = staff.id === user.id;
     const reviewer = releaseOfficer || additional.includes(staff.id);
+    const soleReviewer = releaseOfficer && singleUserReview;
     const known = await m.query(
       'SELECT DISTINCT natural_person_id FROM finance_foundation_identity_bindings WHERE source_user_id=$1',
       [staff.id],
@@ -183,16 +208,26 @@ export async function createAppointedBook(
       input.authorityReference,
       input.validUntil,
     ];
-    await m.query(
+    const [binding] = await m.query(
       `INSERT INTO finance_foundation_identity_bindings(tenant_id,legal_entity_id,book_id,subject_id,natural_person_id,authority_reference,valid_from,valid_to,source_company_id,source_user_id)
-      VALUES($1,$2,$3,$4,$5,$6,statement_timestamp(),$7::date,$8,$4)`,
+      VALUES($1,$2,$3,$4,$5,$6,statement_timestamp(),$7::date,$8,$4) RETURNING id`,
       [...args, company.id],
     );
+    if (soleReviewer)
+      await m.query(
+        'INSERT INTO finance_book_self_review_appointments(book_id,binding_id) VALUES($1,$2)',
+        [book.id, binding.id],
+      );
     if (releaseOfficer || staff.id === input.preparerUserId)
       await m.query(
         `INSERT INTO finance_configuration_authorities(tenant_id,legal_entity_id,book_id,subject_id,natural_person_id,authority_reference,valid_from,valid_to,state,permission)
-      VALUES($1,$2,$3,$4,$5,$6,statement_timestamp(),$7::date,'ENABLED',$8)`,
-        [...args, reviewer ? 'REVIEW_CONFIG' : 'PREPARE_CONFIG'],
+        SELECT $1,$2,$3,$4,$5,$6,statement_timestamp(),$7::date,'ENABLED',cap FROM unnest($8::text[]) cap`,
+        [
+          ...args,
+          soleReviewer
+            ? ['PREPARE_CONFIG', 'REVIEW_CONFIG']
+            : [reviewer ? 'REVIEW_CONFIG' : 'PREPARE_CONFIG'],
+        ],
       );
     await m.query(
       `INSERT INTO finance_foundation_authorities(tenant_id,legal_entity_id,book_id,subject_id,natural_person_id,authority_reference,valid_from,valid_to,company_role,capability,limits)
@@ -201,7 +236,13 @@ export async function createAppointedBook(
         ...args,
         releaseOfficer ? 'COMPANY_ADMIN' : 'FINANCE_OPERATOR',
         releaseOfficer
-          ? ['READ', 'REVIEW', 'ACCEPT', 'RELEASE']
+          ? [
+              'READ',
+              'REVIEW',
+              'ACCEPT',
+              'RELEASE',
+              ...(soleReviewer ? ['PREPARE'] : []),
+            ]
           : reviewer
             ? ['READ', 'ACCEPT']
             : ['READ', 'PREPARE'],
@@ -214,7 +255,11 @@ export async function createAppointedBook(
       [
         ...args,
         releaseOfficer
-          ? ['VALIDATE_CANDIDATE', 'MANAGE_DRAFT_PERIOD']
+          ? [
+              'VALIDATE_CANDIDATE',
+              'MANAGE_DRAFT_PERIOD',
+              ...(soleReviewer ? ['PREPARE_CANDIDATE'] : []),
+            ]
           : reviewer
             ? ['VALIDATE_CANDIDATE']
             : ['PREPARE_CANDIDATE'],
@@ -234,5 +279,11 @@ export async function createAppointedBook(
         );
     }
   }
-  return { tenantId, legalEntityId, bookId: book.id, bookCode: input.bookCode };
+  return {
+    tenantId,
+    legalEntityId,
+    bookId: book.id,
+    bookCode: input.bookCode,
+    singleUserReview,
+  };
 }

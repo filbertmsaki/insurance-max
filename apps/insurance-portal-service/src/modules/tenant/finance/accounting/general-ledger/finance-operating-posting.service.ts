@@ -607,6 +607,8 @@ export class FinanceOperatingPostingService {
       : 'null::jsonb';
     return this.db.query(
       `SELECT p.candidate_id AS "candidateId",c.subject_hash AS hash,p.snapshot,${supplement} supplement,r.state,r.expires_at<=statement_timestamp() AS expired,r.maker_subject_id=$5 AS maker,(SELECT jsonb_agg(jsonb_build_object('account',l.account_code,'role',l.role_code,'debit',l.debit::text,'credit',l.credit::text,'dimensions',l.dimensions) ORDER BY l.line_key) FROM finance_journal_candidate_lines l WHERE l.candidate_id=c.id) lines,
+      r.maker_subject_id=$5 AND r.maker_natural_person_id=$6
+        AND finance_book_allows_self_review(p.book_id,$5,$6) AS "selfReview",
       r.subject#>>'{profile,requiredCheckers}' AS "requiredCheckers", (SELECT count(*)::int FROM finance_approval_decisions d WHERE d.request_id=r.id) AS decisions
       FROM finance_operating_postings p JOIN LATERAL(SELECT req.* FROM finance_approval_requests req WHERE req.candidate_id=p.candidate_id ORDER BY req.expires_at DESC,req.id DESC LIMIT 1) r ON true JOIN finance_journal_candidates c ON c.id=p.candidate_id
       WHERE r.state NOT IN ('REJECTED_INACTIVE','CANCELLED_INACTIVE') AND p.tenant_id=$1 AND p.legal_entity_id=$2 AND p.book_id=$3 AND p.company_id=$4 AND EXISTS(SELECT 1 FROM finance_foundation_authorities a WHERE a.tenant_id=p.tenant_id AND a.legal_entity_id=p.legal_entity_id AND a.book_id=p.book_id AND a.subject_id=$5 AND a.natural_person_id=$6 AND a.capability='READ' AND a.revoked_at IS NULL AND a.valid_from<=now() AND (a.valid_to IS NULL OR a.valid_to>now())) AND NOT EXISTS(SELECT 1 FROM finance_foundation_journals j WHERE j.candidate_id=c.id AND j.mode='LIVE') ORDER BY c.created_at,c.id`,

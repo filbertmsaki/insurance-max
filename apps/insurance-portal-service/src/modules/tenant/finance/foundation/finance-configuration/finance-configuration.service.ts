@@ -1,3 +1,4 @@
+import { hasBookReviewConflict } from '../finance-setup/finance-book-review';
 import {
   BadRequestException,
   ConflictException,
@@ -338,7 +339,7 @@ export class FinanceConfigurationService {
           expectedHash,
           'SUBMITTED',
         );
-        this.independent(actor, release);
+        await this.independent(manager, actor, release);
         if (decision === 'REVIEWED_INACTIVE') {
           await this.verifySources(
             manager,
@@ -359,7 +360,7 @@ export class FinanceConfigurationService {
               )
             : null;
           if (old) {
-            this.independent(actor, old);
+            await this.independent(manager, actor, old);
             if (
               old.kind !== release.kind ||
               old.configuration_key !== release.configuration_key ||
@@ -635,14 +636,12 @@ export class FinanceConfigurationService {
       );
     return release;
   }
-  private independent(
+  private async independent(
+    manager: EntityManager,
     actor: FinanceConfigurationActor,
     release: FinanceConfigurationRelease,
   ) {
-    if (
-      actor.subjectId.toLowerCase() === release.maker_subject_id ||
-      actor.naturalPersonId.toLowerCase() === release.maker_natural_person_id
-    )
+    if (await hasBookReviewConflict(manager, release.book_id, actor, release))
       throw new ForbiddenException(
         'The preparer cannot review their own configuration, including through an alias.',
       );
