@@ -76,7 +76,7 @@ export function CyclePage({ area }: { area: CycleArea }) {
   return (
     <main className="space-y-4">
       <PageHeader title={CYCLE_MODULES[area][0]} />
-      {books.error && <p role="alert">{getApiErrorMessage(books.error)}</p>}
+      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
       {books.isLoading && <p role="status">Loading approved books…</p>}
       {active &&
         books.data &&
@@ -165,7 +165,7 @@ function Workspace({
   const can = (name: string) =>
     permissions.includes('finance-foundation:' + name);
   if (book.isLoading) return <p role="status">Loading finance records…</p>;
-  if (!book.data) return <p role="alert">{getApiErrorMessage(book.error)}</p>;
+  if (!book.data) return <p role="alert" className="finance-form-error">{getApiErrorMessage(book.error)}</p>;
   const d = book.data;
   return (
     <>
@@ -233,7 +233,7 @@ function Workspace({
         </Panel>
       )}
       {message && <p role="status">{title(message)}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="finance-form-error">{error}</p>}
       <Registers area={area} view={view} data={d.registers ?? {}} />
       <Panel title="Document register">
         {can('review') || can('release') || can('prepare') ? (
@@ -512,7 +512,7 @@ function Form({
             }
           : CYCLE_ROLES;
       return (
-        <fieldset key={key} className="col-span-full">
+        <fieldset key={key} className="finance-form-section col-span-full space-y-3">
           <legend>Posting roles</legend>
           <Grid>
             {Object.entries(allowed).map(([k, types]) => (
@@ -541,7 +541,7 @@ function Form({
     if (key === 'components') {
       const rows = f.components ?? [{ group: '', component: '' }];
       return (
-        <fieldset key={key} className="col-span-full">
+        <fieldset key={key} className="finance-form-section col-span-full space-y-3">
           <legend>{title(key)}</legend>
           {rows.map((row: Row, i: number) => (
             <Grid key={i}>
@@ -692,7 +692,7 @@ function Form({
   };
   return (
     <form
-      className="grid gap-3"
+      className="grid min-w-0 gap-4"
       onSubmit={async (e) => {
         e.preventDefault();
         const input = { ...f };

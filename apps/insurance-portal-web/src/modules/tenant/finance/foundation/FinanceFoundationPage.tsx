@@ -19,6 +19,7 @@ import {
   type FoundationDocumentSummary,
   type FoundationDocumentKind,
 } from './api';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // No retained/previous records across user, company, membership, session or mandate changes.
 const readOptions = {
@@ -29,8 +30,6 @@ const readOptions = {
   refetchOnWindowFocus: true,
   refetchInterval: 60_000,
 } as const;
-const selectClass =
-  'w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm';
 const scopeKey = (scope: FoundationScope) => [
   scope.tenantId,
   scope.legalEntityId,
@@ -322,9 +321,9 @@ function BookReview({
             >
               Document type
             </label>
-            <select
+            <NativeSelect
               id="foundation-document-kind"
-              className={selectClass}
+              containerClassName="finance-select"
               value={kind}
               onChange={(e) => {
                 setKind(e.target.value as FoundationDocumentKind | '');
@@ -337,7 +336,7 @@ function BookReview({
                   {text}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           {!records.data ? (
             <p role="status">Loading review documents…</p>
@@ -471,9 +470,9 @@ function AuthorizedWorkspace({
             Accounting book
           </label>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <select
+            <NativeSelect
               id="foundation-book"
-              className={selectClass}
+              containerClassName="finance-select"
               value={selected ? scopeKey(selected).join('/') : ''}
               onChange={(e) => {
                 const book = scopes.data.find(
@@ -493,7 +492,7 @@ function AuthorizedWorkspace({
                   {s.entity_code} / {s.book_code}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Button
               variant="outline"
               disabled={scopes.isFetching}

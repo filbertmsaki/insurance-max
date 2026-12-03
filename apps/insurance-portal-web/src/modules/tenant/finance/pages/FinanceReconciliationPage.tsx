@@ -102,8 +102,8 @@ export function FinanceReconciliationPage() {
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Create Batch</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-3">
-          <div>
+        <CardContent className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid min-w-0 gap-1">
             <Label htmlFor="provider-code">Provider code</Label>
             <Input
               id="provider-code"
@@ -113,7 +113,7 @@ export function FinanceReconciliationPage() {
               }
             />
           </div>
-          <div>
+          <div className="grid min-w-0 gap-1">
             <Label htmlFor="statement-date">Statement date</Label>
             <Input
               id="statement-date"
@@ -122,7 +122,7 @@ export function FinanceReconciliationPage() {
               onChange={(event) => setStatementDate(event.target.value)}
             />
           </div>
-          <div>
+          <div className="grid min-w-0 gap-1">
             <Label htmlFor="currency-code">Currency</Label>
             <Input
               id="currency-code"
@@ -132,7 +132,7 @@ export function FinanceReconciliationPage() {
               }
             />
           </div>
-          <div className="md:col-span-3">
+          <div className="finance-form-actions col-span-full border-t border-slate-100 pt-3">
             <Button
               onClick={() => createMutation.mutate()}
               disabled={createMutation.isPending || !statementDate}

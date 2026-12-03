@@ -164,7 +164,7 @@ export function CashBankPage() {
         title="Cash and bank"
         description="Company accounts, cashier shifts, statements and liquidity"
       />
-      {books.error && <p role="alert">{getApiErrorMessage(books.error)}</p>}
+      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
       {active && books.data?.length ? (
         <FinanceBookWorkspace books={books.data}>
           {(s) => (
@@ -318,8 +318,8 @@ function Workspace({
           </Button>
         ))}
       </nav>
-      {error && <p role="alert">{getApiErrorMessage(error)}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert" className="finance-form-error">{getApiErrorMessage(error)}</p>}
+      {notice && <p role="status" className="finance-form-success">{notice}</p>}
       {area && prepare && (
         <section className="space-y-3 rounded border p-4">
           <Field
@@ -1007,7 +1007,7 @@ function Treasury({
           change={(v) => filters.change('currency', v)}
         />
       </div>
-      {r.error && <p role="alert">{getApiErrorMessage(r.error)}</p>}
+      {r.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(r.error)}</p>}
       {r.data && (
         <>
           <Table

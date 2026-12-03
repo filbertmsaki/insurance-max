@@ -105,7 +105,7 @@ export function Builder({
           ))}
       </Grid>
       {def.rows.map((r, i) => (
-        <fieldset key={i} className="grid gap-2 rounded border p-3">
+        <fieldset key={i} className="finance-form-item grid gap-3">
           <legend>Row {i + 1}</legend>
           <Grid>
             <Input
@@ -376,7 +376,7 @@ export function GroupForm({
           const edit = (k: keyof Member, v: string) =>
             setMembers(members.map((x, j) => (i === j ? { ...x, [k]: v } : x)));
           return (
-            <fieldset key={i} className="grid gap-2 rounded border p-3">
+            <fieldset key={i} className="finance-form-item grid gap-3">
               <legend>Entity {i + 1}</legend>
               <Grid>
                 <Select
@@ -447,7 +447,7 @@ export function GroupForm({
           </Button>
         </div>
         {eliminations.map((p, i) => (
-          <fieldset key={i} className="grid gap-2 rounded border p-3">
+          <fieldset key={i} className="finance-form-item grid gap-3">
             <legend>Reciprocal elimination {i + 1}</legend>
             <Grid>
               {(
@@ -524,7 +524,7 @@ export function GroupForm({
               adjustments.map((a, j) => (i === j ? { ...a, ...part } : a)),
             );
           return (
-            <fieldset key={i} className="grid gap-2 rounded border p-3">
+            <fieldset key={i} className="finance-form-item grid gap-3">
               <legend>Consolidation journal {i + 1}</legend>
               <Grid>
                 <Input
@@ -784,6 +784,7 @@ export function Schedules({
           </Grid>
           <label className="flex items-center gap-2">
             <input
+              className="finance-choice-control"
               type="checkbox"
               checked={autoPrepare}
               onChange={(e) => setAutoPrepare(e.target.checked)}

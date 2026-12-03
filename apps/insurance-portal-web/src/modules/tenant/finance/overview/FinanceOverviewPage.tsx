@@ -299,11 +299,11 @@ function Overview({
         />
       </Grid>
       {from > to && (
-        <p role="alert">Enter an end date on or after the start.</p>
+        <p role="alert" className="finance-form-error">Enter an end date on or after the start.</p>
       )}
       {q.isLoading && <p role="status">Loading financial figures…</p>}
       {q.error && (
-        <p role="alert">
+        <p role="alert" className="finance-form-error">
           {getApiErrorMessage(q.error)}{' '}
           <Button size="sm" onClick={() => q.refetch()}>
             Retry

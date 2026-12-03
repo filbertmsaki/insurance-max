@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { type ReportRow, FINANCIAL_REPORTS } from '@insurance-max/contracts';
 import { formatAmount, type Choice } from './report-model';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input as FormInput } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
-const field = 'w-full rounded-md border bg-background px-3 py-2 text-sm';
 export function Select({
   label,
   value,
@@ -19,10 +21,10 @@ export function Select({
   empty?: string;
 }) {
   return (
-    <label className="grid gap-1 text-sm font-medium">
+    <label className="finance-field">
       {label}
-      <select
-        className={field}
+      <NativeSelect
+        containerClassName="finance-select"
         aria-label={label}
         value={value}
         onChange={(e) => change(e.target.value)}
@@ -33,7 +35,7 @@ export function Select({
             {c.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }
@@ -51,10 +53,9 @@ export function Input({
   placeholder?: string;
 }) {
   return (
-    <label className="grid gap-1 text-sm font-medium">
+    <label className="finance-field">
       {label}
-      <input
-        className={field}
+      <FormInput
         type={type}
         value={value}
         placeholder={placeholder}
@@ -73,10 +74,9 @@ export function Memo({
   change: (s: string) => void;
 }) {
   return (
-    <label className="grid gap-1 text-sm font-medium">
+    <label className="finance-field">
       {label}
-      <textarea
-        className={field}
+      <Textarea
         rows={3}
         value={value}
         onChange={(e) => change(e.target.value)}
@@ -96,12 +96,13 @@ export function Multiple({
   choices: Choice[];
 }) {
   return (
-    <fieldset className="grid gap-1 rounded border p-2">
+    <fieldset className="finance-form-item grid gap-2">
       <legend className="text-sm font-medium">{label}</legend>
       <div className="max-h-36 overflow-y-auto">
         {choices.map((c) => (
           <label key={c.value} className="flex items-center gap-2 text-sm">
             <input
+              className="finance-choice-control"
               type="checkbox"
               checked={value.includes(c.value)}
               onChange={(e) =>
@@ -121,7 +122,7 @@ export function Multiple({
 }
 export function Grid({ children }: { children: ReactNode }) {
   return (
-    <div className="grid items-end gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {children}
     </div>
   );
@@ -134,8 +135,8 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="grid gap-4 rounded-lg border bg-card p-4">
-      <h2 className="font-semibold">{title}</h2>
+    <section className="finance-form-surface grid gap-4">
+      <h2 className="text-base font-semibold text-slate-900">{title}</h2>
       {children}
     </section>
   );

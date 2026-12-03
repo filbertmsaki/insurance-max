@@ -31,6 +31,7 @@ import {
   type Register,
   type Row,
 } from './ap-model';
+import { Input } from '@/components/ui/input';
 const endpoint = '/tenant/finance/payables';
 const modes = [
   'Register',
@@ -152,7 +153,7 @@ export function AccountsPayablePage({
             permissions={a!.permissions}
           />
         ) : books.isError ? (
-          <p role="alert">{getApiErrorMessage(books.error)}</p>
+          <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>
         ) : books.data?.length ? (
           <FinanceBookWorkspace books={books.data}>
             {(s) => (
@@ -313,7 +314,7 @@ function Work({
     }
   }
   if (reg.isError || gl.isError)
-    return <p role="alert">{getApiErrorMessage(reg.error ?? gl.error)}</p>;
+    return <p role="alert" className="finance-form-error">{getApiErrorMessage(reg.error ?? gl.error)}</p>;
   if (!reg.data || !w) return <p role="status">Loading accounts payable…</p>;
   const rows = reg.data.records;
   const choose = (id: string) => {
@@ -353,8 +354,8 @@ function Work({
           </Button>
         ))}
       </nav>
-      {cmd.isError && <p role="alert">{getApiErrorMessage(cmd.error)}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {cmd.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(cmd.error)}</p>}
+      {notice && <p role="status" className="finance-form-success">{notice}</p>}
       {tab === 'New document' &&
         companyId &&
         (permissions.includes('documents:register') ||
@@ -711,12 +712,13 @@ function Work({
                         Number(r.data.details.cashReturned) > 0 ||
                         r.data.details.bankAmount) ? (
                         <>
-                          <label>
+                          <label className="finance-field">
                             Signed bank{' '}
                             {r.kind === 'BATCH'
                               ? 'receipts by voucher ID'
                               : 'settlement receipt'}{' '}
-                            <input
+                            <Input
+                              className="finance-file"
                               type="file"
                               accept=".json"
                               onChange={(e) => U(e.target.files?.[0])}
@@ -751,9 +753,9 @@ function Work({
                 <Values value={historyQuery.data} />
               )}{' '}
               {historyQuery.isError && (
-                <p role="alert">{getApiErrorMessage(historyQuery.error)}</p>
+                <p role="alert" className="finance-form-error">{getApiErrorMessage(historyQuery.error)}</p>
               )}
-              {fileError && <p role="alert">{fileError}</p>}
+              {fileError && <p role="alert" className="finance-form-error">{fileError}</p>}
               {result !== undefined && (
                 <>
                   <Values value={result} />
@@ -848,7 +850,7 @@ function Reports({
         <Field label="Statement from" value={from} type="date" change={F} />
         <Field label="As of" value={to} type="date" change={T} />
       </div>
-      {data.isError && <p role="alert">{getApiErrorMessage(data.error)}</p>}
+      {data.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(data.error)}</p>}
       {r && (
         <>
           <h2>Statement · {currency}</h2>

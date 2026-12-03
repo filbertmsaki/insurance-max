@@ -7,6 +7,8 @@ import { useMutation } from '@tanstack/react-query';
 import { apiClient } from '@/modules/shared/api/client';
 import { Button } from '@/components/ui/button';
 import type { SetupOverview } from './api';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type Company = SetupOverview['inventory']['company'];
 
@@ -109,10 +111,9 @@ export function CompanyLegalRecords({
             finance setup may need to be reviewed again.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">
+            <label className="finance-field">
               Company name
-              <input
-                className="mt-1 block w-full rounded border px-3 py-2"
+              <Input
                 required
                 maxLength={120}
                 value={form.name}
@@ -122,10 +123,9 @@ export function CompanyLegalRecords({
             {jurisdiction === 'TZ' && (
               <>
                 {profile.licensing !== 'OUTSIDE_REGULATED_ACTIVITY' && (
-                  <label className="text-sm">
+                  <label className="finance-field">
                     TIRA licence number
-                    <input
-                      className="mt-1 block w-full rounded border px-3 py-2"
+                    <Input
                       maxLength={100}
                       value={form.licence}
                       onChange={(e) =>
@@ -136,10 +136,9 @@ export function CompanyLegalRecords({
                 )}
                 {(profile.licensing !== 'FOREIGN_ACCREDITATION' ||
                   profile.localTaxRegistration === 'REGISTERED') && (
-                  <label className="text-sm">
+                  <label className="finance-field">
                     TIN
-                    <input
-                      className="mt-1 block w-full rounded border px-3 py-2"
+                    <Input
                       maxLength={100}
                       value={form.tin}
                       onChange={(e) =>
@@ -150,10 +149,9 @@ export function CompanyLegalRecords({
                 )}
                 {(!profile.registry ||
                   ['BRELA', 'BRELA_AND_BPRA'].includes(profile.registry)) && (
-                  <label className="text-sm">
+                  <label className="finance-field">
                     BRELA registration number
-                    <input
-                      className="mt-1 block w-full rounded border px-3 py-2"
+                    <Input
                       maxLength={100}
                       value={form.registration}
                       onChange={(e) =>
@@ -176,10 +174,9 @@ export function CompanyLegalRecords({
               </p>
               {profile.licensing !== 'OUTSIDE_REGULATED_ACTIVITY' &&
                 licenceFields.map(([key, label, type]) => (
-                  <label key={key} className="block text-sm">
+                  <label key={key} className="finance-field">
                     {label}
-                    <input
-                      className="mt-1 block w-full rounded border p-2"
+                    <Input
                       type={type}
                       value={licenceFieldsForm[key]}
                       onChange={(e) =>
@@ -210,11 +207,11 @@ export function CompanyLegalRecords({
                   )
                     .filter((f) => f.group === group)
                     .map((f) => (
-                      <label key={f.key} className="text-sm">
+                      <label key={f.key} className="finance-field">
                         {f.label}
                         {f.options ? (
-                          <select
-                            className="mt-1 block w-full rounded border p-2"
+                          <NativeSelect
+                            containerClassName="finance-select"
                             value={profile[f.key] ?? ''}
                             onChange={(e) =>
                               setProfile({
@@ -229,10 +226,9 @@ export function CompanyLegalRecords({
                                 {v.replaceAll('_', ' ')}
                               </option>
                             ))}
-                          </select>
+                          </NativeSelect>
                         ) : (
-                          <input
-                            className="mt-1 block w-full rounded border p-2"
+                          <Input
                             type={f.date ? 'date' : 'text'}
                             maxLength={f.max ?? 500}
                             value={profile[f.key] ?? ''}
@@ -261,7 +257,7 @@ export function CompanyLegalRecords({
             </p>
           )}
           {save.isError && (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className="finance-form-error">
               Could not save company details. Check your access and try again.
             </p>
           )}

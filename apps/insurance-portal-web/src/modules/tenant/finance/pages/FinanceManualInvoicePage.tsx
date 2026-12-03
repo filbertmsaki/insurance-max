@@ -9,6 +9,7 @@ import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { financeApi, type ManualInvoiceCustomer } from '../api';
 import { amountLabel } from '../payables/ap-export';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const newLine = () => ({
   id: crypto.randomUUID(),
@@ -120,8 +121,6 @@ function ManualInvoiceForm() {
     setLines((rows) =>
       rows.map((line) => (line.id === id ? { ...line, [field]: value } : line)),
     );
-  const selectClass =
-    'block h-10 w-full rounded-md border bg-white px-3 text-sm';
   return (
     <section className="max-w-4xl space-y-4">
       <PageHeader
@@ -144,7 +143,7 @@ function ManualInvoiceForm() {
       ) : options.isPending ? (
         <p role="status">Loading invoice settings…</p>
       ) : options.error ? (
-        <p role="alert">{getApiErrorMessage(options.error)}</p>
+        <p role="alert" className="finance-form-error">{getApiErrorMessage(options.error)}</p>
       ) : !book ? (
         <div role="status">
           <p>
@@ -158,13 +157,13 @@ function ManualInvoiceForm() {
         </div>
       ) : (
         <form
-          className="space-y-5 rounded-lg border bg-white p-4"
+          className="finance-form-surface space-y-5"
           onSubmit={(event) => {
             event.preventDefault();
             if (valid && !save.isPending) save.mutate();
           }}
         >
-          <fieldset disabled={save.isPending} className="space-y-5">
+          <fieldset disabled={save.isPending} className="min-w-0 space-y-5">
             {customer ? (
               <div>
                 <p>
@@ -187,7 +186,7 @@ function ManualInvoiceForm() {
               </div>
             ) : (
               <div>
-                <label className="block text-sm font-medium">
+                <label className="finance-field">
                   Find customer
                   <Input
                     type="search"
@@ -197,7 +196,7 @@ function ManualInvoiceForm() {
                   />
                 </label>
                 {customers.error && (
-                  <p role="alert">{getApiErrorMessage(customers.error)}</p>
+                  <p role="alert" className="finance-form-error">{getApiErrorMessage(customers.error)}</p>
                 )}
                 {term === search.trim() &&
                   term.length >= 2 &&
@@ -206,11 +205,12 @@ function ManualInvoiceForm() {
                   ) : customers.data?.length === 0 ? (
                     <p role="status">No matching customers.</p>
                   ) : (
-                    <ul>
+                    <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
                       {customers.data?.map((option) => (
                         <li key={option.id}>
                           <Button
-                            variant="link"
+                            variant="ghost"
+                            className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left"
                             type="button"
                             onClick={() => select(option)}
                           >
@@ -223,22 +223,22 @@ function ManualInvoiceForm() {
               </div>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
-              <label>
+              <label className="finance-field">
                 Currency
-                <select
-                  className={selectClass}
+                <NativeSelect
+                  containerClassName="finance-select"
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
                 >
                   {Object.keys(book.scales).map((code) => (
                     <option key={code}>{code}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
-              <label>
+              <label className="finance-field">
                 Payment terms
-                <select
-                  className={selectClass}
+                <NativeSelect
+                  containerClassName="finance-select"
                   value={paymentTerm}
                   onChange={(e) => setPaymentTerm(e.target.value)}
                 >
@@ -248,18 +248,18 @@ function ManualInvoiceForm() {
                       {t.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             </div>
             {lines.map((line, i) => (
               <fieldset
                 key={line.id}
-                className="grid gap-2 border-t pt-2 sm:grid-cols-[2fr_1fr_1fr_auto]"
+                className="finance-form-item grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
               >
                 <legend className="text-sm font-semibold">
                   Invoice line {i + 1}
                 </legend>
-                <label>
+                <label className="finance-field">
                   Description
                   <Input
                     required
@@ -270,7 +270,7 @@ function ManualInvoiceForm() {
                     }
                   />
                 </label>
-                <label>
+                <label className="finance-field">
                   Quantity
                   <Input
                     required
@@ -283,7 +283,7 @@ function ManualInvoiceForm() {
                     }
                   />
                 </label>
-                <label>
+                <label className="finance-field">
                   Unit price ({currency})
                   <Input
                     required
@@ -316,10 +316,10 @@ function ManualInvoiceForm() {
             >
               Add line
             </Button>
-            <p className="font-semibold">
+            <p className="finance-form-section font-semibold tabular-nums">
               Total {currency} {amountLabel(total.toFixed(scale))}
             </p>
-            {save.error && <p role="alert">{getApiErrorMessage(save.error)}</p>}
+            {save.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(save.error)}</p>}
             <Button type="submit" disabled={!valid || save.isPending}>
               {save.isPending ? 'Saving…' : 'Save draft invoice'}
             </Button>

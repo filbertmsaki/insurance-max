@@ -7,6 +7,7 @@ import type { FoundationScope } from '../foundation/api';
 
 import { setupApi } from './api';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
+import { Input } from '@/components/ui/input';
 type Request = {
   candidateId: string;
   hash: string;
@@ -126,13 +127,12 @@ export function OperatingPostings({
       {requests.isLoading ? (
         <p role="status">Loading accounting requests…</p>
       ) : requests.isError ? (
-        <p role="alert">Accounting requests could not be loaded.</p>
+        <p role="alert" className="finance-form-error">Accounting requests could not be loaded.</p>
       ) : items.length ? (
         <>
-          <label>
+          <label className="finance-field">
             Decision reason{' '}
-            <input
-              className="rounded border p-2"
+            <Input
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               maxLength={2000}
@@ -281,10 +281,10 @@ export function OperatingPostings({
         <p>No journals await approval.</p>
       )}
       {evidence.isError && (
-        <p role="alert">The supporting document could not be downloaded.</p>
+        <p role="alert" className="finance-form-error">The supporting document could not be downloaded.</p>
       )}
       {decision.isError && (
-        <p role="alert">{getApiErrorMessage(decision.error)}</p>
+        <p role="alert" className="finance-form-error">{getApiErrorMessage(decision.error)}</p>
       )}
       {decision.isSuccess && (
         <p role="status">

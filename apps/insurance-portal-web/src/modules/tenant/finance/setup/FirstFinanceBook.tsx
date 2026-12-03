@@ -4,6 +4,8 @@ import { apiClient } from '@/modules/shared/api/client';
 import { Button } from '@/components/ui/button';
 
 import type { FoundationScope } from '../foundation/api';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 
 export function FirstFinanceBook({
   identity,
@@ -77,7 +79,7 @@ export function FirstFinanceBook({
   });
   return (
     <form
-      className="grid max-w-xl gap-3 rounded border p-4"
+      className="finance-form-surface grid w-full max-w-4xl items-end gap-4 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
         const codes = [
@@ -87,22 +89,27 @@ export function FirstFinanceBook({
         if (new Set(codes).size === codes.length) create.mutate();
       }}
     >
-      <h2 className="font-semibold">
-        {scope
-          ? 'Set up another book for ' + scope.entity_code
-          : 'Set up the first finance book'}
-      </h2>
-      <p>
-        You will review and release this book. Select a different company member
-        to prepare its configuration.
-      </p>
-      <label>
+      <div className="col-span-full">
+        <h2 className="text-base font-semibold text-slate-900">
+          {scope
+            ? 'Set up another book for ' + scope.entity_code
+            : 'Set up the first finance book'}
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          You will review and release this book. Select a different company
+          member to prepare its configuration.
+        </p>
+      </div>
+      <label className="finance-field">
         {scope ? 'Code for the new book' : 'Book code'}{' '}
-        <input {...field('bookCode')} maxLength={50} />
+        <Input {...field('bookCode')} maxLength={50} />
       </label>
-      <label>
+      <label className="finance-field">
         Business profile{' '}
-        <select disabled={!!scope} {...field('businessProfile')}>
+        <NativeSelect
+          containerClassName="finance-select"
+          disabled={!!scope} {...field('businessProfile')}
+        >
           <option value="">Select a business profile</option>
           {['GENERAL_INSURER', 'INSURER', 'BROKER', 'REINSURER', 'OTHER'].map(
             (p) => (
@@ -111,39 +118,42 @@ export function FirstFinanceBook({
               </option>
             ),
           )}
-        </select>
+        </NativeSelect>
       </label>
-      <label>
+      <label className="finance-field">
         Finance preparer{' '}
-        <select {...field('preparerUserId')}>
+        <NativeSelect
+          containerClassName="finance-select"
+          {...field('preparerUserId')}
+        >
           <option value="">Select a member</option>
           {staff.data?.members.map((p) => (
             <option key={p.id} value={p.id}>
               {p.firstName} {p.lastName}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
-      <label>
+      <label className="finance-field">
         Appointment reference{' '}
-        <input {...field('authorityReference')} maxLength={200} />
+        <Input {...field('authorityReference')} maxLength={200} />
       </label>
-      <label>
-        Appointment ends before <input type="date" {...field('validUntil')} />
+      <label className="finance-field">
+        Appointment ends before <Input type="date" {...field('validUntil')} />
       </label>
-      <label>
+      <label className="finance-field">
         Journal approval role{' '}
-        <input
+        <Input
           {...field('approvalRole')}
           placeholder="FINANCE_REVIEWER"
           pattern="[A-Z][A-Z0-9_.:-]*"
         />
       </label>
-      <label>
+      <label className="finance-field">
         Journal approval limit ({staff.data?.currency}){' '}
-        <input {...field('maximum')} inputMode="decimal" />
+        <Input {...field('maximum')} inputMode="decimal" />
       </label>
-      <fieldset className="space-y-2">
+      <fieldset className="finance-form-section col-span-full space-y-2">
         <legend>Additional journal preparers</legend>
         {staff.data?.members
           .filter(
@@ -152,6 +162,7 @@ export function FirstFinanceBook({
           .map((p) => (
             <label className="block" key={p.id}>
               <input
+                className="finance-choice-control"
                 type="checkbox"
                 checked={preparers.includes(p.id)}
                 onChange={(e) =>
@@ -166,7 +177,7 @@ export function FirstFinanceBook({
             </label>
           ))}
       </fieldset>
-      <fieldset className="space-y-2">
+      <fieldset className="finance-form-section col-span-full space-y-2">
         <legend>Additional journal reviewers</legend>
         {staff.data?.members
           .filter(
@@ -175,6 +186,7 @@ export function FirstFinanceBook({
           .map((p) => (
             <label className="block" key={p.id}>
               <input
+                className="finance-choice-control"
                 type="checkbox"
                 checked={checkers.includes(p.id)}
                 onChange={(e) =>
@@ -190,10 +202,13 @@ export function FirstFinanceBook({
           ))}
       </fieldset>
       {currencies.map((c, i) => (
-        <div className="flex gap-2" key={i}>
-          <label>
+        <div
+          className="finance-form-item col-span-full grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+          key={i}
+        >
+          <label className="finance-field">
             Currency{' '}
-            <input
+            <Input
               required
               pattern="[A-Z]{3}"
               maxLength={3}
@@ -209,9 +224,9 @@ export function FirstFinanceBook({
               }
             />
           </label>
-          <label>
+          <label className="finance-field">
             Approval limit{' '}
-            <input
+            <Input
               required
               inputMode="decimal"
               value={c.maximum}
@@ -227,6 +242,7 @@ export function FirstFinanceBook({
           <Button
             type="button"
             variant="outline"
+            className="sm:justify-self-start"
             onClick={() => setCurrencies(currencies.filter((_, n) => n !== i))}
           >
             Remove currency
@@ -236,6 +252,7 @@ export function FirstFinanceBook({
       <Button
         type="button"
         variant="outline"
+        className="col-span-full justify-self-start"
         onClick={() =>
           setCurrencies([...currencies, { currency: '', maximum: '' }])
         }
@@ -243,7 +260,7 @@ export function FirstFinanceBook({
         Add currency limit
       </Button>
       {(create.isError || staff.isError) && (
-        <p role="alert">
+        <p role="alert" className="finance-form-error col-span-full">
           {String(
             (create.error ?? staff.error) instanceof Error
               ? (create.error ?? staff.error)?.message
@@ -253,8 +270,16 @@ export function FirstFinanceBook({
       )}
       {new Set([staff.data?.currency, ...currencies.map((c) => c.currency)])
         .size <
-        currencies.length + 1 && <p role="alert">Enter each currency once.</p>}
-      <Button type="submit" disabled={!staff.data || create.isPending}>
+        currencies.length + 1 && (
+        <p role="alert" className="finance-form-error col-span-full">
+          Enter each currency once.
+        </p>
+      )}
+      <Button
+        type="submit"
+        className="col-span-full h-auto min-h-11 whitespace-normal py-2 sm:justify-self-end"
+        disabled={!staff.data || create.isPending}
+      >
         Create draft book and appoint reviewers
       </Button>
     </form>

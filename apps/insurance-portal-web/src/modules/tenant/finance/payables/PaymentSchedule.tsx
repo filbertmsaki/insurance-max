@@ -74,6 +74,7 @@ export function PaymentSchedule({
       <h2 className="font-semibold">Open bills eligible for payment</h2>
       <label>
         <input
+          className="finance-choice-control"
           type="checkbox"
           checked={discounts}
           onChange={(e) => {
@@ -83,7 +84,7 @@ export function PaymentSchedule({
         />{' '}
         Include bills eligible for early payment discounts
       </label>
-      {due.isError && <p role="alert">{getApiErrorMessage(due.error)}</p>}
+      {due.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(due.error)}</p>}
       {due.data?.length === 0 && (
         <p>No unreserved bills are due for this selection.</p>
       )}
@@ -94,6 +95,7 @@ export function PaymentSchedule({
         >
           <label>
             <input
+              className="finance-choice-control"
               type="checkbox"
               disabled={!prepare}
               checked={!!selection[r.id]}
@@ -148,7 +150,7 @@ export function PaymentSchedule({
         </p>
       )}
       {schedule.isError && (
-        <p role="alert">{getApiErrorMessage(schedule.error)}</p>
+        <p role="alert" className="finance-form-error">{getApiErrorMessage(schedule.error)}</p>
       )}
     </section>
   );

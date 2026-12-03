@@ -503,6 +503,7 @@ export function GlProgramForm({ w, canPrepare, canReview, busy, send }: Props) {
               )}
               <label>
                 <input
+                  className="finance-choice-control"
                   type="checkbox"
                   checked={item.resolved}
                   onChange={(e) =>

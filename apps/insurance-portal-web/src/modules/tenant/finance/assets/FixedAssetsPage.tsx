@@ -87,7 +87,7 @@ export function FixedAssetsPage() {
         title="Fixed assets"
         description="Asset register, depreciation and lease accounting"
       />
-      {books.error && <p role="alert">{getApiErrorMessage(books.error)}</p>}
+      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
       {active && books.data?.length ? (
         <FinanceBookWorkspace books={books.data}>
           {(s) => (
@@ -207,9 +207,9 @@ function Workspace({
         ))}
       </nav>
       {mutation.error && (
-        <p role="alert">{getApiErrorMessage(mutation.error)}</p>
+        <p role="alert" className="finance-form-error">{getApiErrorMessage(mutation.error)}</p>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status" className="finance-form-success">{notice}</p>}
       {tab === 'Asset register' && (
         <>
           <div className="grid gap-3 md:grid-cols-3">
@@ -795,6 +795,7 @@ function Depreciation({
           {eligible.map((x) => (
             <label key={x.code} className="mr-4 inline-flex gap-2">
               <input
+                className="finance-choice-control"
                 type="checkbox"
                 checked={codes.includes(x.code)}
                 onChange={(e) =>
@@ -883,9 +884,9 @@ function Reports({
         )}
       </div>
       {from > to && (
-        <p role="alert">Choose an end date on or after the start.</p>
+        <p role="alert" className="finance-form-error">Choose an end date on or after the start.</p>
       )}
-      {report.error && <p role="alert">{getApiErrorMessage(report.error)}</p>}
+      {report.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(report.error)}</p>}
       {r && (
         <>
           <Table

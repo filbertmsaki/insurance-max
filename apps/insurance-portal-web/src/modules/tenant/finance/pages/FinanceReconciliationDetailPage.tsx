@@ -178,6 +178,7 @@ export function FinanceReconciliationDetailPage() {
             batch.
           </p>
           <Textarea
+            aria-label="Statement lines to import"
             value={payload}
             onChange={(event) => setPayload(event.target.value)}
             className="min-h-48 font-mono text-xs"

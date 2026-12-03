@@ -52,7 +52,7 @@ export function FinancialReportingPage() {
         title="Financial reporting"
         description="Statements, disclosures and supporting reports from the posted ledger"
       />
-      {books.error && <p role="alert">{getApiErrorMessage(books.error)}</p>}
+      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
       {books.isLoading && <p role="status">Loading authorized books…</p>}
       {active &&
         books.data &&
@@ -326,7 +326,7 @@ function Workspace({
     }
   }
   if (workspace.error)
-    return <p role="alert">{getApiErrorMessage(workspace.error)}</p>;
+    return <p role="alert" className="finance-form-error">{getApiErrorMessage(workspace.error)}</p>;
   if (!w) return <p role="status">Loading financial reporting…</p>;
   const templates = versions(
     w.documents.filter((v) => v.kind === 'TEMPLATE' && v.state === 'APPROVED'),
@@ -373,7 +373,7 @@ function Workspace({
           {error}
         </p>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status" className="finance-form-success">{notice}</p>}
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         {activeView === 'mapping' && canPrepare && (
           <MappingForm w={w} save={save} load={load} />
@@ -390,7 +390,7 @@ function Workspace({
               choices={versions(w.documents)}
             />
             {evidence.error && (
-              <p role="alert">{getApiErrorMessage(evidence.error)}</p>
+              <p role="alert" className="finance-form-error">{getApiErrorMessage(evidence.error)}</p>
             )}
             {evidence.data && (
               <>
@@ -536,12 +536,12 @@ function Workspace({
               </p>
             )}
             {doc && !selected && (
-              <p role="alert">
+              <p role="alert" className="finance-form-error">
                 This statement version is unavailable in the selected book.
               </p>
             )}
             {report.error && showReport && (
-              <p role="alert">{getApiErrorMessage(report.error)}</p>
+              <p role="alert" className="finance-form-error">{getApiErrorMessage(report.error)}</p>
             )}
             {report.isFetching && <p role="status">Reading report…</p>}
             {showReport && report.data && (
@@ -631,7 +631,7 @@ function Workspace({
               Close journal detail
             </Button>
             {journal.error && (
-              <p role="alert">{getApiErrorMessage(journal.error)}</p>
+              <p role="alert" className="finance-form-error">{getApiErrorMessage(journal.error)}</p>
             )}
             {journal.data && (
               <Figures

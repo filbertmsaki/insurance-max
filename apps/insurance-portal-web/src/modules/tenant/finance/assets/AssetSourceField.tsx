@@ -88,7 +88,7 @@ export function AssetSourceField({
             ].join(' · '),
           }))}
       />
-      {query.error && <p role="alert">{getApiErrorMessage(query.error)}</p>}
+      {query.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(query.error)}</p>}
       {(page > 0 || rows.length === 80) && (
         <div className="flex gap-2">
           <Button

@@ -50,7 +50,7 @@ export function GeneralLedgerWorkspace() {
   });
   if (!ready) return null;
   if (scopes.isError)
-    return <p role="alert">The accounting books could not be loaded.</p>;
+    return <p role="alert" className="finance-form-error">The accounting books could not be loaded.</p>;
   if (!scopes.data?.length)
     return scopes.isLoading ? (
       <p role="status">Loading books…</p>
@@ -628,8 +628,8 @@ function BookWorkspace({
           )}
         </section>
       )}
-      {notice && <p role="status">{notice}</p>}
-      {update.isError && <p role="alert">{getApiErrorMessage(update.error)}</p>}
+      {notice && <p role="status" className="finance-form-success">{notice}</p>}
+      {update.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(update.error)}</p>}
     </div>
   );
 }

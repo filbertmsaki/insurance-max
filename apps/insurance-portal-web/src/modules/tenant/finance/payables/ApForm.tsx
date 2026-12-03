@@ -187,6 +187,7 @@ export function ApForm({
       return (
         <label key={key} className="flex items-center gap-2">
           <input
+            className="finance-choice-control"
             type="checkbox"
             checked={!!d[key]}
             onChange={(e) => detail(key, e.target.checked)}
@@ -226,10 +227,10 @@ export function ApForm({
       ? d[key]
       : [];
     return (
-      <fieldset className="space-y-2 rounded border p-3">
+      <fieldset className="finance-form-section space-y-3">
         <legend>{key === 'lines' ? 'Document lines' : title(key)}</legend>
         {rows.map((row, i) => (
-          <div className="flex flex-wrap items-end gap-2" key={i}>
+          <div className="finance-form-item grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3" key={i}>
             {cols.map((col) => (
               <Field
                 key={col}
@@ -254,6 +255,7 @@ export function ApForm({
             <Button
               type="button"
               variant="outline"
+              className="sm:justify-self-start"
               onClick={() =>
                 detail(
                   key,
@@ -642,7 +644,7 @@ export function ApForm({
         })}
       {kind === 'RECONCILIATION' && table('lines', ['reference', 'amount'])}
       {kind === 'BATCH' && (
-        <fieldset>
+        <fieldset className="finance-form-section space-y-2">
           <legend>Approved vouchers due by the batch date</legend>
           {records
             .filter(
@@ -655,6 +657,7 @@ export function ApForm({
             .map((r) => (
               <label className="block" key={r.id}>
                 <input
+                  className="finance-choice-control"
                   type="checkbox"
                   checked={(d.payments ?? []).includes(r.id)}
                   onChange={(e) =>

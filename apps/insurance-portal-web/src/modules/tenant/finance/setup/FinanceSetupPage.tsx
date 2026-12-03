@@ -34,6 +34,9 @@ import { CompanyLegalRecords } from './CompanyLegalRecords';
 import { OperatingBook } from './OperatingBook';
 import { LedgerSetupDocuments } from './LedgerSetupDocuments';
 import { AllocationReview } from './AllocationReview';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 
 const readOptions = {
   retry: false,
@@ -43,8 +46,6 @@ const readOptions = {
   refetchOnWindowFocus: true,
   refetchInterval: 60_000,
 } as const;
-const control =
-  'w-full rounded-md border border-slate-300 bg-white p-2 text-sm';
 const label = (s: string) =>
   s.replaceAll('_', ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
 const stepGuidance: Record<string, string> = {
@@ -194,10 +195,10 @@ function Evidence({
     (d) => d.status === 'AVAILABLE' && d.version_status === 'AVAILABLE',
   );
   return (
-    <fieldset className="space-y-3 rounded border p-3">
+    <fieldset className="finance-form-section space-y-3">
       <legend className="px-1 font-semibold">Supporting evidence</legend>
       {downloadError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="finance-form-error">
           The exact evidence file is unavailable or has changed. Refresh the
           supporting document before reviewing.
         </p>
@@ -243,10 +244,10 @@ function Evidence({
       )}
       {!disabled && available.length > 0 && (
         <>
-          <label className="block text-sm">
+          <label className="finance-field">
             Available company evidence
-            <select
-              className={control}
+            <NativeSelect
+              containerClassName="finance-select"
               value={selectedDocument}
               onChange={(e) => setDocument(e.target.value)}
             >
@@ -256,12 +257,12 @@ function Evidence({
                   {d.title ?? 'Document'} / version {d.version_number}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
-          <label className="block text-sm">
+          <label className="finance-field">
             Evidence purpose
-            <select
-              className={control}
+            <NativeSelect
+              containerClassName="finance-select"
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
             >
@@ -295,7 +296,7 @@ function Evidence({
                   {label(p)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <Button
             type="button"
@@ -505,15 +506,14 @@ function StepEditor({
                   Save your progress now. You can submit it for review when the
                   required information is complete.
                 </p>
-                <label className="block text-sm font-medium">
+                <label className="finance-field">
                   Reason for this change
-                  <textarea
-                    className={control}
+                  <Textarea
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                   />
                 </label>
-                <div className="flex gap-2">
+                <div className="finance-form-actions">
                   <Button
                     disabled={!reason.trim()}
                     onClick={() =>
@@ -550,11 +550,10 @@ function StepEditor({
             (reviewer &&
               independent &&
               selected.latest.state === 'SUBMITTED')) && (
-            <div className="space-y-3 rounded border p-3">
-              <label className="block text-sm font-medium">
+            <div className="finance-form-section space-y-3">
+              <label className="finance-field">
                 Decision reason
-                <textarea
-                  className={control}
+                <Textarea
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 />
@@ -582,7 +581,7 @@ function StepEditor({
               {reviewer &&
                 independent &&
                 selected.latest.state === 'SUBMITTED' && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="finance-form-actions">
                     <Button
                       disabled={!reason.trim()}
                       onClick={() =>
@@ -725,10 +724,10 @@ function Configurations({
           )}
           {(canPrepare || permissions.includes(POLICY_PREPARE)) && (
             <>
-              <label className="block text-sm">
+              <label className="finance-field">
                 Prepared file type
-                <select
-                  className={control}
+                <NativeSelect
+                  containerClassName="finance-select"
                   value={kind}
                   onChange={(e) => {
                     setKind(e.target.value as typeof kind);
@@ -740,13 +739,13 @@ function Configurations({
                     Accounting configuration
                   </option>
                   <option value="policy">Accounting policy</option>
-                </select>
+                </NativeSelect>
               </label>
-              <label className="block text-sm">
+              <label className="finance-field">
                 Prepared review file
-                <input
+                <Input
                   aria-label="Prepared review file"
-                  className={control}
+                  className="finance-file"
                   type="file"
                   accept=".json,application/json"
                   onChange={async (e) => {
@@ -776,7 +775,7 @@ function Configurations({
                 />
               </label>
               {error && (
-                <p role="alert" className="text-red-700">
+                <p role="alert" className="finance-form-error">
                   {error}
                 </p>
               )}
@@ -788,10 +787,9 @@ function Configurations({
                   </div>
                 </details>
               )}
-              <label className="block text-sm">
+              <label className="finance-field">
                 Preparation or review reason
-                <textarea
-                  className={control}
+                <Textarea
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 />
@@ -821,10 +819,10 @@ function Configurations({
               </Button>
             </>
           )}
-          <label className="block text-sm">
+          <label className="finance-field">
             Recorded accounting configuration
-            <select
-              className={control}
+            <NativeSelect
+              containerClassName="finance-select"
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
             >
@@ -835,7 +833,7 @@ function Configurations({
                   {c.state}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {detail.isError && <ErrorBox error={detail.error} />}{' '}
           {detail.data && (
@@ -850,10 +848,9 @@ function Configurations({
                 </div>
               </details>
               {(canPrepare || canReview) && (
-                <label className="block text-sm">
+                <label className="finance-field">
                   Decision reason
-                  <textarea
-                    className={control}
+                  <Textarea
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                   />
@@ -1008,10 +1005,10 @@ function Configurations({
             <CardTitle>Exact policy decisions</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <label className="block text-sm">
+            <label className="finance-field">
               Policy version
-              <select
-                className={control}
+              <NativeSelect
+                containerClassName="finance-select"
                 value={policyId}
                 onChange={(e) => setPolicyId(e.target.value)}
               >
@@ -1021,12 +1018,12 @@ function Configurations({
                     {p.policy_code} / v{p.version} / {p.state}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
-            <label className="block text-sm">
+            <label className="finance-field">
               Decision evidence
-              <select
-                className={control}
+              <NativeSelect
+                containerClassName="finance-select"
                 value={evidenceHash}
                 onChange={(e) => setEvidenceHash(e.target.value)}
               >
@@ -1036,12 +1033,11 @@ function Configurations({
                     {d.title ?? 'Document'} / v{d.version_number}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
-            <label className="block text-sm">
+            <label className="finance-field">
               Policy decision reason
-              <textarea
-                className={control}
+              <Textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
@@ -1369,24 +1365,24 @@ function BookSetup({
           />
         </TabsContent>
         {success && (
-          <p role="status" className="text-sm text-green-800">
+          <p role="status" className="finance-form-success">
             Changes saved. The current review and activation status are shown
             for this book.
           </p>
         )}
         {mutation.isError && <ErrorBox error={mutation.error} />}
         <fieldset disabled={mutation.isPending} className="min-w-0 space-y-5">
-          <TabsContent value="steps">
+          <TabsContent value="steps" className="space-y-4">
             <>
               <nav
                 aria-label="Setup progress"
-                className="space-y-3 rounded-md border p-4"
+                className="finance-form-surface space-y-3"
               >
                 <p className="text-sm font-medium">
                   Choose a stage, then open a task to review or edit it.
                 </p>
                 <progress
-                  className="w-full"
+                  className="block h-2 w-full accent-primary"
                   value={overview.steps.filter((s) => s.complete).length}
                   max={overview.steps.length}
                   aria-label="Reviewed setup steps"
@@ -1410,7 +1406,7 @@ function BookSetup({
                             tasks.find((item) => !item.complete) ?? tasks[0];
                           if (next) goToStep(next.id);
                         }}
-                        className={`rounded-md border p-3 text-left disabled:opacity-50 ${active ? 'border-blue-600 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}
+                        className="finance-step h-full"
                       >
                         <span className="block font-semibold">
                           {index + 1}. {stage.title}
@@ -1445,7 +1441,7 @@ function BookSetup({
                             item.id === selected.id ? 'step' : undefined
                           }
                           onClick={() => goToStep(item.id)}
-                          className={`flex h-full w-full flex-col items-start gap-1 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50 ${item.id === selected.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'}`}
+                          className="finance-step h-full"
                         >
                           <span className="font-semibold">
                             {index + 1}. {item.title}
@@ -1560,7 +1556,7 @@ function BookSetup({
                   </Button>
                 </div>
               )}
-              <div className="flex flex-wrap justify-between gap-2">
+              <div className="finance-form-actions justify-between">
                 <Button
                   variant="outline"
                   disabled={
@@ -1646,10 +1642,10 @@ function ScopedSetup({
         className="space-y-3 rounded-md border p-4"
         aria-label="Accounting book management"
       >
-        <label className="block text-sm font-semibold">
+        <label className="finance-field">
           Accounting book
-          <select
-            className={control}
+          <NativeSelect
+            containerClassName="finance-select"
             disabled={editingStep}
             value={selected ? key(selected) : ''}
             onChange={(e) => {
@@ -1665,7 +1661,7 @@ function ScopedSetup({
                 {s.entity_code} / {s.book_code}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {selected &&
           !editingStep &&

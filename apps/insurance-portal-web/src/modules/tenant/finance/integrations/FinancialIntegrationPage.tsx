@@ -17,6 +17,7 @@ import {
   Memo,
 } from '../financial-reporting/report-fields';
 import type { FoundationScope } from '../foundation/api';
+import { Input as FileInput } from '@/components/ui/input';
 
 type Entry = {
   id: string;
@@ -198,7 +199,7 @@ function MonitorFilters({
   const [searchDraft, setSearchDraft] = useState(search);
   return (
     <form
-      className="flex flex-wrap items-end gap-3"
+      className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4"
       onSubmit={(e) => {
         e.preventDefault();
         filterMonitor(searchDraft.trim(), unresolved);
@@ -224,6 +225,7 @@ function MonitorFilters({
       </Button>
       <label className="flex items-center gap-2">
         <input
+          className="finance-choice-control"
           type="checkbox"
           defaultChecked={unresolved}
           onChange={(e) => filterMonitor(searchDraft.trim(), e.target.checked)}
@@ -338,7 +340,7 @@ function WorkspacePage({
   });
   if (!workspace)
     return workspaceQuery.error ? (
-      <p role="alert">{getApiErrorMessage(workspaceQuery.error)}</p>
+      <p role="alert" className="finance-form-error">{getApiErrorMessage(workspaceQuery.error)}</p>
     ) : (
       <p role="status">Loading integrations…</p>
     );
@@ -487,9 +489,10 @@ function WorkspacePage({
     return { ...data, system: source, evidence: evidence() };
   };
   const fileControl = (
-    <label className="grid gap-1 text-sm">
+    <label className="finance-field">
       Source file
-      <input
+      <FileInput
+        className="finance-file"
         type="file"
         accept=".json,application/json"
         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
@@ -554,11 +557,11 @@ function WorkspacePage({
           setFile(null);
         }}
       />
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="finance-form-error">{error}</p>}
       {workspaceQuery.isPlaceholderData && (
         <p role="status">Updating records…</p>
       )}
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status" className="finance-form-success">{message}</p>}
       {view === 'sources' && (
         <Panel title="Source registration">
           {reviewNote}
@@ -912,7 +915,7 @@ function WorkspacePage({
             <Input label="Currency" value={unit} change={setCurrency} />
           </Grid>
           {reconciliationQuery.error && (
-            <p role="alert">{getApiErrorMessage(reconciliationQuery.error)}</p>
+            <p role="alert" className="finance-form-error">{getApiErrorMessage(reconciliationQuery.error)}</p>
           )}
           {reconciliation && (
             <>

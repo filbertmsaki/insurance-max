@@ -443,8 +443,8 @@ export function FinanceInvoiceDetailPage() {
                   Generate a payment reference for the channel, then record the
                   received payment and allocate it through finance commands.
                 </p>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                  <div className="grid min-w-0 gap-1">
                     <Label htmlFor="payment-method">Payment method</Label>
                     <Select
                       value={paymentMethod}
@@ -470,7 +470,7 @@ export function FinanceInvoiceDetailPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div>
+                  <div className="grid min-w-0 gap-1">
                     <Label htmlFor="payment-amount">Amount</Label>
                     <Input
                       id="payment-amount"
@@ -480,7 +480,7 @@ export function FinanceInvoiceDetailPage() {
                       placeholder={invoice.balance_amount}
                     />
                   </div>
-                  <div>
+                  <div className="grid min-w-0 gap-1">
                     <Label htmlFor="payment-reference">Reference</Label>
                     <Input
                       id="payment-reference"
@@ -490,7 +490,7 @@ export function FinanceInvoiceDetailPage() {
                       }
                     />
                   </div>
-                  <div>
+                  <div className="grid min-w-0 gap-1">
                     <Label htmlFor="payer-name">Payer name</Label>
                     <Input
                       id="payer-name"
@@ -500,7 +500,7 @@ export function FinanceInvoiceDetailPage() {
                     />
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="finance-form-actions border-t border-slate-100 pt-3">
                   <Button
                     variant="outline"
                     onClick={() => createReferenceMutation.mutate()}
@@ -628,6 +628,7 @@ export function FinanceInvoiceDetailPage() {
           </CardHeader>
           <CardContent>
             <Textarea
+              aria-label="Void reason"
               value={invoice.void_reason}
               readOnly
               className="min-h-24"

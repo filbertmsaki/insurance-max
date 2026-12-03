@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { apiClient } from '@/modules/shared/api/client';
+import { Input } from '@/components/ui/input';
 
 export function BankSettlementReceipt({
   kind,
@@ -50,9 +51,10 @@ export function BankSettlementReceipt({
     return <p role="status">Awaiting verified bank settlement.</p>;
   return (
     <div className="space-y-2">
-      <label className="grid gap-1 text-sm">
+      <label className="finance-field">
         Signed bank settlement observation
-        <input
+        <Input
+          className="finance-file"
           type="file"
           accept=".json,application/json"
           onChange={(e) => F(e.target.files?.[0])}
@@ -64,7 +66,7 @@ export function BankSettlementReceipt({
       >
         Record verified settlement
       </Button>
-      {submit.isError && <p role="alert">{getApiErrorMessage(submit.error)}</p>}
+      {submit.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(submit.error)}</p>}
     </div>
   );
 }

@@ -7,6 +7,8 @@ import {
   type FoundationScope,
   type JournalSearch,
 } from './api';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 
 export function JournalSearchPanel({
   scope,
@@ -133,7 +135,7 @@ export function JournalSearchPanel({
       </CardHeader>
       <CardContent className="space-y-4">
         <form
-          className="flex flex-wrap items-end gap-3"
+          className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4"
           onSubmit={(event) => {
             event.preventDefault();
             exportRequest.current?.abort();
@@ -141,9 +143,9 @@ export function JournalSearchPanel({
             setSearch({ mode, from, to });
           }}
         >
-          <label>
+          <label className="finance-field">
             From{' '}
-            <input
+            <Input
               aria-label="Journal from date"
               type="date"
               required
@@ -151,9 +153,9 @@ export function JournalSearchPanel({
               onChange={(e) => setFrom(e.target.value)}
             />
           </label>
-          <label>
+          <label className="finance-field">
             To{' '}
-            <input
+            <Input
               aria-label="Journal to date"
               type="date"
               required
@@ -162,27 +164,30 @@ export function JournalSearchPanel({
               onChange={(e) => setTo(e.target.value)}
             />
           </label>
-          <label>
+          <label className="finance-field">
             Population{' '}
-            <select
+            <NativeSelect
+              containerClassName="finance-select"
               aria-label="Journal population"
               value={mode}
               onChange={(e) => setMode(e.target.value as 'VALIDATION' | 'LIVE')}
             >
               <option value="VALIDATION">Validation</option>
               <option value="LIVE">Live</option>
-            </select>
+            </NativeSelect>
           </label>
-          <Button type="submit">Search journals</Button>
+          <Button type="submit" className="sm:justify-self-start">
+            Search journals
+          </Button>
         </form>
         {result.isFetching && <p role="status">Checking journals…</p>}
         {result.isError && (
-          <p role="alert">
+          <p role="alert" className="finance-form-error">
             Journal access or verification failed. Search again to retry.
           </p>
         )}
         {exportError && (
-          <p role="alert">
+          <p role="alert" className="finance-form-error">
             Export failed. Check your current Finance access or select a smaller
             date range, then retry.
           </p>

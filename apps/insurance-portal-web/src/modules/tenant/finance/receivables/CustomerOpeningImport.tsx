@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { csvRows } from '../setup/chartCsvParser';
 import { downloadCsv } from '../payables/ap-export';
 import { openingColumns as columns } from './customer-account-model';
+import { Input } from '@/components/ui/input';
 export function CustomerOpeningImport({
   currency,
   items,
@@ -49,7 +50,7 @@ export function CustomerOpeningImport({
     }
   }
   return (
-    <fieldset className="space-y-2 rounded border p-3">
+    <fieldset className="finance-form-item space-y-2">
       <legend>Opening invoices in {currency}</legend>
       <p>
         Use the certified opening date. Each row identifies the customer,
@@ -62,15 +63,16 @@ export function CustomerOpeningImport({
       >
         Download CSV template
       </Button>
-      <label className="block">
+      <label className="finance-field">
         Opening invoice CSV{' '}
-        <input
+        <Input
+          className="finance-file"
           type="file"
           accept=".csv,text/csv"
           onChange={(e) => void read(e.target.files?.[0])}
         />
       </label>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="finance-form-error">{error}</p>}
       {!!items.length && (
         <p role="status">
           {items.length} {items.length === 1 ? 'invoice' : 'invoices'} ready for

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { SetupOverview } from './api';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 
 type Inventory = SetupOverview['inventory'];
 const UNCLASSIFIED = '__uncategorized__';
@@ -51,13 +53,13 @@ export function ProductScopeSelector({
   const selectedSet = new Set(selected);
   const shownIds = new Set(shown.map((product) => product.id));
   return (
-    <fieldset className="space-y-3 rounded border p-3">
+    <fieldset className="finance-form-item space-y-3">
       <legend>Products in scope</legend>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">
+        <label className="finance-field">
           Category
-          <select
-            className="mt-1 block w-full rounded border bg-white p-2"
+          <NativeSelect
+            containerClassName="finance-select"
             value={category}
             onChange={(event) => setCategory(event.target.value)}
           >
@@ -67,12 +69,11 @@ export function ProductScopeSelector({
                 {name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="text-sm">
+        <label className="finance-field">
           Search products
-          <input
-            className="mt-1 block w-full rounded border bg-white p-2"
+          <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by name or code"
@@ -115,6 +116,7 @@ export function ProductScopeSelector({
           {shown.map((product) => (
             <label key={product.id} className="flex items-start gap-2 text-sm">
               <input
+                className="finance-choice-control"
                 type="checkbox"
                 disabled={disabled}
                 checked={selectedSet.has(product.id)}

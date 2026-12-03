@@ -64,7 +64,7 @@ export function PlanningPage({ assurance = false }: { assurance?: boolean }) {
             : 'Approved allocations, commitments, actual expenditure and forecasts'
         }
       />
-      {books.error && <p role="alert">{getApiErrorMessage(books.error)}</p>}
+      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
       {books.isLoading && <p role="status">Loading accounting books…</p>}
       {active &&
         books.data &&
@@ -114,7 +114,7 @@ export function AssignedAuditsPage() {
         title="Assigned audit engagements"
         description="Engagement scope, findings and approved evidence shared with you"
       />
-      {data.error && <p role="alert">{getApiErrorMessage(data.error)}</p>}
+      {data.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(data.error)}</p>}
       {data.isLoading && <p role="status">Loading engagements…</p>}
       {data.data?.length
         ? data.data.map((r) => (
@@ -212,10 +212,10 @@ function Book({
       Object.keys(caseKind).find((key) => caseKind[key] === kind) ?? 'risks';
     return (
       <>
-        {work.error && <p role="alert">{getApiErrorMessage(work.error)}</p>}
+        {work.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(work.error)}</p>}
         {work.isLoading && <p role="status">Loading case…</p>}
-        {notice && <p role="status">{notice}</p>}
-        {error && <p role="alert">{error}</p>}
+        {notice && <p role="status" className="finance-form-success">{notice}</p>}
+        {error && <p role="alert" className="finance-form-error">{error}</p>}
         {w && (
           <fieldset disabled={busy}>
             <AssuranceRegister
@@ -246,10 +246,10 @@ function Book({
         }}
         choices={views.map(([value, label]) => ({ value, label }))}
       />
-      {work.error && <p role="alert">{getApiErrorMessage(work.error)}</p>}
+      {work.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(work.error)}</p>}
       {work.isLoading && <p role="status">Loading workspace…</p>}
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert" className="finance-form-error">{error}</p>}
+      {notice && <p role="status" className="finance-form-success">{notice}</p>}
       {w && (
         <fieldset key={view} disabled={busy} className="grid min-w-0 gap-4">
           {!assurance && view === 'scenarios' && (
@@ -706,7 +706,7 @@ function BudgetReport({
             change={setProposed}
           />
           {preview.error && (
-            <p role="alert">{getApiErrorMessage(preview.error)}</p>
+            <p role="alert" className="finance-form-error">{getApiErrorMessage(preview.error)}</p>
           )}
           {preview.data && (
             <div role="status">
@@ -750,7 +750,7 @@ function BudgetReport({
         <details open>
           <summary>Monthly amounts and posted journals</summary>
           {detail.error ? (
-            <p role="alert">{getApiErrorMessage(detail.error)}</p>
+            <p role="alert" className="finance-form-error">{getApiErrorMessage(detail.error)}</p>
           ) : (
             <Evidence data={detail.data} />
           )}
@@ -972,7 +972,7 @@ function ScenarioComparison({
         />
       </Grid>
       {scenarios.error && (
-        <p role="alert">{getApiErrorMessage(scenarios.error)}</p>
+        <p role="alert" className="finance-form-error">{getApiErrorMessage(scenarios.error)}</p>
       )}
       {scenarios.data?.hasPriorBudget && (
         <p>
@@ -1120,7 +1120,7 @@ function Decisions({
             </details>
           )}
           {project.error && (
-            <p role="alert">{getApiErrorMessage(project.error)}</p>
+            <p role="alert" className="finance-form-error">{getApiErrorMessage(project.error)}</p>
           )}
           {prepare && doc.maker === w.actor && doc.state === 'DRAFT' && (
             <details>
@@ -1296,7 +1296,7 @@ function RetentionArchive({
           label: r.resource + ' / ' + r.record_id + ' / ' + r.archived_at,
         }))}
       />
-      {archive.error && <p role="alert">{getApiErrorMessage(archive.error)}</p>}
+      {archive.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(archive.error)}</p>}
       {archive.data && (
         <>
           <Evidence data={archive.data.contents} />

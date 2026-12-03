@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './tokens.css';
+@import './modules/tenant/finance/finance-forms.css';
 
 /*
  * Velzon-inspired design system.

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { engagementApi } from '@/modules/tenant/engagement/api';
 import type { FoundationScope } from '../foundation/api';
+import { Input } from '@/components/ui/input';
 
 export function EvidenceUpload({
   scope,
@@ -53,9 +54,9 @@ export function EvidenceUpload({
     );
   return (
     <div className="space-y-2 rounded border p-3">
-      <label className="block text-sm">
+      <label className="finance-field">
         Upload supporting evidence
-        <input
+        <Input
           key={fileKey}
           type="file"
           accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
@@ -64,7 +65,7 @@ export function EvidenceUpload({
             setFile(event.target.files?.[0] ?? null);
             upload.reset();
           }}
-          className="mt-1 block w-full text-sm"
+          className="finance-file"
         />
       </label>
       <p className="text-sm text-slate-600">
@@ -80,7 +81,7 @@ export function EvidenceUpload({
         {upload.isPending ? 'Uploading…' : 'Upload evidence'}
       </Button>
       {upload.isError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="finance-form-error">
           Upload failed. Check the file type, size and document scan, then try
           again.
         </p>

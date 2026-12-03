@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { FoundationScope } from '../foundation/api';
 import { CONFIG_REVIEW, setupApi } from './api';
+import { Textarea } from '@/components/ui/textarea';
 
 export function AllocationReview({
   scope,
@@ -47,7 +48,7 @@ export function AllocationReview({
   });
   if (query.isError)
     return (
-      <p role="alert">Allocation previews could not be loaded for this book.</p>
+      <p role="alert" className="finance-form-error">Allocation previews could not be loaded for this book.</p>
     );
   if (!query.data) return <p role="status">Loading allocation previews…</p>;
   return (
@@ -97,11 +98,10 @@ export function AllocationReview({
             </div>
             {!row.review_id && permissions.includes(CONFIG_REVIEW) && (
               <div className="space-y-2">
-                <label className="block">
+                <label className="finance-field">
                   Review reason
-                  <textarea
+                  <Textarea
                     aria-label={`Review reason for ${row.occurrence_date}`}
-                    className="w-full rounded border p-2"
                     value={selected === row.id ? reason : ''}
                     onChange={(e) => {
                       setSelected(row.id);
@@ -122,7 +122,7 @@ export function AllocationReview({
           </article>
         ))}
         {mutation.isError && (
-          <p role="alert">
+          <p role="alert" className="finance-form-error">
             The review could not be saved. Refresh the preview and check your
             access.
           </p>

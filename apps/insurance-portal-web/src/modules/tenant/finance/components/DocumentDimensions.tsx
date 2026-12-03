@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/modules/shared/api/client';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 
 type DimensionField = {
   code: string;
@@ -29,7 +31,7 @@ export function DocumentDimensions({
   });
   if (fields.isError)
     return (
-      <p role="alert">The book’s financial dimensions could not be loaded.</p>
+      <p role="alert" className="finance-form-error">The book’s financial dimensions could not be loaded.</p>
     );
   if (!fields.data?.length) return null;
   const update = (key: string, value: string) => {
@@ -39,15 +41,15 @@ export function DocumentDimensions({
     onChange(next);
   };
   return (
-    <fieldset className="grid max-w-xl gap-2">
+    <fieldset className="finance-form-section grid w-full gap-3 sm:grid-cols-2">
       <legend className="font-medium">Financial dimensions</legend>
       {fields.data.map((f) => (
-        <label key={f.code}>
+        <label className="finance-field" key={f.code}>
           {f.label}
           {f.required ? ' (required)' : ''}
           {f.options ? (
-            <select
-              className="block w-full rounded border p-2"
+            <NativeSelect
+              containerClassName="finance-select"
               value={values[f.code] ?? ''}
               onChange={(e) => update(f.code, e.target.value)}
             >
@@ -57,10 +59,9 @@ export function DocumentDimensions({
                   {o.label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           ) : (
-            <input
-              className="block w-full rounded border p-2"
+            <Input
               value={values[f.code] ?? ''}
               maxLength={200}
               onChange={(e) => update(f.code, e.target.value)}

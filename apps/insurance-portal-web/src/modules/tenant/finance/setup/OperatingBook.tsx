@@ -3,6 +3,8 @@ import { FIN01_MODULES } from '@insurance-max/contracts';
 import { Button } from '@/components/ui/button';
 import { setupApi, type SetupOverview } from './api';
 import type { FoundationScope } from '../foundation/api';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 
 export function OperatingBook({
   overview,
@@ -110,10 +112,10 @@ export function OperatingBook({
       {canRelease && operating && (
         <div className="grid max-w-xl gap-3">
           {!active && (
-            <label>
+            <label className="finance-field">
               Approved live release
-              <select
-                className="block w-full rounded border p-2"
+              <NativeSelect
+                containerClassName="finance-select"
                 value={releaseId}
                 onChange={(e) => setRelease(e.target.value)}
               >
@@ -123,13 +125,12 @@ export function OperatingBook({
                     Version {r.version} · {r.startsOn} to {r.endsBefore}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
-          <label>
+          <label className="finance-field">
             Decision reason
-            <textarea
-              className="block w-full rounded border p-2"
+            <Textarea
               value={reason}
               maxLength={2000}
               onChange={(e) => setReason(e.target.value)}

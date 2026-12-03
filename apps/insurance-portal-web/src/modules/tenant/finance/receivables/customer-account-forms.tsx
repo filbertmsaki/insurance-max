@@ -384,10 +384,10 @@ export function DocumentForm({
         )}
       </div>
       {kind === 'RECONCILIATION' && (
-        <fieldset className="space-y-2">
+        <fieldset className="finance-form-section space-y-3">
           <legend>External statement movements</legend>
           {external.map((l, i) => (
-            <div key={i} className="grid gap-2 md:grid-cols-3">
+            <div key={i} className="finance-form-item grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {(['date', 'reference', 'amount'] as const).map((k) => (
                 <Field
                   key={k}

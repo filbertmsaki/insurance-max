@@ -6,6 +6,7 @@ import {
   type ImportedChartAccount,
 } from './chartCsvParser';
 import type { ChartDraftAccount } from './chartDraftValidation';
+import { Input } from '@/components/ui/input';
 
 export function ChartCsvImport({
   existing,
@@ -55,7 +56,7 @@ export function ChartCsvImport({
   };
   return (
     <section
-      className="space-y-3 rounded-md border p-4"
+      className="finance-form-item space-y-3"
       aria-label="Import draft accounts"
     >
       <h3 className="font-semibold">Import accounts from CSV</h3>
@@ -73,12 +74,12 @@ export function ChartCsvImport({
       <Button type="button" variant="outline" onClick={download}>
         Download CSV template
       </Button>
-      <label className="block text-sm">
+      <label className="finance-field">
         Choose CSV file
-        <input
+        <Input
           type="file"
           accept=".csv,text/csv"
-          className="mt-1 block w-full text-sm"
+          className="finance-file"
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
@@ -87,7 +88,7 @@ export function ChartCsvImport({
         />
       </label>
       {error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="finance-form-error">
           {error}
         </p>
       )}

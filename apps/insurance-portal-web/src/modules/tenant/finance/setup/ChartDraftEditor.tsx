@@ -5,6 +5,9 @@ import type { SetupOverview } from './api';
 import { chartDraftIssue } from './chartDraftValidation';
 import { ChartCsvImport } from './ChartCsvImport';
 import { ChartHierarchyPreview } from './ChartHierarchyPreview';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
 type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
 type Account = {
@@ -30,7 +33,6 @@ const types: AccountType[] = [
   'INCOME',
   'EXPENSE',
 ];
-const cls = 'w-full rounded-md border border-slate-300 bg-white p-2 text-sm';
 const reviewedChart = z.object({
   schema: z.literal('FINANCE_CHART_SNAPSHOT_V1'),
   proposal: z.object({
@@ -294,7 +296,7 @@ export function ChartDraftEditor({
     );
   }
   return (
-    <details className="rounded-md border p-4">
+    <details className="finance-form-surface">
       <summary className="cursor-pointer font-semibold">
         Prepare chart of accounts
       </summary>
@@ -304,10 +306,10 @@ export function ChartDraftEditor({
           independent review; this does not enable posting.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label>
+          <label className="finance-field">
             Supersede reviewed chart (optional)
-            <select
-              className={cls}
+            <NativeSelect
+              containerClassName="finance-select"
               value={predecessor}
               onChange={(event) => {
                 const id = event.target.value;
@@ -335,7 +337,7 @@ export function ChartDraftEditor({
                     {item.configuration_key} / v{item.version}
                   </option>
                 ))}
-            </select>
+            </NativeSelect>
           </label>
           {predecessor && loadPredecessor && (
             <Button
@@ -349,52 +351,47 @@ export function ChartDraftEditor({
                 : 'Load reviewed chart accounts and roles'}
             </Button>
           )}
-          <label>
+          <label className="finance-field">
             Configuration key
-            <input
-              className={cls}
+            <Input
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
           </label>
-          <label>
+          <label className="finance-field">
             Chart code
-            <input
-              className={cls}
+            <Input
               value={chartCode}
               onChange={(e) => setChartCode(e.target.value)}
             />
           </label>
-          <label>
+          <label className="finance-field">
             Version
-            <input
-              className={cls}
+            <Input
               type="number"
               min="1"
               value={version}
               onChange={(e) => setVersion(e.target.value)}
             />
           </label>
-          <label>
+          <label className="finance-field">
             Effective from
-            <input
-              className={cls}
+            <Input
               type="date"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
           </label>
-          <label>
+          <label className="finance-field">
             Effective until (exclusive)
-            <input
-              className={cls}
+            <Input
               type="date"
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
           </label>
         </div>
-        <div className="rounded-md border p-4" aria-label="Draft chart summary">
+        <div className="finance-form-item bg-slate-50" aria-label="Draft chart summary">
           <p className="font-semibold">Draft chart summary</p>
           <p className="mt-1 text-sm">
             {accounts.length} accounts ·{' '}
@@ -413,33 +410,31 @@ export function ChartDraftEditor({
           onAdd={(rows) => setAccounts((current) => [...current, ...rows])}
         />
         <ChartHierarchyPreview accounts={accounts} />
-        <fieldset className="space-y-3 rounded border p-3">
+        <fieldset className="finance-form-section space-y-3">
           <legend>Accounts</legend>
           {accounts.map((a, i) => (
             <div
               key={i}
               className="grid gap-2 rounded border p-3 sm:grid-cols-2"
             >
-              <label>
+              <label className="finance-field">
                 Account code
-                <input
-                  className={cls}
+                <Input
                   value={a.code}
                   onChange={(e) => updateAccount(i, { code: e.target.value })}
                 />
               </label>
-              <label>
+              <label className="finance-field">
                 Account name
-                <input
-                  className={cls}
+                <Input
                   value={a.name}
                   onChange={(e) => updateAccount(i, { name: e.target.value })}
                 />
               </label>
-              <label>
+              <label className="finance-field">
                 Account type
-                <select
-                  className={cls}
+                <NativeSelect
+                  containerClassName="finance-select"
                   value={a.type}
                   onChange={(e) => {
                     const type = e.target.value as AccountType | '';
@@ -459,13 +454,13 @@ export function ChartDraftEditor({
                   {types.map((type) => (
                     <option key={type}>{type}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <div>
-                <label>
+                <label className="finance-field">
                   Normal balance
-                  <select
-                    className={cls}
+                  <NativeSelect
+                    containerClassName="finance-select"
                     aria-describedby={`balance-help-${i}`}
                     value={a.normalBalance}
                     onChange={(e) =>
@@ -477,16 +472,15 @@ export function ChartDraftEditor({
                     <option value="">Choose…</option>
                     <option>DR</option>
                     <option>CR</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <p id={`balance-help-${i}`} className="text-xs text-slate-600">
                   A common default is suggested; change it for contra accounts.
                 </p>
               </div>
-              <label>
+              <label className="finance-field">
                 Parent account code
-                <input
-                  className={cls}
+                <Input
                   value={a.parentCode ?? ''}
                   onChange={(e) =>
                     updateAccount(i, { parentCode: e.target.value || null })
@@ -495,6 +489,7 @@ export function ChartDraftEditor({
               </label>
               <label>
                 <input
+                  className="finance-choice-control"
                   type="checkbox"
                   checked={a.posting}
                   onChange={(e) =>
@@ -508,6 +503,7 @@ export function ChartDraftEditor({
               </label>
               <label>
                 <input
+                  className="finance-choice-control"
                   type="checkbox"
                   checked={a.control}
                   disabled={!a.posting}
@@ -549,25 +545,24 @@ export function ChartDraftEditor({
             Add account
           </Button>
         </fieldset>
-        <fieldset className="space-y-3 rounded border p-3">
+        <fieldset className="finance-form-section space-y-3">
           <legend>Account roles</legend>
           {roles.map((r, i) => (
             <div
               key={i}
               className="grid gap-2 rounded border p-3 sm:grid-cols-2"
             >
-              <label>
+              <label className="finance-field">
                 Role code
-                <input
-                  className={cls}
+                <Input
                   value={r.code}
                   onChange={(e) => updateRole(i, { code: e.target.value })}
                 />
               </label>
-              <label>
+              <label className="finance-field">
                 Role type
-                <select
-                  className={cls}
+                <NativeSelect
+                  containerClassName="finance-select"
                   value={r.accountType}
                   onChange={(e) =>
                     updateRole(i, {
@@ -580,12 +575,12 @@ export function ChartDraftEditor({
                   {types.map((type) => (
                     <option key={type}>{type}</option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
-              <label>
+              <label className="finance-field">
                 Assigned posting account
-                <select
-                  className={cls}
+                <NativeSelect
+                  containerClassName="finance-select"
                   value={r.accountCode ?? ''}
                   onChange={(e) =>
                     updateRole(i, { accountCode: e.target.value || null })
@@ -601,22 +596,20 @@ export function ChartDraftEditor({
                         {a.code} — {a.name}
                       </option>
                     ))}
-                </select>
+                </NativeSelect>
               </label>
-              <label>
+              <label className="finance-field">
                 Required dimensions (comma separated)
-                <input
-                  className={cls}
+                <Input
                   value={r.dimensionsText}
                   onChange={(e) =>
                     updateRole(i, { dimensionsText: e.target.value })
                   }
                 />
               </label>
-              <label>
+              <label className="finance-field">
                 Decision references (comma separated)
-                <input
-                  className={cls}
+                <Input
                   value={r.dependenciesText}
                   onChange={(e) =>
                     updateRole(i, { dependenciesText: e.target.value })
@@ -653,10 +646,10 @@ export function ChartDraftEditor({
             Add role
           </Button>
         </fieldset>
-        <label>
+        <label className="finance-field">
           Source association
-          <select
-            className={cls}
+          <NativeSelect
+            containerClassName="finance-select"
             value={source}
             onChange={(e) => {
               setSource(e.target.value);
@@ -669,7 +662,7 @@ export function ChartDraftEditor({
                 {map.source_system} / {map.legal_role} / v{map.mapping_version}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {source &&
           overview.inventory.accounts.map((account) => {
@@ -687,10 +680,10 @@ export function ChartDraftEditor({
                   {account.account_code} — {account.account_name} (
                   {account.account_type})
                 </p>
-                <label>
+                <label className="finance-field">
                   Disposition for {account.account_code}
-                  <select
-                    className={cls}
+                  <NativeSelect
+                    containerClassName="finance-select"
                     value={choice.state}
                     onChange={(e) =>
                       setSourceChoices((current) => ({
@@ -705,13 +698,13 @@ export function ChartDraftEditor({
                   >
                     <option value="HELD">Held</option>
                     <option value="PROPOSED">Proposed mapping</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 {choice.state === 'PROPOSED' && (
-                  <label>
+                  <label className="finance-field">
                     Target role for {account.account_code}
-                    <select
-                      className={cls}
+                    <NativeSelect
+                      containerClassName="finance-select"
                       value={choice.roleCode ?? ''}
                       onChange={(e) =>
                         setSourceChoices((current) => ({
@@ -736,13 +729,12 @@ export function ChartDraftEditor({
                             {r.code} — {r.accountCode}
                           </option>
                         ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                 )}
-                <label className="sm:col-span-2">
+                <label className="finance-field sm:col-span-2">
                   Reason for {account.account_code}
-                  <textarea
-                    className={cls}
+                  <Textarea
                     value={choice.reason}
                     onChange={(e) =>
                       setSourceChoices((current) => ({
@@ -756,27 +748,25 @@ export function ChartDraftEditor({
             );
           })}
         {(!source || !overview.inventory.accounts.length) && (
-          <label>
+          <label className="finance-field">
             {source
               ? 'Reason source inventory is empty'
               : 'Reason source is unbound'}
-            <textarea
-              className={cls}
+            <Textarea
               value={sourceReason}
               onChange={(e) => setSourceReason(e.target.value)}
             />
           </label>
         )}
-        <label>
+        <label className="finance-field">
           Preparation reason
-          <textarea
-            className={cls}
+          <Textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
         </label>
         {error && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="finance-form-error">
             {error}
           </p>
         )}

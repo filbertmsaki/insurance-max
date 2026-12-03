@@ -9,6 +9,9 @@ import {
   type FoundationScope,
 } from '../foundation/api';
 import type { SetupOverview } from './api';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
 const paths: Record<FoundationDocumentKind, string> = {
   CURRENCY_CONTEXT: 'currency-contexts',
@@ -17,7 +20,6 @@ const paths: Record<FoundationDocumentKind, string> = {
   B45_ACCEPTANCE: 'acceptances',
   RELEASE: 'releases',
 };
-const fields = 'block w-full rounded border p-2';
 function template(kind: FoundationDocumentKind, company: string) {
   const context = { contextId: '', contextHash: '' },
     opening = { openingId: '', openingHash: '' };
@@ -188,10 +190,10 @@ export function LedgerSetupDocuments({
       </summary>
       {open && (
         <div className="mt-4 grid gap-3 text-sm">
-          <label>
+          <label className="finance-field">
             Evidence type
-            <select
-              className={fields}
+            <NativeSelect
+              containerClassName="finance-select"
               value={kind}
               onChange={(e) => {
                 const type = e.target.value as FoundationDocumentKind;
@@ -205,12 +207,12 @@ export function LedgerSetupDocuments({
                   {title}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
-          <label>
+          <label className="finance-field">
             Existing evidence
-            <select
-              className={fields}
+            <NativeSelect
+              containerClassName="finance-select"
               value={id}
               onChange={(e) => setId(e.target.value)}
             >
@@ -221,10 +223,10 @@ export function LedgerSetupDocuments({
                   {d.state ?? 'Awaiting review'}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {(documents.isError || exact.isError) && (
-            <p role="alert">Could not load this book's ledger evidence.</p>
+            <p role="alert" className="finance-form-error">Could not load this book's ledger evidence.</p>
           )}
           {exact.data && (
             <details>
@@ -237,10 +239,9 @@ export function LedgerSetupDocuments({
             </details>
           )}
           {(canPrepare || canReview || canRelease) && (
-            <label>
+            <label className="finance-field">
               Ledger decision reason
-              <input
-                className={fields}
+              <Input
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
@@ -250,21 +251,20 @@ export function LedgerSetupDocuments({
             <details>
               <summary>Prepare a new version</summary>
               <div className="grid gap-2">
-                <label>
+                <label className="finance-field">
                   Version
-                  <input
+                  <Input
                     type="number"
                     min={1}
-                    className={fields}
                     value={version}
                     onChange={(e) => setVersion(Number(e.target.value))}
                   />
                 </label>
-                <label>
+                <label className="finance-field">
                   {documentKinds[kind]} data (JSON)
-                  <textarea
+                  <Textarea
                     rows={14}
-                    className={fields + ' font-mono'}
+                    className="font-mono"
                     value={body}
                     onChange={(e) => setBody(e.target.value)}
                   />
@@ -296,10 +296,9 @@ export function LedgerSetupDocuments({
             doc.state === null &&
             (release ? canRelease : canReview) && (
               <>
-                <label>
+                <label className="finance-field">
                   Review evidence SHA-256
-                  <input
-                    className={fields}
+                  <Input
                     value={proof}
                     maxLength={64}
                     onChange={(e) => setProof(e.target.value)}
@@ -333,10 +332,10 @@ export function LedgerSetupDocuments({
               <>
                 {policies.length > 0 && (
                   <>
-                    <label>
+                    <label className="finance-field">
                       Reviewed release policy
-                      <select
-                        className={fields}
+                      <NativeSelect
+                        containerClassName="finance-select"
                         value={policyId}
                         onChange={(e) => setPolicy(e.target.value)}
                       >
@@ -346,7 +345,7 @@ export function LedgerSetupDocuments({
                             {p.policy_code} · {p.state}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </label>
                     <Button
                       disabled={

@@ -89,7 +89,7 @@ export function AccountsReceivablePage() {
         title="Accounts receivable"
         description="Customer balances, collections and adjustments"
       />
-      {books.error && <p role="alert">{getApiErrorMessage(books.error)}</p>}
+      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
       {ready && books.data?.length ? (
         <FinanceBookWorkspace books={books.data}>
           {(s) => (
@@ -211,7 +211,7 @@ function Workspace({
         ))}
       </div>
       {mutation.isError && (
-        <p role="alert">{getApiErrorMessage(mutation.error)}</p>
+        <p role="alert" className="finance-form-error">{getApiErrorMessage(mutation.error)}</p>
       )}
       {msg && <p role="status">{msg}</p>}
       {tab === 'Customer balances' && (
@@ -894,7 +894,7 @@ function CurrencyReport({
     who = (id: string) => w.customers.find((c) => c.id === id)?.label ?? id;
   return (
     <section className="space-y-3">
-      {q.error && <p role="alert">{getApiErrorMessage(q.error)}</p>}
+      {q.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(q.error)}</p>}
       {r && (
         <>
           <h2>Receivable aging · {currency}</h2>

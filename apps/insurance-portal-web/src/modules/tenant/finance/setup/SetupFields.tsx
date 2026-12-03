@@ -8,6 +8,9 @@ import type { SetupEvidence, SetupOverview } from './api';
 import type { FoundationScope } from '../foundation/api';
 import { ProductScopeSelector } from './ProductScopeSelector';
 import { EvidenceUpload } from './EvidenceUpload';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 
 type Values = Record<string, unknown>;
 type FieldSpec = {
@@ -16,8 +19,6 @@ type FieldSpec = {
   type?: 'long' | 'number' | 'date' | 'boolean' | 'list';
   options?: { value: string; label: string }[];
 };
-const inputClass =
-  'mt-1 w-full rounded-md border border-slate-300 bg-white p-2 text-sm disabled:bg-slate-100';
 const object = (v: unknown): Values =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Values) : {};
 export function SetupField({
@@ -41,12 +42,12 @@ export function SetupField({
         ? String(value)
         : '';
   return (
-    <label className="block text-sm font-medium" htmlFor={id}>
+    <label className="finance-field" htmlFor={id}>
       {spec.label}
       {spec.type === 'boolean' ? (
-        <select
+        <NativeSelect
           id={id}
-          className={inputClass}
+          containerClassName="finance-select"
           disabled={disabled}
           value={typeof value === 'boolean' ? String(value) : ''}
           onChange={(e) =>
@@ -56,11 +57,11 @@ export function SetupField({
           <option value="">Choose…</option>
           <option value="true">Yes</option>
           <option value="false">No</option>
-        </select>
+        </NativeSelect>
       ) : spec.options ? (
-        <select
+        <NativeSelect
           id={id}
-          className={inputClass}
+          containerClassName="finance-select"
           disabled={disabled}
           value={display}
           onChange={(e) => change(e.target.value || null)}
@@ -71,12 +72,11 @@ export function SetupField({
               {o.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       ) : spec.type === 'long' || spec.type === 'list' ? (
-        <textarea
+        <Textarea
           id={id}
           rows={spec.type === 'list' ? 3 : 4}
-          className={inputClass}
           disabled={disabled}
           value={display}
           onChange={(e) =>
@@ -91,9 +91,8 @@ export function SetupField({
           }
         />
       ) : (
-        <input
+        <Input
           id={id}
-          className={inputClass}
           disabled={disabled}
           type={
             spec.type === 'date'
@@ -134,10 +133,10 @@ function Rows({
 }) {
   const rows: Values[] = Array.isArray(value) ? value.map(object) : [];
   return (
-    <fieldset className="space-y-3 rounded-md border p-3">
+    <fieldset className="finance-form-section space-y-3">
       <legend className="px-1 text-sm font-semibold">{label}</legend>
       {rows.map((row, index) => (
-        <div key={index} className="space-y-2 rounded border p-3">
+        <div key={index} className="finance-form-item grid gap-3 sm:grid-cols-2">
           {fields.map((f) => (
             <SetupField
               key={f.key}
@@ -202,16 +201,15 @@ function MonthlyPeriodGenerator({
     day === new Date(Date.UTC(endYear, month, 0)).getUTCDate();
   const date = (value: Date) => value.toISOString().slice(0, 10);
   return (
-    <div className="space-y-2 rounded-md border p-3">
+    <div className="finance-form-section space-y-2">
       <p className="text-sm font-semibold">Generate monthly periods</p>
       <p className="text-sm text-slate-600">
         Enter the year in which the financial year ends. Monthly generation
         requires a month-end year-end and will not replace existing periods.
       </p>
-      <label className="block text-sm font-medium">
+      <label className="finance-field">
         Financial year ending in
-        <input
-          className={inputClass}
+        <Input
           type="number"
           min="1901"
           max="9998"
@@ -290,16 +288,16 @@ function DecisionFields({
   const update = (name: string, value: unknown) =>
     updateMany({ [name]: value });
   return (
-    <fieldset className="space-y-3 rounded border p-3">
+    <fieldset className="finance-form-section space-y-3">
       <legend className="px-1 font-semibold">
         {kind === 'policies'
           ? '70 accounting policies'
           : '126 decisions and acceptance items'}
       </legend>
-      <label className="block text-sm">
+      <label className="finance-field">
         Review item
-        <select
-          className={inputClass}
+        <NativeSelect
+          containerClassName="finance-select"
           value={item.id}
           onChange={(e) => setSelected(e.target.value)}
         >
@@ -308,7 +306,7 @@ function DecisionFields({
               {x.id} — {x.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       <p className="text-sm text-slate-600">
         {'proposedTreatment' in item
@@ -340,10 +338,10 @@ function DecisionFields({
         disabled={disabled}
       />
       {kind === 'policies' && row.disposition !== 'DEFERRED' && (
-        <label className="block text-sm">
+        <label className="finance-field">
           Exact approved inactive policy version
-          <select
-            className={inputClass}
+          <NativeSelect
+            containerClassName="finance-select"
             disabled={disabled}
             value={
               typeof row.policyVersionId === 'string' ? row.policyVersionId : ''
@@ -376,7 +374,7 @@ function DecisionFields({
                   {p.policy_code} / v{p.version} / {p.state}
                 </option>
               ))}
-          </select>
+          </NativeSelect>
         </label>
       )}
       <SetupField
@@ -445,10 +443,10 @@ export function SetupFields({
       (x) => x.kind === kind && x.state === 'REVIEWED_INACTIVE',
     );
     return (
-      <label className="block text-sm font-medium">
+      <label className="finance-field">
         {label}
-        <select
-          className={inputClass}
+        <NativeSelect
+          containerClassName="finance-select"
           disabled={disabled}
           value={typeof a[key] === 'string' ? (a[key] as string) : ''}
           onChange={(e) => {
@@ -466,7 +464,7 @@ export function SetupFields({
               {r.configuration_key} / version {r.version}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
     );
   };
@@ -486,10 +484,10 @@ export function SetupFields({
       ) ?? documents.find((d) => d.sha256_hash === a[key]);
     return (
       <div className="space-y-2">
-        <label className="block text-sm font-medium">
+        <label className="finance-field">
           {title}
-          <select
-            className={inputClass}
+          <NativeSelect
+            containerClassName="finance-select"
             disabled={disabled || !documents.length}
             value={selectedDocument?.version_id ?? ''}
             onChange={(event) => {
@@ -525,7 +523,7 @@ export function SetupFields({
                 {doc.title ?? 'Document'} / version {doc.version_number}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {typeof a[key] === 'string' && a[key] && !selectedDocument && (
           <p className="text-sm text-amber-800">
@@ -550,7 +548,7 @@ export function SetupFields({
     );
   };
   return (
-    <div className="space-y-4">
+    <div className="grid min-w-0 gap-4 sm:grid-cols-2 [&>*:not(.finance-field)]:col-span-full">
       {step === 'G04-01' && (
         <>
           {f('jurisdictionCode', 'Legal jurisdiction code')}
@@ -731,11 +729,12 @@ export function SetupFields({
       )}
       {step === 'G04-05' && (
         <>
-          <fieldset className="rounded border p-3">
+          <fieldset className="finance-form-section space-y-2">
             <legend>Source associations</legend>
             {overview.inventory.sourceMaps.map((m) => (
               <label key={m.id} className="my-2 flex gap-2 text-sm">
                 <input
+                  className="finance-choice-control"
                   type="checkbox"
                   disabled={disabled}
                   checked={
@@ -777,13 +776,14 @@ export function SetupFields({
       )}
       {step === 'G04-06' && (
         <>
-          <fieldset>
+          <fieldset className="finance-form-section space-y-2">
             <legend>Departments used by this book</legend>
             {(overview.inventory.departments ?? []).map((d) => {
               const ids = Array.isArray(a.departmentIds) ? a.departmentIds : [];
               return (
                 <label key={d.id} className="block text-sm">
                   <input
+                    className="finance-choice-control"
                     type="checkbox"
                     checked={ids.includes(d.id)}
                     disabled={disabled}
@@ -951,10 +951,10 @@ export function SetupFields({
               choices.some((r) => r.id === p.id),
             );
             return (
-              <label key={kind} className="block text-sm font-medium">
+              <label key={kind} className="finance-field">
                 {kind.replaceAll('_', ' ')}
-                <select
-                  className={inputClass}
+                <NativeSelect
+                  containerClassName="finance-select"
                   disabled={disabled}
                   value={typeof selected?.id === 'string' ? selected.id : ''}
                   onChange={(e) => {
@@ -973,7 +973,7 @@ export function SetupFields({
                       {r.configuration_key} / version {r.version}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             );
           })}

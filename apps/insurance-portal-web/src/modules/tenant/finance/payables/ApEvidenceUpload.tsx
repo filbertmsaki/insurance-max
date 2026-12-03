@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { engagementApi } from '@/modules/tenant/engagement/api';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { Input } from '@/components/ui/input';
 
 export function ApEvidenceUpload({
   companyId,
@@ -36,11 +37,12 @@ export function ApEvidenceUpload({
   });
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <label>
+      <label className="finance-field">
         {documentType === 'FIXED_ASSET_EVIDENCE'
           ? 'Attach asset evidence'
           : 'Attach a new receipt or supporting document'}{' '}
-        <input
+        <Input
+          className="finance-file"
           type="file"
           key={version}
           accept=".pdf,.jpg,.jpeg,.png"
@@ -58,7 +60,7 @@ export function ApEvidenceUpload({
       >
         Upload document
       </Button>
-      {upload.isError && <p role="alert">{getApiErrorMessage(upload.error)}</p>}
+      {upload.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(upload.error)}</p>}
       {upload.isSuccess && (
         <p role="status">Select the uploaded version on the document.</p>
       )}

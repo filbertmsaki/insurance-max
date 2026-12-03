@@ -35,7 +35,7 @@ export function DisclosureFields({
     <>
       {' '}
       {notes.map((n, i) => (
-        <fieldset className="grid gap-2 rounded border p-3" key={i}>
+        <fieldset className="finance-form-item grid gap-3" key={i}>
           <legend>Note {i + 1}</legend>
           <Input
             label="Note title"
@@ -284,6 +284,7 @@ export function MappingForm({
                   <td>
                     <label className="flex gap-2">
                       <input
+                        className="finance-choice-control"
                         type="checkbox"
                         checked={!!a.intercompany}
                         onChange={(e) =>
@@ -521,7 +522,7 @@ export function PrepareForm({
       )}
       <DisclosureFields w={w} notes={notes} setNotes={setNotes} />
       {flows.map((f, i) => (
-        <fieldset className="grid gap-2 rounded border p-3" key={i}>
+        <fieldset className="finance-form-item grid gap-3" key={i}>
           <legend>Cash classification {i + 1}</legend>
           <Grid>
             {(

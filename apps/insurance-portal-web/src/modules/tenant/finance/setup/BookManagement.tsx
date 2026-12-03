@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/modules/shared/api/client';
 import { Button } from '@/components/ui/button';
 import type { FoundationScope } from '../foundation/api';
+import { Input } from '@/components/ui/input';
 
 export function BookManagement({
   scope,
@@ -113,10 +114,10 @@ export function BookManagement({
           <p className="text-sm">
             Rename the selected draft book: {scope.book_code}.
           </p>
-          <label className="block text-sm">
+          <label className="finance-field">
             New code for the selected book
-            <input
-              className="mt-1 block w-full max-w-sm rounded border px-3 py-2"
+            <Input
+              className="max-w-sm"
               maxLength={50}
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -161,7 +162,7 @@ export function BookManagement({
         </div>
       )}
       {change.isError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="finance-form-error">
           Unable to change the book. Check your access, the book code, and
           whether another administrator-accessible book remains.
         </p>

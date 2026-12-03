@@ -8,9 +8,9 @@ import {
   type FoundationScope,
   type FoundationDocumentSummary,
 } from './api';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 
-const fieldClass =
-  'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm';
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function TrialBalancePanel({
@@ -130,11 +130,11 @@ export function TrialBalancePanel({
             </AlertDescription>
           </Alert>
         ) : null}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="text-sm">
+        <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="finance-field">
             Reviewed opening
-            <select
-              className={fieldClass}
+            <NativeSelect
+              containerClassName="finance-select"
               value={openingId}
               onChange={(event) => {
                 setOpeningId(event.target.value);
@@ -147,12 +147,11 @@ export function TrialBalancePanel({
                   {item.document_key} · {item.mode} · v{item.version}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
-          <label className="text-sm">
+          <label className="finance-field">
             Trial balance from
-            <input
-              className={fieldClass}
+            <Input
               type="date"
               value={from}
               onChange={(event) => {
@@ -161,10 +160,9 @@ export function TrialBalancePanel({
               }}
             />
           </label>
-          <label className="text-sm">
+          <label className="finance-field">
             To (exclusive)
-            <input
-              className={fieldClass}
+            <Input
               type="date"
               value={to}
               onChange={(event) => {

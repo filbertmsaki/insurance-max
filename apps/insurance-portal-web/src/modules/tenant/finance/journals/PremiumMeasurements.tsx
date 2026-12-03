@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { apiClient } from '@/modules/shared/api/client';
 import { Field } from './GlFields';
+import { Textarea } from '@/components/ui/textarea';
 
 interface Memo {
   id: string;
@@ -75,7 +76,7 @@ export function PremiumMeasurements({
         <Field label="Invoice number or ID" value={lookup} change={setLookup} />
         <Button>Find memoranda</Button>
       </form>
-      {memos.isError && <p role="alert">{getApiErrorMessage(memos.error)}</p>}
+      {memos.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(memos.error)}</p>}
       {memos.data && (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -128,10 +129,10 @@ export function PremiumMeasurements({
             submit.mutate();
           }}
         >
-          <label className="grid gap-1">
+          <label className="finance-field">
             Signed measurement result (JSON)
-            <textarea
-              className="rounded border p-2 font-mono"
+            <Textarea
+              className="font-mono"
               rows={5}
               required
               value={delivery}
@@ -150,7 +151,7 @@ export function PremiumMeasurements({
           </Button>
         </form>
       )}
-      {submit.isError && <p role="alert">{getApiErrorMessage(submit.error)}</p>}
+      {submit.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(submit.error)}</p>}
       {submit.isSuccess && (
         <p role="status">
           {submit.data.state === 'NO_MOVEMENT'

@@ -104,7 +104,7 @@ export function FinanceEventMonitoringPage() {
       />
 
       {summary.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="finance-form-error">
           {errorMessage(summary.error)}
         </p>
       )}
@@ -197,7 +197,7 @@ export function FinanceEventMonitoringPage() {
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {events.isError && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="finance-form-error">
               {errorMessage(events.error)}
             </p>
           )}
@@ -339,7 +339,7 @@ function EventDetail({
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         {detail.isError && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="finance-form-error">
             {errorMessage(detail.error)}
           </p>
         )}
@@ -407,13 +407,13 @@ function EventDetail({
 
             {canRequest && replayable && (
               <form
-                className="space-y-2"
+                className="finance-form-section space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
                   request.mutate();
                 }}
               >
-                <label htmlFor="replay-reason" className="font-medium">
+                <label htmlFor="replay-reason" className="finance-field">
                   Replay reason
                 </label>
                 <Textarea

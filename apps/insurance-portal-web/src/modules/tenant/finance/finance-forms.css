@@ -1,0 +1,164 @@
+@layer components {
+  .finance-field {
+    display: block;
+    min-width: 0;
+    font-size: var(--label-font-size);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .finance-field > :is(.ui-control, .finance-select) {
+    display: block;
+    margin-top: 0.25rem;
+    font-weight: 400;
+  }
+
+  .finance-select,
+  .finance-select > select,
+  .finance-field > .ui-control {
+    min-width: 0;
+  }
+
+  .finance-file {
+    display: block;
+    max-width: 100%;
+    padding-block: 0.375rem;
+  }
+
+  .finance-file::file-selector-button {
+    margin-inline-end: 0.75rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .finance-file:disabled::file-selector-button {
+    cursor: not-allowed;
+  }
+
+  .finance-choice-control {
+    inline-size: 1rem;
+    block-size: 1rem;
+    flex: none;
+    accent-color: var(--color-primary-600);
+    vertical-align: middle;
+  }
+
+  label:has(> .finance-choice-control) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  .finance-choice-control:focus-visible,
+  .finance-step:focus-visible {
+    outline: 2px solid var(--color-primary-600);
+    outline-offset: 2px;
+  }
+
+  .finance-form-surface,
+  .finance-form-item {
+    min-width: 0;
+    border: 1px solid var(--color-divider);
+    border-radius: 0.75rem;
+    padding: 0.875rem;
+  }
+
+  .finance-form-surface {
+    background: var(--color-surface);
+  }
+
+  .finance-form-section {
+    min-width: 0;
+    border-top: 1px solid var(--color-divider);
+    padding-top: 1rem;
+  }
+
+  .finance-form-item > legend,
+  .finance-form-section > legend {
+    padding-inline: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .finance-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .finance-form-error,
+  .finance-form-success {
+    border: 1px solid;
+    border-radius: var(--radius-card);
+    padding: 0.625rem 0.75rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  .finance-form-error {
+    border-color: var(--color-danger-border);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+  }
+
+  .finance-form-success {
+    border-color: var(--color-success-border);
+    background: var(--color-success-bg);
+    color: var(--color-success);
+  }
+
+  .finance-step {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-height-md);
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.25rem;
+    border-bottom: 2px solid var(--color-divider);
+    padding: 0.625rem 0.75rem;
+    text-align: start;
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+  }
+
+  .finance-step:not(:disabled):hover {
+    background: var(--color-surface-muted);
+    color: var(--color-text);
+  }
+
+  .finance-step[aria-current] {
+    border-color: var(--color-primary-600);
+    background: var(--color-primary-50);
+    color: var(--color-primary-600);
+  }
+
+  .finance-step:disabled {
+    opacity: 0.6;
+  }
+
+  @media (min-width: 40rem) {
+    .finance-form-surface,
+    .finance-form-item {
+      padding: 1rem;
+    }
+  }
+}
+
+.finance-form-actions > button {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-height-md);
+  padding-block: 0.5rem;
+  white-space: normal;
+}

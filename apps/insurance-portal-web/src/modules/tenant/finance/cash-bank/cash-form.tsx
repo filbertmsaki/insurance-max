@@ -13,6 +13,8 @@ import { Field, DocumentField } from '../journals/GlFields';
 import type { Evidence, Option } from '../journals/gl-form';
 import { ApEvidenceUpload } from '../payables/ApEvidenceUpload';
 import { amountLabel } from '../payables/ap-export';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 export type Area = keyof typeof CASH_BANK_GROUPS;
 export interface CashRow {
   id: string;
@@ -721,12 +723,13 @@ export function CashForm({
           if (k === 'entries' || k === 'lines') {
             const selected = f[k]?.split(',').filter(Boolean) ?? [];
             return (
-              <fieldset key={k} className="space-y-1 sm:col-span-2">
+              <fieldset key={k} className="finance-form-section space-y-2 sm:col-span-2">
                 <legend>{labels[k]}</legend>
                 {(k === 'lines' ? f.entry : f.line) ? (
                   (choices(k) ?? []).map((o) => (
                     <label className="block text-sm" key={o.value}>
                       <input
+                        className="finance-choice-control"
                         type="checkbox"
                         checked={selected.includes(o.value)}
                         onChange={(e) =>
@@ -750,7 +753,7 @@ export function CashForm({
                   </p>
                 )}
                 {k === 'lines' && splitEntry && (
-                  <p role={splitExceeded ? 'alert' : 'status'}>
+                  <p role={splitExceeded ? 'alert' : 'status'} className={splitExceeded ? 'finance-form-error' : 'text-sm text-muted-foreground'}>
                     {splitExceeded
                       ? 'Selected lines exceed the outstanding amount.'
                       : splitEntry.currency +
@@ -766,9 +769,10 @@ export function CashForm({
           }
           if (k === 'csv')
             return (
-              <label key={k} className="grid gap-1 text-sm">
+              <label key={k} className="finance-field">
                 {labels[k]}
-                <input
+                <Input
+                  className="finance-file"
                   type="file"
                   accept=".csv,.txt,text/csv"
                   onChange={async (e) => {
@@ -790,10 +794,9 @@ export function CashForm({
             );
           if (k === 'openItems' || k === 'denominations')
             return (
-              <label key={k} className="grid gap-1 text-sm">
+              <label key={k} className="finance-field">
                 {labels[k]}
-                <textarea
-                  className="rounded border p-2"
+                <Textarea
                   value={f[k] || ''}
                   onChange={(e) => change(k, e.target.value)}
                 />
@@ -883,7 +886,7 @@ export function CashForm({
         </p>
       )}
       {kind === 'ACCOUNT' && cutover.error && (
-        <p role="alert">{getApiErrorMessage(cutover.error)}</p>
+        <p role="alert" className="finance-form-error">{getApiErrorMessage(cutover.error)}</p>
       )}
       {kind === 'ACCOUNT' && cutover.data && (
         <div className="space-y-2">
@@ -898,7 +901,7 @@ export function CashForm({
             Use GL opening balance
           </Button>
           {f.type === 'TILL' && cutover.data.pendingReceipts > 0 && (
-            <p role="alert">
+            <p role="alert" className="finance-form-error">
               Post the {cutover.data.pendingReceipts} pending receipts before
               activating this till.
             </p>
@@ -928,7 +931,7 @@ export function CashForm({
         refresh={refresh}
         documentType="CASH_BANK_EVIDENCE"
       />
-      {fileError && <p role="alert">{fileError}</p>}
+      {fileError && <p role="alert" className="finance-form-error">{fileError}</p>}
       <Button
         disabled={
           busy ||

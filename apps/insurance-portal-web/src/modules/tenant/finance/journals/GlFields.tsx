@@ -9,6 +9,8 @@ import {
   type Evidence,
   type Workspace,
 } from './gl-form';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 export function Field({
   label,
   value,
@@ -28,8 +30,7 @@ export function Field({
   emptyOptionLabel?: string;
   suggestions?: Option[];
 }) {
-  const id = useId(),
-    cls = 'rounded border bg-background p-2 text-sm';
+  const id = useId();
   const option = (o: Option) => (
     <option key={o.value} value={o.value}>
       {o.label}
@@ -37,12 +38,12 @@ export function Field({
   );
   const grouped = optionGroups && new Set(Object.values(optionGroups).flat());
   return (
-    <div className="grid gap-1 text-sm">
-      <label htmlFor={id}>{label}</label>
+    <div className="grid min-w-0 content-end gap-1">
+      <label className="finance-field" htmlFor={id}>{label}</label>
       {options ? (
-        <select
+        <NativeSelect
           id={id}
-          className={cls}
+          containerClassName="finance-select"
           value={value}
           onChange={(e) => change(e.target.value)}
         >
@@ -59,11 +60,10 @@ export function Field({
               ) : null;
             })}
           {options.filter((o) => !grouped?.has(o.value)).map(option)}
-        </select>
+        </NativeSelect>
       ) : (
-        <input
+        <Input
           id={id}
-          className={cls}
           list={suggestions ? id + '-options' : undefined}
           type={type}
           value={value}
@@ -154,7 +154,7 @@ export function Lines({
     <div className="space-y-2">
       {lines.map((l, i) => (
         <fieldset
-          className="grid gap-2 rounded border p-3 sm:grid-cols-3"
+          className="finance-form-item grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
           key={i}
         >
           <legend>Line {i + 1}</legend>
@@ -182,6 +182,7 @@ export function Lines({
           <Button
             type="button"
             variant="outline"
+            className="self-end sm:justify-self-start"
             disabled={lines.length <= 2}
             onClick={() => change(lines.filter((_, j) => j !== i))}
           >

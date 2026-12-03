@@ -47,7 +47,7 @@ function Months({
   start?: string;
 }) {
   return (
-    <fieldset className="grid grid-cols-3 gap-2 md:grid-cols-6">
+    <fieldset className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
       <legend>Monthly allocation</legend>
       {value.map((n, i) => {
         const first = new Date((start ?? '2000-01-01') + 'T12:00:00Z');
@@ -689,7 +689,7 @@ export function PlanForm({ w, kind: initial, view, save, draft }: Props) {
       {['BUDGET', 'TEMPLATE'].includes(kind) && (
         <>
           {lines.map((line, i) => (
-            <fieldset className="grid gap-3 rounded border p-3" key={i}>
+            <fieldset className="finance-form-item grid gap-3" key={i}>
               <legend>Budget line {i + 1}</legend>
               <Grid>
                 <Input

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { csvRows } from '../setup/chartCsvParser';
 import { downloadCsv } from './ap-export';
 import type { Info } from './ap-model';
+import { Input } from '@/components/ui/input';
 
 const required = [
   'supplierCode',
@@ -89,7 +90,7 @@ export function OpeningInvoiceImport({
     }
   }
   return (
-    <fieldset className="space-y-2 rounded border p-3">
+    <fieldset className="finance-form-item space-y-2">
       <legend>Opening invoices</legend>
       <p>
         Enter outstanding amounts as positive numbers. Use CREDIT in the
@@ -104,16 +105,16 @@ export function OpeningInvoiceImport({
       >
         Download CSV template
       </Button>
-      <label className="block">
+      <label className="finance-field">
         Opening invoice CSV
-        <input
-          className="block"
+        <Input
+          className="finance-file"
           type="file"
           accept=".csv,text/csv"
           onChange={(e) => void load(e.target.files?.[0])}
         />
       </label>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="finance-form-error">{error}</p>}
       {!!lines.length && (
         <>
           <p role="status">
