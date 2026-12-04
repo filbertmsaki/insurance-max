@@ -468,7 +468,7 @@ function Workspace({
                     .filter((r) => r[2] !== 'schedules')
                     .map((r) => ({
                       value: r[2],
-                      label: 'FIN-07.' + r[0] + ' ' + r[1],
+                      label: r[1],
                     })),
                 ]}
                 change={(v) => {

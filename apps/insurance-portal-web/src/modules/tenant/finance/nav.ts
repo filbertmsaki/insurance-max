@@ -210,10 +210,11 @@ function buildNodes() {
 
   const finance: NavNode[] = [
     {
-      ...rename(findDestination(DASHBOARD_PATH), DASHBOARD, LayoutDashboard),
+      ...group(DASHBOARD, LayoutDashboard, [
+        rename(findDestination(DASHBOARD_PATH), 'Dashboard overview', LayoutDashboard),
+      ]),
       section: 'Finance',
     },
-    group(DASHBOARD, LayoutDashboard, []),
     ...GROUPS.map(({ label, icon, links }) =>
       group(
         label,
@@ -221,8 +222,9 @@ function buildNodes() {
         links.map(([to]) => placed.get(to)!.leaf),
       ),
     ),
-    rename(findDestination(MY_EXPENSES_PATH), MY_EXPENSES, Wallet),
-    group(MY_EXPENSES, Wallet, []),
+    group(MY_EXPENSES, Wallet, [
+      rename(findDestination(MY_EXPENSES_PATH), 'Expenses overview', Wallet),
+    ]),
     {
       ...rename(financeDirectory, 'All Finance Tasks', LayoutGrid),
       end: true,

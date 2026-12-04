@@ -42,6 +42,19 @@ export interface FinanceSetupInput {
   dependencies: SetupPin[];
   evidence: SetupEvidence[];
 }
+
+/** Fill facts already established by the selected book and review workflow. */
+export function completeSetupDefaults(
+  input: FinanceSetupInput,
+  jurisdiction: string,
+) {
+  if (input.step === 'G04-01' && input.answers.jurisdictionCode == null)
+    input.answers.jurisdictionCode = jurisdiction;
+  if (input.step === 'G04-10') {
+    input.answers.acceptedScope ??= 'INACTIVE_SETUP_REVIEW';
+    input.answers.activationAuthorized ??= false;
+  }
+}
 export const setupText = (v: unknown, max = 4000): v is string =>
   typeof v === 'string' && !!v.trim() && v === v.trim() && v.length <= max;
 export const setupHash = (v: unknown): v is string =>
@@ -153,10 +166,6 @@ export function setupAnswerIssues(
             Array.isArray(a.productIds) &&
             a.productIds.length === 0),
         'Select the actual products in scope.',
-      );
-      need(
-        setupText(a.legalScopeReason),
-        'Explain the legal entity and product perimeter.',
       );
       break;
     case 'G04-02':

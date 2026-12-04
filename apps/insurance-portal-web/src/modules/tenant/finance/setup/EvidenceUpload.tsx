@@ -69,8 +69,8 @@ export function EvidenceUpload({
         />
       </label>
       <p className="text-sm text-slate-600">
-        Use a PDF or image containing the actual source reconciliation. The file
-        must pass the document scan.
+        Use a PDF or image of the supporting document. The file must pass the
+        document scan.
       </p>
       <Button
         type="button"
@@ -88,7 +88,7 @@ export function EvidenceUpload({
       )}
       {upload.isSuccess && (
         <p role="status" className="text-sm text-green-800">
-          Evidence uploaded. Select it above to attach it to this draft.
+          Evidence uploaded. Select it to attach it to this draft.
         </p>
       )}
     </div>

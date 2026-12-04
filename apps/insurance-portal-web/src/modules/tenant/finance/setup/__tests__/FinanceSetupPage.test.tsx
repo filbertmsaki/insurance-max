@@ -50,15 +50,19 @@ const stepButton = (index: number) => {
   });
   if (!button) {
     const stage =
-      index <= 2
-        ? 'Company and book'
-        : index <= 5
-          ? 'Accounting basics'
-          : index <= 8
-            ? 'Accounts and policies'
-            : 'Review and finish';
+      index === 1
+        ? 'Company'
+        : index === 2
+          ? 'People and approvals'
+          : index <= 4
+            ? 'Book'
+            : index <= 8
+              ? 'Accounts and policies'
+              : index === 9
+                ? 'Opening balances'
+                : 'Review and activate';
     fireEvent.click(
-      within(nav).getByRole('button', { name: new RegExp(stage) }),
+      within(nav).getByRole('button', { name: new RegExp('^' + stage + ',') }),
     );
     button = within(nav).getByRole('button', {
       name: new RegExp('^' + index + '\\. Synthetic step ' + index),
@@ -138,6 +142,21 @@ it('shows book management for a company session with release permission', async 
   ).not.toBeInTheDocument();
 });
 describe('Scoped company setup workspace', () => {
+  it('guides users to refresh a draft after source records change', async () => {
+    const overview = makeOverview();
+    overview.steps[0].latest = summary;
+    overview.steps[0].issues = [
+      'The source snapshot changed; create a new version.',
+    ];
+    api.overview.mockResolvedValue(overview);
+    mount();
+    expect(
+      await screen.findByText(
+        /Source records changed after this draft was saved/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Show 1 item to address')).toBeInTheDocument();
+  });
   it('shows every step and lets users reopen previously reviewed answers', async () => {
     const overview = makeOverview();
     overview.steps[0].complete = true;
@@ -147,16 +166,14 @@ describe('Scoped company setup workspace', () => {
     mount();
     await screen.findByRole('navigation', { name: 'Setup progress' });
     expect(
-      screen.getByRole('button', { name: /Company and book/ }),
+      screen.getByRole('button', { name: /^Company,/ }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /Accounting basics/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Book,/ })).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Accounts and policies/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /Review and finish/ }),
+      screen.getByRole('button', { name: /Review and activate/ }),
     ).toBeInTheDocument();
     expect(stepButton(1)).toHaveTextContent('Reviewed');
     fireEvent.click(stepButton(1));
@@ -165,9 +182,10 @@ describe('Scoped company setup workspace', () => {
         'Check your company, legal records and insurance products.',
       ),
     ).toBeInTheDocument();
+    expect(await screen.findByText(/Jurisdiction:/)).toBeInTheDocument();
     expect(
-      await screen.findByLabelText('Legal entity and product perimeter'),
-    ).toHaveValue('<img src=x onerror=alert(1)>');
+      screen.queryByLabelText('Legal entity and product perimeter'),
+    ).not.toBeInTheDocument();
   });
   it('opens company legal record editing for an authorized company user', async () => {
     useAuthStore.setState({
@@ -242,19 +260,14 @@ describe('Scoped company setup workspace', () => {
     );
     expect(stepButton(1)).toHaveAttribute('aria-current', 'step');
   });
-  it('returns to the chart step after visiting the existing configuration workspace', async () => {
+  it('opens chart configuration within the setup step', async () => {
     mount();
     await screen.findByRole('navigation', { name: 'Setup progress' });
     fireEvent.click(stepButton(6));
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Open chart configuration' }),
-    );
+    fireEvent.click(screen.getByText('Prepare chart and account roles'));
     expect(
       screen.getByText('Configuration and policy review'),
     ).toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Setup steps' }), {
-      button: 0,
-    });
     expect(stepButton(6)).toHaveAttribute('aria-current', 'step');
   });
   it('shows ten incomplete steps and real missing-data states to a reader without write controls', async () => {
@@ -310,9 +323,9 @@ describe('Scoped company setup workspace', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Start this step' }),
     );
-    fireEvent.change(screen.getByLabelText('Reason for this change'), {
-      target: { value: 'Automated test draft only' },
-    });
+    expect(
+      screen.getByLabelText('Reason for this change (optional)'),
+    ).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(api.create).toHaveBeenCalled());
     expect(api.create.mock.calls[0]).toEqual([
@@ -327,7 +340,7 @@ describe('Scoped company setup workspace', () => {
         dependencies: [],
         evidence: [],
       }),
-      'Automated test draft only',
+      '',
     ]);
     expect(api.decide).not.toHaveBeenCalled();
   });
@@ -384,7 +397,9 @@ describe('Scoped company setup workspace', () => {
     });
     mount();
     await screen.findByText('Demonstration evidence only');
-    expect(screen.getByText(/does not activate/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Demonstration evidence cannot be used to activate/),
+    ).toBeInTheDocument();
   });
   it('does not offer independent review to the same subject or natural person', async () => {
     const data = makeOverview();
@@ -408,12 +423,16 @@ describe('Scoped company setup workspace', () => {
   it('renders saved markup as text and never interprets it as HTML', async () => {
     const data = makeOverview();
     data.steps[0].latest = summary;
+    data.inventory.book.jurisdiction_code = '<img src=x onerror=alert(1)>';
     api.overview.mockResolvedValue(data);
     const view = mount();
-    await screen.findByLabelText('Legal entity and product perimeter');
     expect(
-      screen.getByLabelText('Legal entity and product perimeter'),
-    ).toHaveValue('<img src=x onerror=alert(1)>');
+      await screen.findByText(
+        /<img src=x onerror=alert\(1\)>/,
+        {},
+        { timeout: 10000 },
+      ),
+    ).toBeInTheDocument();
     expect(view.container.querySelector('img')).toBeNull();
   });
   it('discards pending company data after logout', async () => {

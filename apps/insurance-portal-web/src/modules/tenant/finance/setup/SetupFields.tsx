@@ -554,8 +554,9 @@ export function SetupFields({
     <div className="grid min-w-0 gap-4 sm:grid-cols-2 [&>*:not(.finance-field)]:col-span-full">
       {step === 'G04-01' && (
         <>
-          {f('jurisdictionCode', 'Legal jurisdiction code')}
-          {f('legalScopeReason', 'Legal entity and product perimeter', 'long')}
+          <p className="text-sm text-slate-600">
+            Jurisdiction: {overview.inventory.book.jurisdiction_code}
+          </p>
           {overview.inventory.tanzaniaSource &&
             (overview.inventory.tanzaniaSource?.profile?.licensing ===
               'FOREIGN_ACCREDITATION' ||
@@ -1047,17 +1048,6 @@ export function SetupFields({
       )}
       {step === 'G04-10' && (
         <>
-          {f(
-            'acceptedScope',
-            'Accepted scope',
-            undefined,
-            options(['INACTIVE_SETUP_REVIEW']),
-          )}
-          {f(
-            'activationAuthorized',
-            'Does this review authorize activation?',
-            'boolean',
-          )}
           {f(
             'completionStatement',
             'Completion statement and accepted scope',

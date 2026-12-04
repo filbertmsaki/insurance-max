@@ -621,8 +621,8 @@ function BookWorkspace({
                 }
               >
                 {data.readiness.deployment?.action === 'ENABLE'
-                  ? 'Pause FIN-02 posting'
-                  : 'Enable FIN-02 for this book'}
+                  ? 'Pause ledger posting'
+                  : 'Enable ledger posting for this book'}
               </Button>
             </>
           )}

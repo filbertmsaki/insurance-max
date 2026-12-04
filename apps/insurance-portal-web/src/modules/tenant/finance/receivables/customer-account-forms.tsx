@@ -150,7 +150,7 @@ export function DocumentForm({
     }
     if (kind === 'POLICY')
       Object.assign(input, {
-        requireProfile: v.creditPolicy !== 'Use FIN-01 terms during migration',
+        requireProfile: v.creditPolicy !== 'Use setup terms during migration',
         roles: Object.fromEntries(
           Object.keys(accounts).map((k) => [k, v['role_' + k]]),
         ),
@@ -352,7 +352,7 @@ export function DocumentForm({
               'Credit terms for customers without a profile',
               options([
                 'Require an approved profile',
-                'Use FIN-01 terms during migration',
+                'Use setup terms during migration',
               ]),
               'text',
               'Require an approved profile',

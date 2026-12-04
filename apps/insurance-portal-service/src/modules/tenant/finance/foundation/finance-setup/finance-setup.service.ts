@@ -52,6 +52,7 @@ import {
   FinanceSetupInput,
   FinanceSetupState,
   SetupEvidence,
+  completeSetupDefaults,
   setupAnswerIssues,
   setupHash,
   setupInput,
@@ -1203,11 +1204,18 @@ export class FinanceSetupService {
     actor: FoundationActor,
     scope: FinanceBookSelection,
     value: unknown,
-    reason: string,
+    reason: unknown,
+    submitReason?: unknown,
   ) {
     const input = setupInput(value);
-    if (!setupText(reason))
-      throw new BadRequestException('Record the preparation reason.');
+    if (submitReason !== undefined && !setupText(submitReason))
+      throw new BadRequestException('Enter a reason for submitting the setup.');
+    if (reason != null && (typeof reason !== 'string' || reason.length > 4000))
+      throw new BadRequestException('Enter a valid preparation reason.');
+    const auditReason =
+      typeof reason === 'string' && reason.trim()
+        ? reason.trim()
+        : 'Draft saved without a reason.';
     return this.withAccess(
       actor,
       scope,
@@ -1239,8 +1247,9 @@ export class FinanceSetupService {
           throw new ConflictException(
             'The setup version changed; refresh before preparing the next version.',
           );
-        const inventory = await this.inventory(m, actor, scope),
-          sourceSnapshot = this.sourceSnapshot(input, inventory);
+        const inventory = await this.inventory(m, actor, scope);
+        completeSetupDefaults(input, inventory.book.jurisdiction_code);
+        const sourceSnapshot = this.sourceSnapshot(input, inventory);
         const subject = {
           schema: 'FINANCE_SETUP_V1',
           step: input.step,
@@ -1278,13 +1287,28 @@ export class FinanceSetupService {
           null,
           'DRAFT',
           authority,
-          reason,
+          auditReason,
         );
+        const issues = await this.issues(m, actor, scope, input, inventory);
+        const submitted = !issues.length && typeof submitReason === 'string';
+        if (submitted) {
+          await this.event(
+            m,
+            actor,
+            scope,
+            id,
+            'SUBMIT',
+            'DRAFT',
+            'SUBMITTED',
+            authority,
+            submitReason,
+          );
+        }
         return {
           id,
           subjectHash: hash,
-          state: 'DRAFT',
-          issues: await this.issues(m, actor, scope, input, inventory),
+          state: submitted ? 'SUBMITTED' : 'DRAFT',
+          issues,
           financialEffects: 0,
         };
       },

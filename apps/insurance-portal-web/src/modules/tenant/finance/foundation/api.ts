@@ -30,6 +30,7 @@ const summarySchema = z.object({
     'RELEASE',
   ]),
   mode: z.enum(['VALIDATION', 'LIVE']),
+  parent_id: z.string().uuid().nullable().optional(),
   document_key: z.string(),
   version: z.number().int().positive(),
   subject_hash: z.string().regex(/^[a-f0-9]{64}$/),

@@ -189,112 +189,123 @@ export function FirstFinanceBook({
         Journal approval limit ({staff.data?.currency}){' '}
         <Input {...field('maximum')} inputMode="decimal" />
       </label>
-      <fieldset className="finance-form-section col-span-full space-y-2">
-        <legend>Additional journal preparers</legend>
-        {staff.data?.members
-          .filter(
-            (p) => p.id !== values.preparerUserId && !checkers.includes(p.id),
-          )
-          .map((p) => (
-            <label className="block" key={p.id}>
-              <input
-                className="finance-choice-control"
-                type="checkbox"
-                checked={preparers.includes(p.id)}
-                onChange={(e) =>
-                  setPreparers(
-                    e.target.checked
-                      ? [...preparers, p.id]
-                      : preparers.filter((id) => id !== p.id),
-                  )
-                }
-              />{' '}
-              {p.firstName} {p.lastName}
-            </label>
-          ))}
-      </fieldset>
-      <fieldset className="finance-form-section col-span-full space-y-2">
-        <legend>Additional journal reviewers</legend>
-        {staff.data?.members
-          .filter(
-            (p) => p.id !== values.preparerUserId && !preparers.includes(p.id),
-          )
-          .map((p) => (
-            <label className="block" key={p.id}>
-              <input
-                className="finance-choice-control"
-                type="checkbox"
-                checked={checkers.includes(p.id)}
-                onChange={(e) =>
-                  setCheckers(
-                    e.target.checked
-                      ? [...checkers, p.id]
-                      : checkers.filter((id) => id !== p.id),
-                  )
-                }
-              />{' '}
-              {p.firstName} {p.lastName}
-            </label>
-          ))}
-      </fieldset>
-      {currencies.map((c, i) => (
-        <div
-          className="finance-form-item col-span-full grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-          key={i}
-        >
-          <label className="finance-field">
-            Currency{' '}
-            <Input
-              required
-              pattern="[A-Z]{3}"
-              maxLength={3}
-              value={c.currency}
-              onChange={(e) =>
-                setCurrencies(
-                  currencies.map((v, n) =>
-                    n === i
-                      ? { ...v, currency: e.target.value.trim().toUpperCase() }
-                      : v,
-                  ),
-                )
-              }
-            />
-          </label>
-          <label className="finance-field">
-            Approval limit{' '}
-            <Input
-              required
-              inputMode="decimal"
-              value={c.maximum}
-              onChange={(e) =>
-                setCurrencies(
-                  currencies.map((v, n) =>
-                    n === i ? { ...v, maximum: e.target.value } : v,
-                  ),
-                )
-              }
-            />
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            className="sm:justify-self-start"
-            onClick={() => setCurrencies(currencies.filter((_, n) => n !== i))}
+      <details className="finance-form-section col-span-full space-y-3">
+        <summary className="cursor-pointer font-medium">
+          Additional staff and currencies
+        </summary>
+        <fieldset className="space-y-2">
+          <legend>Additional journal preparers</legend>
+          {staff.data?.members
+            .filter(
+              (p) => p.id !== values.preparerUserId && !checkers.includes(p.id),
+            )
+            .map((p) => (
+              <label className="block" key={p.id}>
+                <input
+                  className="finance-choice-control"
+                  type="checkbox"
+                  checked={preparers.includes(p.id)}
+                  onChange={(e) =>
+                    setPreparers(
+                      e.target.checked
+                        ? [...preparers, p.id]
+                        : preparers.filter((id) => id !== p.id),
+                    )
+                  }
+                />{' '}
+                {p.firstName} {p.lastName}
+              </label>
+            ))}
+        </fieldset>
+        <fieldset className="space-y-2">
+          <legend>Additional journal reviewers</legend>
+          {staff.data?.members
+            .filter(
+              (p) =>
+                p.id !== values.preparerUserId && !preparers.includes(p.id),
+            )
+            .map((p) => (
+              <label className="block" key={p.id}>
+                <input
+                  className="finance-choice-control"
+                  type="checkbox"
+                  checked={checkers.includes(p.id)}
+                  onChange={(e) =>
+                    setCheckers(
+                      e.target.checked
+                        ? [...checkers, p.id]
+                        : checkers.filter((id) => id !== p.id),
+                    )
+                  }
+                />{' '}
+                {p.firstName} {p.lastName}
+              </label>
+            ))}
+        </fieldset>
+        {currencies.map((c, i) => (
+          <div
+            className="finance-form-item col-span-full grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+            key={i}
           >
-            Remove currency
-          </Button>
-        </div>
-      ))}
-      <Button
-        type="button"
-        variant="outline"
-        className="col-span-full justify-self-start"
-        onClick={() =>
-          setCurrencies([...currencies, { currency: '', maximum: '' }])
-        }
-      >
-        Add currency limit
-      </Button>
+            <label className="finance-field">
+              Currency{' '}
+              <Input
+                required
+                pattern="[A-Z]{3}"
+                maxLength={3}
+                value={c.currency}
+                onChange={(e) =>
+                  setCurrencies(
+                    currencies.map((v, n) =>
+                      n === i
+                        ? {
+                            ...v,
+                            currency: e.target.value.trim().toUpperCase(),
+                          }
+                        : v,
+                    ),
+                  )
+                }
+              />
+            </label>
+            <label className="finance-field">
+              Approval limit{' '}
+              <Input
+                required
+                inputMode="decimal"
+                value={c.maximum}
+                onChange={(e) =>
+                  setCurrencies(
+                    currencies.map((v, n) =>
+                      n === i ? { ...v, maximum: e.target.value } : v,
+                    ),
+                  )
+                }
+              />
+            </label>
+            <Button
+              type="button"
+              variant="outline"
+              className="sm:justify-self-start"
+              onClick={() =>
+                setCurrencies(currencies.filter((_, n) => n !== i))
+              }
+            >
+              Remove currency
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          className="col-span-full justify-self-start"
+          onClick={() =>
+            setCurrencies([...currencies, { currency: '', maximum: '' }])
+          }
+        >
+          Add currency limit
+        </Button>
+      </details>
       {(create.isError || staff.isError) && (
         <p role="alert" className="finance-form-error col-span-full">
           {String(

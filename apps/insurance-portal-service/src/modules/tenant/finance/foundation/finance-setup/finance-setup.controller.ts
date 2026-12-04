@@ -198,12 +198,13 @@ export class FinanceSetupController {
   @Post('versions')
   @Permissions(FinancePermissions.SETUP_PREPARE)
   async create(@CurrentUser() user: AuthenticatedUser, @Body() value: unknown) {
-    const b = this.body(value, ['input', 'reason']);
+    const b = this.body(value, ['input', 'reason', 'submitReason']);
     return this.setup.create(
       await this.actor(user, b.scope),
       b.scope,
       b.input,
       b.reason,
+      b.submitReason,
     );
   }
   @Post('versions/:id/submit')

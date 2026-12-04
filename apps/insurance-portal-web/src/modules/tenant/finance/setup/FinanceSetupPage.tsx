@@ -1,5 +1,6 @@
 import { useFinanceView, useFinanceBook } from '../use-finance-view';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -31,6 +32,7 @@ import { BookManagement } from './BookManagement';
 import { FirstFinanceBook } from './FirstFinanceBook';
 import { OperatingPostings } from './OperatingPostings';
 import { CompanyLegalRecords } from './CompanyLegalRecords';
+import { EvidenceUpload } from './EvidenceUpload';
 import { OperatingBook } from './OperatingBook';
 import { LedgerSetupDocuments } from './LedgerSetupDocuments';
 import { AllocationReview } from './AllocationReview';
@@ -61,11 +63,23 @@ const stepGuidance: Record<string, string> = {
   'G04-10': 'Check outstanding items and complete the setup review.',
 };
 const setupStages = [
-  { title: 'Company and book', steps: ['G04-01', 'G04-02'] },
-  { title: 'Accounting basics', steps: ['G04-03', 'G04-04', 'G04-05'] },
-  { title: 'Accounts and policies', steps: ['G04-06', 'G04-07', 'G04-08'] },
-  { title: 'Review and finish', steps: ['G04-09', 'G04-10'] },
+  { title: 'Company', steps: ['G04-01'] },
+  { title: 'People and approvals', steps: ['G04-02'] },
+  { title: 'Book', steps: ['G04-03', 'G04-04'] },
+  {
+    title: 'Accounts and policies',
+    steps: ['G04-05', 'G04-06', 'G04-07', 'G04-08'],
+  },
+  { title: 'Opening balances', steps: ['G04-09'] },
+  { title: 'Review and activate', steps: ['G04-10'] },
 ] as const;
+
+function setupIssueText(issue: string, steps: SetupOverview['steps']) {
+  return issue.replace(
+    /\bG04-(?:0[1-9]|10)\b/g,
+    (id) => steps.find((step) => step.id === id)?.title ?? 'Earlier setup step',
+  );
+}
 function ErrorBox({ error }: { error: unknown }) {
   const status = (error as { response?: { status?: number } })?.response
     ?.status;
@@ -150,12 +164,18 @@ function Evidence({
   change,
   disabled,
   scope,
+  identity,
+  canUpload,
+  showUpload,
 }: {
   overview: SetupOverview;
   value: SetupEvidence[];
   change: (v: SetupEvidence[]) => void;
   disabled: boolean;
   scope: FoundationScope;
+  identity: string[];
+  canUpload: boolean;
+  showUpload: boolean;
 }) {
   const [selectedDocument, setDocument] = useState(''),
     [purpose, setPurpose] = useState('');
@@ -237,10 +257,15 @@ function Evidence({
       ))}
       {!available.length && (
         <p className="text-sm text-amber-800">
-          No available company or book-specific setup documents. Add supporting
-          documents through Documents, then refresh. Missing evidence prevents
-          submission.
+          Upload a supporting document, then select it and its purpose below.
         </p>
+      )}
+      {!disabled && showUpload && (
+        <EvidenceUpload
+          scope={scope}
+          identity={identity}
+          canUpload={canUpload}
+        />
       )}
       {!disabled && available.length > 0 && (
         <>
@@ -394,8 +419,29 @@ function StepEditor({
           overview.viewerIdentity.naturalPersonId));
   const start = () => {
     const index = overview.steps.findIndex((s) => s.id === selected.id);
+    const ownAppointment =
+      selected.id === 'G04-02' && overview.viewerIdentity.singleUserReview
+        ? overview.inventory.people.find(
+            (person) =>
+              person.subject_id === overview.viewerIdentity.subjectId &&
+              person.natural_person_id ===
+                overview.viewerIdentity.naturalPersonId &&
+              person.user_status === 'active' &&
+              person.membership_status === 'active',
+          )
+        : undefined;
     setDraft({
       ...input,
+      answers:
+        ownAppointment &&
+        !input.answers.preparerBindingId &&
+        !input.answers.reviewerBindingId
+          ? {
+              ...input.answers,
+              preparerBindingId: ownAppointment.binding_id,
+              reviewerBindingId: ownAppointment.binding_id,
+            }
+          : input.answers,
       version: (selected.latest?.version ?? 0) + 1,
       dependencies: overview.steps
         .slice(0, index)
@@ -406,6 +452,22 @@ function StepEditor({
     setEditing(true);
     onEditingChange(true);
   };
+  const saveDraft = (submit: boolean) =>
+    run(async () => {
+      const changeReason = reason.trim();
+      if (submit)
+        await setupApi.create(
+          scope,
+          input,
+          changeReason,
+          changeReason || 'Submitted for setup review.',
+        );
+      else await setupApi.create(scope, input, changeReason);
+      setEditing(false);
+      onEditingChange(false);
+      setDraft(null);
+      setReason('');
+    });
   return (
     <Card>
       <CardHeader>
@@ -431,15 +493,41 @@ function StepEditor({
         {!!selected.latest && !detail.data && !detail.isError && (
           <p role="status">Loading the exact setup version…</p>
         )}
-        {!!selected.issues.length && (
+        {!!selected.latest && !editing && !!selected.issues.length && (
           <Alert variant="warning">
-            <AlertTitle>Required before completion</AlertTitle>
+            <AlertTitle>Complete this step before review</AlertTitle>
             <AlertDescription>
-              <ul className="list-disc space-y-1 pl-5">
-                {selected.issues.map((x, i) => (
-                  <li key={i}>{x}</li>
-                ))}
-              </ul>
+              {selected.issues.some((issue) =>
+                /source snapshot changed/i.test(issue),
+              ) && (
+                <p>
+                  Source records changed after this draft was saved. Update the
+                  relevant records, then select Edit this step and save a new
+                  draft.
+                </p>
+              )}
+              {selected.issues.some((issue) =>
+                /selected product.*active version/i.test(issue),
+              ) && (
+                <p>
+                  Check the effective dates and active product versions in{' '}
+                  <a className="underline" href="/apps/product-engine/products">
+                    Insurance products
+                  </a>
+                  , then return here and save a new draft.
+                </p>
+              )}
+              <details>
+                <summary className="cursor-pointer">
+                  Show {selected.issues.length}{' '}
+                  {selected.issues.length === 1 ? 'item' : 'items'} to address
+                </summary>
+                <ul className="list-disc space-y-1 pl-5">
+                  {selected.issues.map((x, i) => (
+                    <li key={i}>{setupIssueText(x, overview.steps)}</li>
+                  ))}
+                </ul>
+              </details>
             </AlertDescription>
           </Alert>
         )}
@@ -505,33 +593,27 @@ function StepEditor({
               value={input.evidence}
               change={(evidence) => setDraft({ ...input, evidence })}
               disabled={!editing}
+              identity={identity}
+              canUpload={
+                permissions.includes('documents:upload') ||
+                permissions.includes('documents:register')
+              }
+              showUpload={!['G04-05', 'G04-09'].includes(selected.id)}
             />
             {editing && (
               <>
-                <p className="text-sm text-slate-600">
-                  Save your progress now. You can submit it for review when the
-                  required information is complete.
-                </p>
                 <label className="finance-field">
-                  Reason for this change
+                  Reason for this change (optional)
                   <Textarea
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                   />
                 </label>
                 <div className="finance-form-actions">
-                  <Button
-                    disabled={!reason.trim()}
-                    onClick={() =>
-                      run(async () => {
-                        await setupApi.create(scope, input, reason.trim());
-                        setEditing(false);
-                        onEditingChange(false);
-                        setDraft(null);
-                        setReason('');
-                      })
-                    }
-                  >
+                  <Button onClick={() => saveDraft(true)}>
+                    Save and submit for review
+                  </Button>
+                  <Button variant="outline" onClick={() => saveDraft(false)}>
                     Save draft
                   </Button>
                   <Button
@@ -581,7 +663,7 @@ function StepEditor({
                       )
                     }
                   >
-                    Submit exact version for review
+                    Submit for review
                   </Button>
                 )}
               {reviewer &&
@@ -1133,11 +1215,7 @@ function BookSetup({
       }
     }),
     [success, setSuccess] = useState(false);
-  const {
-    view: tab,
-    openView: setTab,
-    control: selectedControl,
-  } = useFinanceView([
+  const { view: tab, openView: setTab } = useFinanceView([
     'steps',
     'operating',
     'company',
@@ -1204,24 +1282,18 @@ function BookSetup({
   };
   return (
     <div className="space-y-5">
-      <Alert
-        variant={
-          overview.completionMeaning === 'DEMONSTRATION_ONLY'
-            ? 'warning'
-            : 'default'
-        }
-      >
-        <AlertTitle>
-          {overview.completionMeaning === 'DEMONSTRATION_ONLY'
-            ? 'Demonstration evidence only'
-            : 'Finance setup progress'}
-        </AlertTitle>
-        <AlertDescription>
-          {overview.steps.filter((s) => s.complete).length} of{' '}
-          {overview.steps.length} steps reviewed. Completing this setup does not
-          activate the book or policies.
-        </AlertDescription>
-      </Alert>
+      <p className="text-sm text-muted-foreground">
+        {overview.steps.filter((s) => s.complete).length} of{' '}
+        {overview.steps.length} steps reviewed
+      </p>
+      {overview.completionMeaning === 'DEMONSTRATION_ONLY' && (
+        <Alert variant="warning">
+          <AlertTitle>Demonstration evidence only</AlertTitle>
+          <AlertDescription>
+            Demonstration evidence cannot be used to activate the book.
+          </AlertDescription>
+        </Alert>
+      )}
       <Tabs
         value={tab}
         onValueChange={(value) => {
@@ -1238,13 +1310,13 @@ function BookSetup({
               className="flex-1 whitespace-normal text-center"
               disabled={editingStep || mutation.isPending}
             >
-              Setup steps
+              Setup wizard
             </TabsTrigger>
             <TabsTrigger
               value="operating"
               disabled={editingStep || mutation.isPending}
             >
-              FIN-01 readiness
+              Book activation
             </TabsTrigger>
             <TabsTrigger
               value="company"
@@ -1273,7 +1345,7 @@ function BookSetup({
             disabled={query.isFetching || mutation.isPending || editingStep}
             onClick={() => void query.refetch()}
           >
-            Refresh setup evidence
+            Refresh
           </Button>
         </div>
         <TabsContent value="company" className="rounded-md border p-4">
@@ -1351,21 +1423,16 @@ function BookSetup({
         </TabsContent>
         <TabsContent value="operating">
           <OperatingBook
-            selectedControl={selectedControl}
-            showAll={() => setTab('operating')}
             overview={overview}
             scope={scope}
             canRelease={permissions.includes('finance-foundation:release')}
             busy={mutation.isPending}
             run={run}
-            openStep={(id) => {
-              goToStep(id);
-              setTab('steps');
-            }}
           />
           <LedgerSetupDocuments
             key={scope.bookId}
             scope={scope}
+            identity={identity}
             overview={overview}
             permissions={permissions}
             busy={mutation.isPending}
@@ -1374,8 +1441,7 @@ function BookSetup({
         </TabsContent>
         {success && (
           <p role="status" className="finance-form-success">
-            Changes saved. The current review and activation status are shown
-            for this book.
+            Changes saved.
           </p>
         )}
         {mutation.isError && <ErrorBox error={mutation.error} />}
@@ -1386,16 +1452,13 @@ function BookSetup({
                 aria-label="Setup progress"
                 className="finance-form-surface space-y-3"
               >
-                <p className="text-sm font-medium">
-                  Choose a stage, then open a task to review or edit it.
-                </p>
                 <progress
                   className="block h-2 w-full accent-primary"
                   value={overview.steps.filter((s) => s.complete).length}
                   max={overview.steps.length}
                   aria-label="Reviewed setup steps"
                 />
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
                   {setupStages.map((stage, index) => {
                     const tasks = overview.steps.filter((item) =>
                       (stage.steps as readonly string[]).includes(item.id),
@@ -1403,12 +1466,23 @@ function BookSetup({
                     const active = (stage.steps as readonly string[]).includes(
                       selected.id,
                     );
+                    const reviewed = tasks.filter(
+                      (item) => item.complete,
+                    ).length;
                     return (
                       <button
                         key={stage.title}
                         type="button"
                         disabled={editingStep || mutation.isPending}
                         aria-current={active ? 'true' : undefined}
+                        aria-label={
+                          stage.title +
+                          ', ' +
+                          reviewed +
+                          ' of ' +
+                          tasks.length +
+                          ' reviewed'
+                        }
                         onClick={() => {
                           const next =
                             tasks.find((item) => !item.complete) ?? tasks[0];
@@ -1420,8 +1494,7 @@ function BookSetup({
                           {index + 1}. {stage.title}
                         </span>
                         <span className="text-xs text-slate-600">
-                          {tasks.filter((item) => item.complete).length} of{' '}
-                          {tasks.length} reviewed
+                          {reviewed} of {tasks.length} reviewed
                         </span>
                       </button>
                     );
@@ -1507,10 +1580,12 @@ function BookSetup({
                                 ? 'Draft saved'
                                 : 'Not complete'}
                         </p>
-                        {item.issues.length > 0 && (
+                        {item.latest && item.issues.length > 0 && (
                           <ul className="list-disc pl-5 text-sm">
                             {item.issues.map((issue, i) => (
-                              <li key={i}>{issue}</li>
+                              <li key={i}>
+                                {setupIssueText(issue, overview.steps)}
+                              </li>
                             ))}
                           </ul>
                         )}
@@ -1518,6 +1593,97 @@ function BookSetup({
                     ))}
                   </CardContent>
                 </Card>
+              )}
+              {selected.id === 'G04-01' && (
+                <section
+                  className="rounded-md border p-4 space-y-3"
+                  aria-label="Company details"
+                >
+                  <h2 className="font-semibold">1. Company details</h2>
+                  <p className="text-sm text-slate-600">
+                    Update the company records first, then save the book setup
+                    below. This keeps the setup in sync with your company
+                    details.
+                  </p>
+                  <CompanyLegalRecords
+                    company={overview.inventory.company}
+                    source={overview.inventory.tanzaniaSource}
+                    jurisdiction={overview.inventory.book.jurisdiction_code}
+                    canEdit={permissions.includes('update_company_data')}
+                    locked={editingStep}
+                    onEditingChange={setEditingStep}
+                    refresh={() => query.refetch()}
+                  />
+                  {overview.inventory.reportingEntity &&
+                    overview.inventory.reportingEntity.legal_name
+                      .trim()
+                      .toUpperCase() !==
+                      overview.inventory.company.name.trim().toUpperCase() && (
+                      <div className="space-y-2 text-sm">
+                        <p>
+                          The accounting entity name differs from the company
+                          name.
+                        </p>
+                        {permissions.includes('finance-foundation:release') && (
+                          <Button
+                            variant="outline"
+                            disabled={editingStep || mutation.isPending}
+                            onClick={() =>
+                              run(() =>
+                                setupApi.alignLegalName(
+                                  scope,
+                                  overview.inventory.company.name,
+                                ),
+                              )
+                            }
+                          >
+                            Use the registered company name
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                </section>
+              )}
+              {['G04-05', 'G04-06', 'G04-07', 'G04-08'].includes(
+                selected.id,
+              ) && (
+                <details className="rounded-md border p-4">
+                  <summary className="cursor-pointer font-semibold">
+                    {selected.id === 'G04-05'
+                      ? 'Register accounting sources'
+                      : selected.id === 'G04-06'
+                        ? 'Prepare chart and account roles'
+                        : selected.id === 'G04-07'
+                          ? 'Prepare accounting controls'
+                          : 'Prepare accounting policies'}
+                  </summary>
+                  <Configurations
+                    scope={scope}
+                    overview={overview}
+                    identity={identity}
+                    permissions={permissions}
+                    run={run}
+                  />
+                </details>
+              )}
+              {selected.id === 'G04-09' && (
+                <LedgerSetupDocuments
+                  key={scope.bookId + '/opening'}
+                  scope={scope}
+                  identity={identity}
+                  overview={overview}
+                  permissions={permissions}
+                  busy={mutation.isPending}
+                  run={run}
+                  initialKind="OPENING"
+                  kinds={[
+                    'CURRENCY_CONTEXT',
+                    'EXCHANGE_RATE',
+                    'OPENING',
+                    'B45_ACCEPTANCE',
+                  ]}
+                  title="Prepare opening balances and rehearsal"
+                />
               )}
               <StepEditor
                 key={selected.id}
@@ -1532,37 +1698,46 @@ function BookSetup({
                   setEditingStep(editing);
                 }}
               />
-              {selected.id === 'G04-01' && (
-                <div className="rounded-md border p-4">
-                  <p className="mb-2 text-sm">
-                    Review or update the company’s legal details and documents.
-                  </p>
-                  <Button
-                    variant="outline"
-                    disabled={editingStep || mutation.isPending}
-                    onClick={() => setTab('company')}
-                  >
-                    Open company legal records
-                  </Button>
-                </div>
-              )}
-              {['G04-06', 'G04-08'].includes(selected.id) && (
-                <div className="rounded-md border p-4">
-                  <p className="mb-2 text-sm">
-                    {selected.id === 'G04-06'
-                      ? 'Prepare account roles and chart versions in the existing configuration workspace.'
-                      : 'Prepare and review accounting policies in the existing configuration workspace.'}
-                  </p>
-                  <Button
-                    variant="outline"
-                    disabled={editingStep || mutation.isPending}
-                    onClick={() => setTab('configuration')}
-                  >
-                    {selected.id === 'G04-06'
-                      ? 'Open chart configuration'
-                      : 'Open accounting policies'}
-                  </Button>
-                </div>
+              {selectedIndex === overview.steps.length - 1 && (
+                <details className="rounded-md border p-4">
+                  <summary className="cursor-pointer font-semibold">
+                    Prepare the live release and activate the book
+                  </summary>
+                  <LedgerSetupDocuments
+                    key={scope.bookId}
+                    scope={scope}
+                    identity={identity}
+                    overview={overview}
+                    permissions={permissions}
+                    busy={mutation.isPending}
+                    run={run}
+                    initialKind="RELEASE"
+                    kinds={['RELEASE']}
+                    title="Live release and posting"
+                  />
+                  <OperatingBook
+                    overview={overview}
+                    scope={scope}
+                    canRelease={permissions.includes(
+                      'finance-foundation:release',
+                    )}
+                    busy={mutation.isPending}
+                    run={run}
+                  />
+                  {overview.operating?.activation?.current &&
+                    overview.operating.deployment?.action === 'ENABLE' && (
+                      <Button asChild variant="outline">
+                        <Link
+                          to={
+                            '/apps/finance/general-ledger?view=book-rollout&book=' +
+                            encodeURIComponent(scope.bookId)
+                          }
+                        >
+                          Open ledger posting controls
+                        </Link>
+                      </Button>
+                    )}
+                </details>
               )}
               <div className="finance-form-actions justify-between">
                 <Button

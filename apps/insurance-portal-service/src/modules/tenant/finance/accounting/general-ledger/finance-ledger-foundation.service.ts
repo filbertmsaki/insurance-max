@@ -171,7 +171,7 @@ export class FinanceLedgerFoundationService {
       'List scoped review subjects',
       async (c) =>
         c.manager.query(
-          'SELECT d.id,d.kind,d.mode,d.document_key,d.version,d.subject_hash,e.state,d.created_at FROM finance_foundation_documents d LEFT JOIN finance_foundation_decisions e ON e.document_id=d.id WHERE d.tenant_id=$1 AND d.legal_entity_id=$2 AND d.book_id=$3 AND ($4::text IS NULL OR d.kind=$4) ORDER BY d.created_at DESC,d.id LIMIT $5',
+          'SELECT d.id,d.kind,d.mode,d.parent_id,d.document_key,d.version,d.subject_hash,e.state,d.created_at FROM finance_foundation_documents d LEFT JOIN finance_foundation_decisions e ON e.document_id=d.id WHERE d.tenant_id=$1 AND d.legal_entity_id=$2 AND d.book_id=$3 AND ($4::text IS NULL OR d.kind=$4) ORDER BY d.created_at DESC,d.id LIMIT $5',
           [...c.ids, kind ?? null, limit],
         ),
     );
@@ -550,7 +550,7 @@ export class FinanceLedgerFoundationService {
       sourceEvidenceHash: string;
       explicitZeroReason: string | null;
     },
-    version: number,
+    version: number | undefined,
     reason: string,
   ) {
     input = JSON.parse(canonicalFinanceJson(input));
@@ -1669,7 +1669,7 @@ export class FinanceLedgerFoundationService {
       historicalProtectionHash: string;
       scopeReference: string;
     },
-    version: number,
+    version: number | undefined,
     reason: string,
   ) {
     input = JSON.parse(canonicalFinanceJson(input));
@@ -1686,7 +1686,7 @@ export class FinanceLedgerFoundationService {
       FOUNDATION_CHECKS.some((k) => !input.checks.some((x) => x.code === k))
     )
       foundationFail(
-        'B45 needs an exact bounded foundation scope and evidence for every mandatory acceptance category.',
+        'Enter the acceptance scope and attach evidence for every required check.',
       );
     input.checks.forEach((x) => {
       digest(x.evidenceHash);
@@ -1708,7 +1708,7 @@ export class FinanceLedgerFoundationService {
       );
       if (opening.parent_id !== context.id)
         foundationFail(
-          'B45 opening and currency context must refer to the same frozen version.',
+          'Select opening balances reviewed against the selected accounting settings.',
         );
       const report = await this.report(c, { ...input, mode: 'VALIDATION' });
       return this.document(
@@ -1749,7 +1749,7 @@ export class FinanceLedgerFoundationService {
       historicalProtectionHash: string;
       authorityReference: string;
     },
-    version: number,
+    version: number | undefined,
     reason: string,
   ) {
     input = JSON.parse(canonicalFinanceJson(input));
@@ -1784,7 +1784,7 @@ export class FinanceLedgerFoundationService {
           input.historicalProtectionHash
       )
         foundationFail(
-          'Release scope or historical protection differs from its reviewed B45 evidence.',
+          'The release must use the reviewed acceptance evidence for the selected accounting settings.',
         );
       const config = normalizeCurrencyContext(context.payload);
       await this.releaseCoverage(c, config, input.activeFrom, input.activeTo);
@@ -2115,11 +2115,20 @@ export class FinanceLedgerFoundationService {
     kind: string,
     mode: FoundationMode,
     key: string,
-    version: number,
+    version: number | undefined,
     parentId: string | null,
     payload: unknown,
   ) {
+    if (version === undefined) {
+      // The command already holds the book lock for writes.
+      const [next] = await c.manager.query(
+        'SELECT (COALESCE(MAX(version),0)+1)::int AS version FROM finance_foundation_documents WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND kind=$4 AND mode=$5 AND document_key=$6',
+        [...c.ids, kind, mode, key],
+      );
+      version = next.version;
+    }
     if (
+      version === undefined ||
       !Number.isSafeInteger(version) ||
       version < 1 ||
       !candidateText(key, 250)

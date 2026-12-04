@@ -309,14 +309,13 @@ export const financeDestinations: NavLeaf[] = [
       'financial configuration approval',
     ],
     ['allocations', 'Recurring allocations'],
-    ['operating', 'FIN-01 readiness', 'configuration validation'],
+    [
+      'operating',
+      'Book activation',
+      'configuration validation FIN-02.01 Chart of accounts ' +
+        FIN01_MODULES.map(([code]) => code).join(' '),
+    ],
   ]),
-  ...FIN01_MODULES.map(([code, name]) =>
-    link(setup, name, 'setup?view=operating&control=' + code, foundation, {
-      directoryOnly: true,
-      keywords: [code],
-    }),
-  ),
   link(ledger, 'General ledger workspace', 'general-ledger', foundation, {
     keywords: ['FIN-02', 'manual journals vouchers', 'insurance measurement'],
   }),

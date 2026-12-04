@@ -148,11 +148,16 @@ export async function approveTestBook(
       dependencies: pins,
       evidence: purposes.map((purpose) => ({ ...document, purpose })),
     };
-    const row = await post(maker, 'setup/versions', { input: body });
-    const path = 'setup/versions/' + row.id;
-    await post(maker, path + '/submit', {
-      subjectHash: row.subjectHash,
+    const submitWithDraft = code === 'G04-01';
+    const row = await post(maker, 'setup/versions', {
+      input: body,
+      ...(submitWithDraft
+        ? { submitReason: 'Submit company details for review.' }
+        : {}),
     });
+    const path = 'setup/versions/' + row.id;
+    if (submitWithDraft) expect(row.state).toBe('SUBMITTED');
+    else await post(maker, path + '/submit', { subjectHash: row.subjectHash });
     if (code === 'G04-01' && !singleUserReview)
       await post(
         maker,
@@ -1129,7 +1134,7 @@ export async function approveTestBook(
   const ledgerDoc = async (path: string, input: any) => {
     const d = await post(maker, 'foundation/' + path, {
       input,
-      version: 1,
+      ...(path === 'openings' ? {} : { version: 1 }),
     });
     await post(checker, 'foundation/documents/' + d.id + '/reviews', {
       subjectHash: d.subjectHash,

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   setupInput,
   setupAnswerIssues,
+  completeSetupDefaults,
   type FinanceSetupInput,
 } from './finance-setup.types';
 import { validateSetupConfiguration } from './finance-setup-configuration';
@@ -26,6 +27,34 @@ const evidence = () => ({
   purpose: 'LICENCE',
 });
 describe('Company setup input and completion boundaries', () => {
+  it('uses the book jurisdiction and preserves explicit review constraints', () => {
+    const legal = {
+      ...draft(),
+      effectiveFrom: '2026-12-04',
+      evidence: [evidence()],
+      answers: { productIds: [randomUUID()] },
+    };
+    completeSetupDefaults(legal, 'TZ');
+    expect(legal.answers).toMatchObject({ jurisdictionCode: 'TZ' });
+    expect(setupAnswerIssues(legal)).toEqual([]);
+    const mismatch = { ...draft(), answers: { jurisdictionCode: 'KE' } };
+    completeSetupDefaults(mismatch, 'TZ');
+    expect(mismatch.answers.jurisdictionCode).toBe('KE');
+    const final = { ...draft(), step: 'G04-10' as const, answers: {} };
+    completeSetupDefaults(final, 'TZ');
+    expect(final.answers).toEqual({
+      acceptedScope: 'INACTIVE_SETUP_REVIEW',
+      activationAuthorized: false,
+    });
+    const invalid = {
+      ...final,
+      answers: { acceptedScope: 'LIVE', activationAuthorized: true },
+    };
+    completeSetupDefaults(invalid, 'TZ');
+    expect(setupAnswerIssues(invalid)).toContain(
+      'Completion applies only to inactive setup review, without activation authority.',
+    );
+  });
   it('preserves an incomplete draft without inventing dates, identities or accounting decisions', () => {
     const d = setupInput(draft());
     expect(d.effectiveFrom).toBeNull();

@@ -135,10 +135,6 @@ function OperationalDashboard() {
               {journalCount} operational journal entries are currently available
               for review. Certified foundation journals are reviewed separately.
             </p>
-            <p>
-              Invoice paid state and quotation payment readiness should now come
-              from allocations and posted finance commands, not manual edits.
-            </p>
           </CardContent>
         </Card>
       </div>

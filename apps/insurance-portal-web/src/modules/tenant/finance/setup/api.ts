@@ -448,12 +448,18 @@ export const setupApi = {
       throw new Error('The setup version or accounting book changed.');
     return result as unknown as SetupDetail;
   },
-  async create(s: FoundationScope, input: SetupInput, reason: string) {
+  async create(
+    s: FoundationScope,
+    input: SetupInput,
+    reason: string,
+    submitReason?: string,
+  ) {
     return (
       await apiClient.post(`${base}/versions`, {
         scope: scopeParams(s),
         input,
         reason,
+        submitReason,
       })
     ).data;
   },

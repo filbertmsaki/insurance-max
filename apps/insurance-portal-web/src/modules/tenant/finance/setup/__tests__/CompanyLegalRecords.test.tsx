@@ -4,8 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompanyLegalRecords } from '../CompanyLegalRecords';
 
 const patch = vi.fn();
+const get = vi.fn();
 vi.mock('@/modules/shared/api/client', () => ({
-  apiClient: { patch: (...args: unknown[]) => patch(...args) },
+  apiClient: {
+    patch: (...args: unknown[]) => patch(...args),
+    get: (...args: unknown[]) => get(...args),
+  },
 }));
 const company = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -43,8 +47,48 @@ function mount(
 beforeEach(() => {
   patch.mockReset();
   patch.mockResolvedValue({});
+  get.mockReset();
 });
 describe('Company legal records', () => {
+  it('saves address and VAT without replacing payment details', async () => {
+    get.mockResolvedValue({
+      data: {
+        settings: {
+          payment_details: { bank_name: 'Existing bank', vrn: 'OLD' },
+        },
+      },
+    });
+    mount(true, 'TZ', {
+      profile: { territory: 'MAINLAND', mainlandVat: 'REGISTERED' },
+      address: { street: 'Old street', city: 'Dar', country: 'TZ' },
+      mainlandVrn: 'OLD',
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Edit company details' }),
+    );
+    fireEvent.change(screen.getByLabelText('Street'), {
+      target: { value: 'New street' },
+    });
+    fireEvent.change(
+      screen.getByLabelText('Mainland VAT registration number'),
+      { target: { value: 'NEW' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith('/companies/my', {
+        address: {
+          street: 'New street',
+          city: 'Dar',
+          region: '',
+          country: 'TZ',
+          postal_code: '',
+        },
+        settings: {
+          payment_details: { bank_name: 'Existing bank', vrn: 'NEW' },
+        },
+      }),
+    );
+  });
   it('shows Zanzibar tax fields conditionally and patches only the changed registration', async () => {
     mount(true, 'TZ', {
       profile: {

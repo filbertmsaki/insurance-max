@@ -372,7 +372,7 @@ export class FinanceFoundationController {
     b: {
       scope: FinanceBookSelection;
       input: Parameters<FinanceLedgerFoundationService['prepareOpening']>[2];
-      version: number;
+      version?: number;
       reason: string;
     },
   ) {
@@ -866,7 +866,7 @@ export class FinanceFoundationController {
     b: {
       scope: FinanceBookSelection;
       input: Parameters<FinanceLedgerFoundationService['prepareAcceptance']>[2];
-      version: number;
+      version?: number;
       reason: string;
     },
   ) {
@@ -886,7 +886,7 @@ export class FinanceFoundationController {
     b: {
       scope: FinanceBookSelection;
       input: Parameters<FinanceLedgerFoundationService['prepareRelease']>[2];
-      version: number;
+      version?: number;
       reason: string;
     },
   ) {

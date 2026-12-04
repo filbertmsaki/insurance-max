@@ -33,6 +33,17 @@ export function CompanyLegalRecords({
   const [profile, setProfile] = useState<TanzaniaFinanceProfile>(
     source?.profile ?? {},
   );
+  const addressFromSource = () =>
+    Object.fromEntries(
+      ['street', 'city', 'region', 'country', 'postal_code'].map((key) => [
+        key,
+        typeof source?.address?.[key] === 'string'
+          ? (source.address[key] as string)
+          : '',
+      ]),
+    );
+  const [address, setAddress] = useState(addressFromSource);
+  const [vrn, setVrn] = useState(source?.mainlandVrn ?? '');
   const licenceFields = [
     ['tira_license_status', 'TIRA licence status', 'text'],
     ['license_issued_at', 'TIRA issue date', 'date'],
@@ -52,6 +63,10 @@ export function CompanyLegalRecords({
   const changes: Record<string, unknown> = {};
   if (form.name.trim() !== company.name) changes.name = form.name.trim();
   if (jurisdiction === 'TZ') {
+    if (JSON.stringify(address) !== JSON.stringify(addressFromSource()))
+      changes.address = Object.fromEntries(
+        Object.entries(address).map(([key, value]) => [key, value.trim()]),
+      );
     const patch = Object.fromEntries(
       Object.entries(profile).filter(
         ([key, value]) => (value || null) !== (source?.profile?.[key] ?? null),
@@ -76,7 +91,21 @@ export function CompanyLegalRecords({
     }
   }
   const save = useMutation({
-    mutationFn: () => apiClient.patch('/companies/my', changes),
+    mutationFn: async () => {
+      const patch = { ...changes };
+      if (jurisdiction === 'TZ' && vrn.trim() !== (source?.mainlandVrn ?? '')) {
+        const { data } = await apiClient.get<{
+          settings?: { payment_details?: Record<string, unknown> };
+        }>('/companies/my');
+        patch.settings = {
+          payment_details: {
+            ...data.settings?.payment_details,
+            vrn: vrn.trim() || null,
+          },
+        };
+      }
+      return apiClient.patch('/companies/my', patch);
+    },
     onSuccess: async () => {
       setEditing(false);
       onEditingChange(false);
@@ -85,6 +114,8 @@ export function CompanyLegalRecords({
   });
   const start = () => {
     setProfile(source?.profile ?? {});
+    setAddress(addressFromSource());
+    setVrn(source?.mainlandVrn ?? '');
     setLicenceFields(originalLicence());
     setForm({
       name: company.name,
@@ -103,7 +134,12 @@ export function CompanyLegalRecords({
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (form.name.trim() && Object.keys(changes).length) save.mutate();
+            if (
+              form.name.trim() &&
+              (Object.keys(changes).length ||
+                vrn.trim() !== (source?.mainlandVrn ?? ''))
+            )
+              save.mutate();
           }}
         >
           <p className="text-sm">
@@ -165,13 +201,37 @@ export function CompanyLegalRecords({
           </div>
           {jurisdiction === 'TZ' && source && (
             <div className="space-y-4">
-              <p className="text-sm">
-                The company address and Mainland VRN come from{' '}
-                <a className="underline" href="/apps/my-company">
-                  My company
-                </a>
-                . Mainland VRN on file {source.mainlandVrn || '—'}.
-              </p>
+              <fieldset className="grid gap-3 rounded border p-3 sm:grid-cols-2">
+                <legend>Registered address and VAT</legend>
+                {(
+                  [
+                    ['street', 'Street'],
+                    ['city', 'City'],
+                    ['region', 'Region'],
+                    ['country', 'Country'],
+                    ['postal_code', 'Postal code'],
+                  ] as const
+                ).map(([key, title]) => (
+                  <label key={key} className="finance-field">
+                    {title}
+                    <Input
+                      value={address[key]}
+                      onChange={(e) =>
+                        setAddress({ ...address, [key]: e.target.value })
+                      }
+                    />
+                  </label>
+                ))}
+                {profile.mainlandVat === 'REGISTERED' && (
+                  <label className="finance-field">
+                    Mainland VAT registration number
+                    <Input
+                      value={vrn}
+                      onChange={(e) => setVrn(e.target.value)}
+                    />
+                  </label>
+                )}
+              </fieldset>
               {profile.licensing !== 'OUTSIDE_REGULATED_ACTIVITY' &&
                 licenceFields.map(([key, label, type]) => (
                   <label key={key} className="finance-field">
@@ -267,7 +327,8 @@ export function CompanyLegalRecords({
               disabled={
                 save.isPending ||
                 !form.name.trim() ||
-                !Object.keys(changes).length
+                (!Object.keys(changes).length &&
+                  vrn.trim() === (source?.mainlandVrn ?? ''))
               }
             >
               Save changes

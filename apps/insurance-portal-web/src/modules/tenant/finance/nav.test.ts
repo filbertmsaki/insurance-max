@@ -51,9 +51,12 @@ it('uses assigned permissions for company administrator sidebar visibility', () 
 it('opens a Finance section with a dashboard and ends with every finance task', () => {
   const finance = buildFinanceNavNodes();
   expect(finance[0]).toMatchObject({
-    kind: 'link',
+    kind: 'group',
     section: 'Finance',
     label: 'Finance Dashboard',
+  });
+  expect((finance[0] as NavGroup).children[0]).toMatchObject({
+    label: 'Dashboard overview',
     to: '/apps/finance/dashboard',
   });
   expect(finance.at(-1)).toMatchObject({
@@ -61,6 +64,16 @@ it('opens a Finance section with a dashboard and ends with every finance task', 
     label: 'All Finance Tasks',
     to: '/apps/finance',
     end: true,
+  });
+});
+
+it('shows dashboard and expenses only once at the top level', () => {
+  for (const label of ['Finance Dashboard', 'My Expenses']) {
+    expect(nodes.filter((node) => node.label === label)).toHaveLength(1);
+  }
+  expect(groups.find((group) => group.label === 'My Expenses')?.children[0]).toMatchObject({
+    label: 'Expenses overview',
+    to: '/apps/finance/my-expenses',
   });
 });
 
