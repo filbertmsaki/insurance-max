@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
 import type { AuthenticatedUser } from '@insurance-max/portal-shared/interfaces/authenticated-user.interface';
 import { ADMIN_ROLE_BY_COMPANY_TYPE } from '../../../../platform/companies/access-rules';
-import type { CompanyType } from '@insurance-max/portal-shared/enums/company-type.enum';
+import { CompanyType } from '@insurance-max/portal-shared/enums/company-type.enum';
 import { isFinanceDate } from '../finance-configuration/finance-configuration.types';
 import { setupObject, setupText, setupUuid } from './finance-setup.types';
 
@@ -65,6 +65,16 @@ export async function onboardingMembers(
     roles,
     currency: company.default_currency,
     administratorId: user.id,
+    standardSetup:
+      company.company_type === CompanyType.INSURANCE_COMPANY &&
+      company.default_currency === 'TZS'
+        ? {
+            bookCode: 'PRIMARY',
+            businessProfile: 'GENERAL_INSURER',
+            approvalRole:
+              ADMIN_ROLE_BY_COMPANY_TYPE[CompanyType.INSURANCE_COMPANY],
+          }
+        : null,
   };
 }
 export async function createAppointedBook(

@@ -8,6 +8,7 @@ import { FinanceSetupConfigurationService } from './finance-setup-configuration.
 import { FinanceSetupEvidenceService } from './finance-setup-evidence.service';
 import { FinancePortalIdentityService } from './finance-portal-identity.service';
 import { FinanceBookManagementService } from './finance-book-management.service';
+import { FinanceStandardBookService } from './finance-standard-book.service';
 
 @Module({
   imports: [AuditModule, InsuranceDocumentsModule, FinanceFoundationModule],
@@ -18,6 +19,7 @@ import { FinanceBookManagementService } from './finance-book-management.service'
     FinanceSetupEvidenceService,
     FinancePortalIdentityService,
     FinanceBookManagementService,
+    FinanceStandardBookService,
   ],
   exports: [FinancePortalIdentityService],
 })

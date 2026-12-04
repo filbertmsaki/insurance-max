@@ -35,7 +35,11 @@ import {
   financeChartSourceMapHash,
   PORTAL_FINANCE_ACCOUNT_ADAPTER,
 } from '../chart-of-accounts/finance-chart.snapshot';
-import { readSetupTaxRules, selectSetupTaxRules } from './finance-setup-tax';
+import {
+  MANUAL_BOOKKEEPING_TAX_CATALOGUE,
+  readSetupTaxRules,
+  selectSetupTaxRules,
+} from './finance-setup-tax';
 import { prepareProductMap } from './finance-setup-product-map';
 import { prepareSetupDimensionMaster } from './finance-setup-dimension-master';
 import { validateAllocationSchedule } from '../../accounting/allocations/finance-allocation-schedule.types';
@@ -67,6 +71,7 @@ export class FinanceSetupConfigurationService {
   ) {
     if (input.kind !== 'TAX_RULES') return input;
     const p = input.payload!;
+    if (p.sourceTaxCatalogue === MANUAL_BOOKKEEPING_TAX_CATALOGUE) return input;
     const rows = selectSetupTaxRules(
       await readSetupTaxRules(m, a.sourceCompanyId!),
       String(p.sourceTaxCatalogue),

@@ -16,6 +16,7 @@ import { setupApi, SETUP_PREPARE, SETUP_REVIEW } from '../api';
 import {
   makeOverview,
   scope,
+  uuid,
   user,
   context,
   summary,
@@ -29,8 +30,12 @@ vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
   setupApi: {
     overview: vi.fn(),
+    standard: vi.fn(),
+    checkStandard: vi.fn(),
+    activateStandard: vi.fn(),
     detail: vi.fn(),
     create: vi.fn(),
+    preview: vi.fn(),
     decide: vi.fn(),
     configuration: vi.fn(),
     createConfiguration: vi.fn(),
@@ -142,6 +147,163 @@ it('shows book management for a company session with release permission', async 
   ).not.toBeInTheDocument();
 });
 describe('Scoped company setup workspace', () => {
+  it('opens the standard setup by default and activates only the reviewed answers', async () => {
+    const overview = makeOverview();
+    const insurerScope = { ...scope, business_profile: 'GENERAL_INSURER' };
+    overview.inventory.book.business_profile = insurerScope.business_profile;
+    overview.viewerIdentity.singleUserReview = true;
+    overview.inventory.documents = [
+      'Registration',
+      'Approval',
+      'Opening reconciliation',
+    ].map((title, i) => ({
+      id: uuid(130 + i),
+      title,
+      status: 'AVAILABLE',
+      version_id: uuid(140 + i),
+      version_number: 1,
+      sha256_hash: 'a'.repeat(64),
+      version_status: 'AVAILABLE',
+    }));
+    vi.mocked(foundationReadApi.scopes).mockResolvedValue([insurerScope]);
+    api.overview.mockResolvedValue(overview);
+    api.standard.mockResolvedValue({
+      available: true,
+      today: '2026-12-04',
+      legalPurposes: ['REGISTRATION', 'TIN'],
+      companyIssues: [],
+      branches: [{ id: uuid(150), code: 'HQ', name: 'Head office' }],
+      accounts: [{ code: '1100', name: 'Bank', type: 'ASSET', role: 'CASH' }],
+      authorization: {
+        reference: 'Board resolution 12',
+        role: 'INSURANCE_ADMIN',
+        maximum: '1000',
+      },
+    });
+    const confirmHash = 'b'.repeat(64);
+    api.checkStandard.mockResolvedValue({
+      issues: [],
+      confirmHash,
+      from: '2026-12-04',
+      to: '2027-01-01',
+    });
+    api.activateStandard.mockResolvedValue({
+      id: uuid(152),
+      startsOn: '2026-12-04',
+      endsBefore: '2027-01-01',
+      deployment: 'MANUAL',
+    });
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, 'finance-foundation:release'],
+      },
+    });
+    mount();
+    expect(
+      await screen.findByRole('tab', { name: 'Standard setup' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Financial year ends in')).toHaveValue('12');
+    expect(screen.getByLabelText('Branch')).toHaveValue(uuid(150));
+
+    const fill = (name: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(name), { target: { value } });
+    fill('Use one file covering all listed company records', uuid(140));
+    fill('Approved manual bookkeeping package', uuid(141));
+    fill('Opening balance evidence', uuid(142));
+    fireEvent.click(
+      screen.getByRole('radio', { name: 'All balances are zero' }),
+    );
+    fill('Why are all opening balances zero?', 'New company operations');
+    const check = screen.getByRole('button', { name: 'Check and review' });
+    fireEvent.click(check);
+    const activationName = 'Activate book for manual posting';
+    expect(
+      await screen.findByRole('button', { name: activationName }),
+    ).toBeEnabled();
+    expect(api.activateStandard).not.toHaveBeenCalled();
+    fill(
+      'Why are all opening balances zero?',
+      'New book with reconciled zero balances',
+    );
+    expect(
+      screen.queryByRole('button', { name: activationName }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(check);
+    fireEvent.click(
+      await screen.findByRole('button', { name: activationName }),
+    );
+    expect(
+      await screen.findByText(`${scope.book_code} is active`),
+    ).toBeInTheDocument();
+    expect(api.activateStandard).toHaveBeenCalledWith(
+      insurerScope,
+      {
+        yearEndMonth: 12,
+        branchId: uuid(150),
+        legalDocuments: { REGISTRATION: uuid(140), TIN: uuid(140) },
+        approvalDocument: uuid(141),
+        openingDocument: uuid(142),
+        opening: {
+          mode: 'ZERO',
+          reason: 'New book with reconciled zero balances',
+        },
+      },
+      confirmHash,
+    );
+  });
+  it('offers four stages and checks the company draft before submitting it', async () => {
+    const overview = makeOverview();
+    overview.inventory.book.business_profile = 'GENERAL_INSURER';
+    api.overview.mockResolvedValue(overview);
+    api.preview.mockResolvedValue(['Attach registration evidence.']);
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, SETUP_PREPARE],
+      },
+    });
+    mount();
+    const nav = await screen.findByRole('navigation', {
+      name: 'Guided setup progress',
+    });
+    expect(
+      within(nav).getByRole('button', { name: '1. Company records' }),
+    ).toHaveAttribute('aria-current', 'step');
+    expect(
+      within(nav).getByRole('button', { name: '2. Book settings' }),
+    ).toBeInTheDocument();
+    expect(
+      within(nav).getByRole('button', { name: '3. Opening balances' }),
+    ).toBeInTheDocument();
+    expect(
+      within(nav).getByRole('button', { name: '4. Review and activate' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: 'Advanced setup' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start this step' }));
+    fireEvent.change(screen.getByLabelText('Setup starts on'), {
+      target: { value: '2026-12-04' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Check before submitting' }),
+    );
+    expect(
+      await screen.findByText('Attach registration evidence.'),
+    ).toBeInTheDocument();
+    expect(api.preview).toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ effectiveFrom: '2026-12-04' }),
+    );
+    expect(api.create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Setup starts on'), {
+      target: { value: '2026-12-05' },
+    });
+    expect(
+      screen.queryByText('Attach registration evidence.'),
+    ).not.toBeInTheDocument();
+  });
   it('guides users to refresh a draft after source records change', async () => {
     const overview = makeOverview();
     overview.steps[0].latest = summary;

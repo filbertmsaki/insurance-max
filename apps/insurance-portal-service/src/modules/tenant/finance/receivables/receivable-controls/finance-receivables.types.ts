@@ -24,6 +24,7 @@ export interface ReceivableProfile {
   schema: 'FINANCE_RECEIVABLE_CONTROLS_V1';
   purpose: 'INACTIVE_CONTROLS_ONLY';
   recognition: 'HELD_INACTIVE';
+  scope?: 'MANUAL_BOOKKEEPING_ONLY';
   cashAccounts: {
     sourceAccountId: string;
     sourceCompanyId: string;
@@ -97,12 +98,14 @@ export function receivableProfile(
   deps: string[],
 ): ReceivableProfile {
   const p = JSON.parse(canonicalFinanceJson(value));
+  const manual = p?.scope === 'MANUAL_BOOKKEEPING_ONLY';
   approvalFields(p, [
     'schema',
     'purpose',
     'recognition',
     'cashAccounts',
     'ageingBands',
+    ...(manual ? ['scope'] : []),
   ]);
   if (
     p.schema !== 'FINANCE_RECEIVABLE_CONTROLS_V1' ||
@@ -112,7 +115,7 @@ export function receivableProfile(
       deps.includes(d),
     ) ||
     !Array.isArray(p.cashAccounts) ||
-    p.cashAccounts.length < 1 ||
+    (manual ? p.cashAccounts.length !== 0 : p.cashAccounts.length < 1) ||
     p.cashAccounts.length > 100 ||
     !Array.isArray(p.ageingBands) ||
     p.ageingBands.length < 1 ||

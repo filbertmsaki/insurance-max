@@ -7,10 +7,17 @@ import {
   glDeployment,
   usesInsuranceMeasurement,
   ownedEvidence,
+  bookChart,
 } from './finance-book-request';
 import { nativeComponents } from './finance-native-sources';
 import type { Evidence } from './finance-gl-program';
 import { financeConfigurationHash } from '../../foundation/finance-configuration/finance-configuration.types';
+import {
+  isStandardManualLedger,
+  standardManualLedgerIsMarked,
+  standardManualRoles,
+} from '../../foundation/finance-setup/finance-standard-ledger';
+import { candidateText } from '../journal-entries/finance-journal-candidate.types';
 
 export const glComponents = [
   'MANUAL',
@@ -23,10 +30,52 @@ export const glComponents = [
   'ALLOCATION',
   'REVALUATION',
 ];
+
+export function standardManualSourceExclusions(cutoverDeclaration: string) {
+  if (!candidateText(cutoverDeclaration, 800))
+    throw new ConflictException(
+      'Record how you will handle source transactions during the manual ledger cutover.',
+    );
+  return Object.fromEntries(
+    nativeComponents.map(({ kind }) => [
+      kind,
+      'Manual ledger cutover. ' + cutoverDeclaration,
+    ]),
+  );
+}
+
 export async function glReadiness(m: EntityManager, b: ActivePostingBook) {
   const components = b.context.allowedComponents,
     blockers: string[] = [];
-  for (const kind of glComponents)
+  let manualOnly = false;
+  if (standardManualLedgerIsMarked(b.context)) {
+    const [entity] = await m.query(
+      'SELECT business_profile FROM finance_legal_entities WHERE tenant_id=$1 AND id=$2 FOR SHARE',
+      [b.tenant_id, b.legal_entity_id],
+    );
+    if (
+      !isStandardManualLedger(b.context) ||
+      b.company_type !== 'INSURANCE_COMPANY' ||
+      entity?.business_profile !== 'GENERAL_INSURER' ||
+      b.book_role !== 'PRIMARY'
+    ) {
+      blockers.push('Review the standard TZS manual ledger scope.');
+    } else {
+      const reviewedRoles = standardManualRoles(await bookChart(m, b));
+      const component = components[0];
+      if (
+        reviewedRoles.length !== component.debitRoles.length ||
+        reviewedRoles.some(
+          (role, index) => role !== component.debitRoles[index],
+        )
+      )
+        blockers.push(
+          'Review the manual journal roles against the current posting chart.',
+        );
+      else manualOnly = true;
+    }
+  }
+  for (const kind of manualOnly ? ['MANUAL'] : glComponents)
     if (
       !components.some(
         (c) =>
@@ -119,6 +168,7 @@ export async function glReadiness(m: EntityManager, b: ActivePostingBook) {
   );
   return {
     releaseId: b.release_id,
+    manualOnly,
     blockers,
     missingNative,
     counts: stats,
@@ -206,7 +256,11 @@ export async function recordGlDeployment(
       {
         document: input.evidence,
         exclusions: ex,
-        readiness: { counts: r.counts, missingNative: r.missingNative },
+        readiness: {
+          counts: r.counts,
+          missingNative: r.missingNative,
+          ...(r.manualOnly ? { manualOnly: true } : {}),
+        },
       },
       reason,
     ],

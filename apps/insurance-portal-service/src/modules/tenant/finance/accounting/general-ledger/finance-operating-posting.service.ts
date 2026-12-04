@@ -23,6 +23,7 @@ import {
 import { financialSnapshotValue } from './finance-ledger-foundation.types';
 import type { FinanceBookSelection } from '../../foundation/finance-configuration/finance-scope.service';
 import { operatingDimensions } from '../../foundation/finance-setup/finance-operating-dimensions';
+import { isStandardManualLedger } from '../../foundation/finance-setup/finance-standard-ledger';
 import {
   activePostingBook,
   usesInsuranceMeasurement,
@@ -142,6 +143,12 @@ export class FinanceOperatingPostingService {
       throw new ConflictException(
         'FIN-02 posting is paused for this company and book.',
       );
+    if (isStandardManualLedger(book.context))
+      throw new ConflictException({
+        code: 'FINANCE_POSTING_HELD',
+        message:
+          'This book supports manual vouchers. Review and enable source posting in Advanced finance setup before processing this transaction.',
+      });
     if (!deployment && !['INVOICE', 'RECEIPT'].includes(source.sourceType)) {
       const [canonical] = await m.query(
         'SELECT 1 FROM finance_operating_postings WHERE company_id=$1 AND source_id=$2 LIMIT 1',

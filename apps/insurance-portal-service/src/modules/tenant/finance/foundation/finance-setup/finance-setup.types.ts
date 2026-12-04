@@ -396,8 +396,10 @@ export function setupAnswerIssues(
       break;
     case 'G04-09':
       need(
-        a.environment === 'ISOLATED_COPY' && a.result === 'PASS',
-        'Provide a passed isolated-copy rehearsal.',
+        (a.environment === 'ISOLATED_COPY' ||
+          a.environment === 'ISOLATED_VALIDATION_LEDGER') &&
+          a.result === 'PASS',
+        'Provide a passed accounting rehearsal.',
       );
       need(
         Number.isSafeInteger(a.checksPassed) && Number(a.checksPassed) > 0,

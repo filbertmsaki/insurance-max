@@ -27,6 +27,7 @@ import { setupObject, setupUuid } from './finance-setup.types';
 import { FinanceSetupEvidenceService } from './finance-setup-evidence.service';
 import { FinancePortalIdentityService } from './finance-portal-identity.service';
 import { FinanceBookManagementService } from './finance-book-management.service';
+import { FinanceStandardBookService } from './finance-standard-book.service';
 
 @Controller('tenant/finance/setup')
 @TenantScoped()
@@ -38,6 +39,7 @@ export class FinanceSetupController {
     private readonly evidence: FinanceSetupEvidenceService,
     private readonly identity: FinancePortalIdentityService,
     private readonly books: FinanceBookManagementService,
+    private readonly standard: FinanceStandardBookService,
   ) {}
   private scope(value: unknown): FinanceBookSelection {
     return this.identity.scope(value);
@@ -106,6 +108,65 @@ export class FinanceSetupController {
   ) {
     const scope = this.scope(query);
     return this.setup.overview(await this.actor(user, scope), scope);
+  }
+  @Get('standard')
+  @Permissions(FinancePermissions.FOUNDATION_READ)
+  async standardBook(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: FinanceBookSelection,
+  ) {
+    const scope = this.scope(query);
+    return this.standard.describe(await this.actor(user, scope), scope);
+  }
+  @Post('standard/check')
+  @Permissions(FinancePermissions.FOUNDATION_READ)
+  async checkStandardBook(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() value: unknown,
+  ) {
+    const body = this.body(value, ['input']);
+    return this.standard.check(
+      await this.actor(user, body.scope),
+      body.scope,
+      body.input,
+    );
+  }
+  @Post('standard/activate')
+  @Permissions(
+    FinancePermissions.FOUNDATION_RELEASE,
+    FinancePermissions.FOUNDATION_PREPARE,
+    FinancePermissions.FOUNDATION_REVIEW,
+    FinancePermissions.SETUP_PREPARE,
+    FinancePermissions.SETUP_REVIEW,
+    FinancePermissions.CONFIG_PREPARE,
+    FinancePermissions.CONFIG_REVIEW,
+    FinancePermissions.POLICY_PREPARE,
+    FinancePermissions.POLICY_DECIDE,
+  )
+  async activateStandardBook(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() value: unknown,
+  ) {
+    const body = this.body(value, ['input', 'confirmHash']);
+    return this.standard.activate(
+      await this.actor(user, body.scope),
+      body.scope,
+      body.input,
+      body.confirmHash,
+    );
+  }
+  @Post('preview')
+  @Permissions(FinancePermissions.SETUP_PREPARE)
+  async preview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() value: unknown,
+  ) {
+    const b = this.body(value, ['input']);
+    return this.setup.preview(
+      await this.actor(user, b.scope),
+      b.scope,
+      b.input,
+    );
   }
   @Post('operating/activate')
   @Permissions(FinancePermissions.FOUNDATION_RELEASE)

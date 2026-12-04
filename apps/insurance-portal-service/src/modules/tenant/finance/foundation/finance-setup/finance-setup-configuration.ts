@@ -6,6 +6,7 @@ import {
 import { setupObject, setupText, setupUuid } from './finance-setup.types';
 import { validateAllocationRule } from '../../accounting/allocations/finance-branch-allocation';
 import { validateAllocationSchedule } from '../../accounting/allocations/finance-allocation-schedule.types';
+import { MANUAL_BOOKKEEPING_TAX_CATALOGUE } from './finance-setup-tax';
 
 /** Additional contracts for the four historically generic JSON configuration families. */
 export function validateSetupConfiguration(input: FinanceConfigurationInput) {
@@ -138,23 +139,37 @@ export function validateSetupConfiguration(input: FinanceConfigurationInput) {
   }
   if (input.kind === 'TAX_RULES') {
     const noSourceRules = p.sourceTaxCatalogue === 'NO_SOURCE_TAX_RULES';
+    const manualOnly =
+      p.sourceTaxCatalogue === MANUAL_BOOKKEEPING_TAX_CATALOGUE;
     if (
-      !['LEGACY_TAXES', 'PRODUCT_TAX_RULES', 'NO_SOURCE_TAX_RULES'].includes(
-        String(p.sourceTaxCatalogue),
-      ) ||
-      p.calculationOwner !== 'EXISTING_SOURCE_TAX_ENGINE' ||
+      ![
+        'LEGACY_TAXES',
+        'PRODUCT_TAX_RULES',
+        'NO_SOURCE_TAX_RULES',
+        MANUAL_BOOKKEEPING_TAX_CATALOGUE,
+      ].includes(String(p.sourceTaxCatalogue)) ||
+      p.calculationOwner !==
+        (manualOnly
+          ? 'SOURCE_POSTING_DISABLED'
+          : 'EXISTING_SOURCE_TAX_ENGINE') ||
       p.missingBreakdownTreatment !== 'BLOCK_POSTING' ||
       p.preserveCustomerPayable !== true ||
       !Array.isArray(p.sourceTaxRuleIds) ||
-      (noSourceRules
+      (manualOnly
         ? p.sourceTaxRuleIds.length !== 0 ||
-          !setupText(p.applicabilityReason, 2000)
-        : !p.sourceTaxRuleIds.length) ||
+          'sourceRuleSnapshot' in p ||
+          'sourceRuleHash' in p
+        : noSourceRules
+          ? p.sourceTaxRuleIds.length !== 0 ||
+            !setupText(p.applicabilityReason, 2000)
+          : !p.sourceTaxRuleIds.length) ||
       p.sourceTaxRuleIds.some((v: unknown) => !setupUuid(v)) ||
       new Set(p.sourceTaxRuleIds).size !== p.sourceTaxRuleIds.length
     )
       fail(
-        'Tax configuration must reference existing tax rules, preserve payable and block missing breakdowns.',
+        manualOnly
+          ? 'The manual bookkeeping tax profile must hold source posting and leave source tax rules unset.'
+          : 'Tax configuration must reference existing tax rules, preserve payable and block missing breakdowns.',
       );
     if ('rate' in p || 'rates' in p)
       fail(

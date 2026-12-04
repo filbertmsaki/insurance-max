@@ -12,6 +12,7 @@ import {
   type FoundationScope,
 } from '../foundation/api';
 import { setupApi, type SetupOverview } from './api';
+import { csvRows } from './chartCsvParser';
 
 export const acceptanceChecks = {
   CURRENCY: 'Currency and exchange rates',
@@ -110,7 +111,24 @@ type GuidedKind = Extract<
   FoundationDocumentKind,
   'OPENING' | 'B45_ACCEPTANCE' | 'RELEASE'
 >;
-const signedBalance = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
+const signedBalance = /^-?(?:0|[1-9]\d{0,25})(?:\.\d{1,12})?$/;
+
+function openingTotal(amounts: string[], scale: number) {
+  let total = 0n;
+  for (const amount of amounts) {
+    if (!signedBalance.test(amount))
+      return 'Enter a signed amount for every posting account.';
+    const negative = amount.startsWith('-');
+    const [whole, fractional = ''] = (
+      negative ? amount.slice(1) : amount
+    ).split('.');
+    if (/[1-9]/.test(fractional.slice(scale)))
+      return `Use up to ${scale} decimal places for opening balances.`;
+    const minor = BigInt(whole + fractional.slice(0, scale).padEnd(scale, '0'));
+    total += negative ? -minor : minor;
+  }
+  return total === 0n ? '' : 'Opening debits and credits must balance.';
+}
 
 export function GuidedLedgerDraft({
   kind,
@@ -119,6 +137,8 @@ export function GuidedLedgerDraft({
   ready,
   submit,
   openValidationPeriod,
+  suggestedStart,
+  onCurrencySettings,
 }: {
   kind: GuidedKind;
   scope: FoundationScope;
@@ -129,6 +149,8 @@ export function GuidedLedgerDraft({
     input: Record<string, unknown>,
     evidenceHash: string,
   ) => void;
+  suggestedStart?: string;
+  onCurrencySettings?: () => void;
 }) {
   const key = [
     'finance-setup-ledger',
@@ -139,7 +161,9 @@ export function GuidedLedgerDraft({
   const [contextId, setContext] = useState('');
   const [openingId, setOpening] = useState('');
   const [acceptanceId, setAcceptance] = useState('');
-  const [from, setFrom] = useState('');
+  const [from, setFrom] = useState(() =>
+    kind === 'OPENING' ? (suggestedStart ?? '') : '',
+  );
   const [to, setTo] = useState('');
   const [mode, setMode] = useState<'LIVE' | 'VALIDATION'>('VALIDATION');
   const [balanceSource, setBalanceSource] = useState<'EXISTING' | 'ZERO'>(
@@ -195,7 +219,9 @@ export function GuidedLedgerDraft({
       doc.parent_id === context?.id &&
       doc.mode === (kind === 'RELEASE' ? 'LIVE' : 'VALIDATION'),
   );
-  const opening = openings.find((doc) => doc.id === openingId);
+  const opening =
+    openings.find((doc) => doc.id === openingId) ??
+    (openings.length === 1 ? openings[0] : undefined);
   const openingDetail = useQuery({
     queryKey: [...key, 'detail', opening?.id, opening?.subject_hash],
     enabled: kind === 'RELEASE' && !!opening,
@@ -211,7 +237,9 @@ export function GuidedLedgerDraft({
   const acceptances = (acceptanceList.data ?? []).filter(
     (doc) => doc.state === 'REVIEWED' && doc.parent_id === context?.id,
   );
-  const acceptance = acceptances.find((doc) => doc.id === acceptanceId);
+  const acceptance =
+    acceptances.find((doc) => doc.id === acceptanceId) ??
+    (acceptances.length === 1 ? acceptances[0] : undefined);
   const acceptanceDetail = useQuery({
     queryKey: [...key, 'detail', acceptance?.id, acceptance?.subject_hash],
     enabled: !!acceptance,
@@ -226,35 +254,76 @@ export function GuidedLedgerDraft({
         ? '0'
         : (amounts[chartKey + '/' + account.code]?.trim() ?? ''),
   }));
+  const settings = contextDetail.data?.payload;
+  const scales = settings?.currencyScales as
+    | Record<string, unknown>
+    | undefined;
+  const scale =
+    typeof settings?.functionalCurrency === 'string'
+      ? scales?.[settings.functionalCurrency]
+      : undefined;
+  const amountIssue =
+    typeof scale === 'number' &&
+    Number.isInteger(scale) &&
+    scale >= 0 &&
+    scale <= 12 &&
+    balanceRows.length
+      ? openingTotal(
+          balanceRows.map((row) => row.signedBalance),
+          scale,
+        )
+      : undefined;
+  const balanceIssue =
+    amountIssue === '' &&
+    balanceSource === 'EXISTING' &&
+    balanceRows.every((row) => !/[1-9]/.test(row.signedBalance))
+      ? 'Choose the zero-balance confirmation and enter the reason.'
+      : amountIssue;
   async function importBalances(file: File) {
     setImportMessage('');
     try {
       if (file.size > 1024 * 1024) throw new Error();
-      const [header, ...rows] = (await file.text()).trim().split(/\r?\n/);
-      if (header.trim() !== 'account_code,signed_balance') throw new Error();
       const expected = new Set(
         (accounts.data ?? []).map((account) => account.code),
       );
+      const [header, ...rows] = csvRows(
+        await file.text(),
+        expected.size,
+        'posting accounts',
+      );
+      if (
+        header?.map((part) => part.trim()).join(',') !==
+          'account_code,signed_balance' ||
+        !rows.length
+      )
+        throw new Error();
       const entries: [string, string][] = [];
       for (const row of rows) {
-        const [code, value, ...extra] = row
-          .split(',')
-          .map((part) => part.trim().replace(/^"(.*)"$/, '$1'));
-        if (
-          !expected.delete(code) ||
-          !signedBalance.test(value ?? '') ||
-          extra.length
-        )
-          throw new Error();
+        const [code, value, ...extra] = row.map((part) => part.trim());
+        if (!expected.delete(code))
+          throw new Error(
+            `Account ${code || '(blank)'} is unknown or appears more than once.`,
+          );
+        if (!signedBalance.test(value ?? '') || extra.length)
+          throw new Error(`Enter a valid signed balance for account ${code}.`);
         entries.push([chartKey + '/' + code, value]);
       }
-      setAmounts((current) => ({ ...current, ...Object.fromEntries(entries) }));
+      setAmounts((current) => ({
+        ...Object.fromEntries(
+          Object.entries(current).filter(
+            ([key]) => !key.startsWith(chartKey + '/'),
+          ),
+        ),
+        ...Object.fromEntries(entries),
+      }));
       setImportMessage(
         `Loaded ${entries.length} balances. Review the amounts and enter 0 for any remaining zero balances.`,
       );
-    } catch {
+    } catch (error) {
       setImportMessage(
-        'Could not import the file. Use account_code,signed_balance and list each posting account at most once.',
+        error instanceof Error && error.message
+          ? error.message
+          : 'Could not import the file. Use account_code,signed_balance and list each posting account at most once.',
       );
     }
   }
@@ -340,6 +409,7 @@ export function GuidedLedgerDraft({
       (!evidence ||
         !balanceRows.length ||
         balanceRows.some((row) => !signedBalance.test(row.signedBalance)) ||
+        !!balanceIssue ||
         (balanceSource === 'ZERO' && !zeroReason.trim()))) ||
     (kind === 'B45_ACCEPTANCE' &&
       checks.length !== Object.keys(acceptanceChecks).length) ||
@@ -347,6 +417,17 @@ export function GuidedLedgerDraft({
 
   return (
     <div className="grid gap-3">
+      {!contexts.length && contextList.isSuccess && onCurrencySettings && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p>
+            Review the accounting and currency settings to load the posting
+            accounts.
+          </p>
+          <Button type="button" variant="outline" onClick={onCurrencySettings}>
+            Open accounting settings
+          </Button>
+        </div>
+      )}
       <DocumentPicker
         label="Reviewed accounting and currency settings"
         rows={contexts}
@@ -495,6 +576,11 @@ export function GuidedLedgerDraft({
                 })}
               </fieldset>
             </>
+          )}
+          {balanceIssue && balanceRows.every((row) => row.signedBalance) && (
+            <p role="status" className="finance-form-error">
+              {balanceIssue}
+            </p>
           )}
           {!!contextDetail.data && !chart && (
             <p>

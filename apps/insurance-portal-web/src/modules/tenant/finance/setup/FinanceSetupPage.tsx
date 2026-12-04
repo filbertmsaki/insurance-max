@@ -30,6 +30,7 @@ import { SetupFields, SetupField } from './SetupFields';
 import { ChartDraftEditor } from './ChartDraftEditor';
 import { BookManagement } from './BookManagement';
 import { FirstFinanceBook } from './FirstFinanceBook';
+import { StandardBookSetup } from './StandardBookSetup';
 import { OperatingPostings } from './OperatingPostings';
 import { CompanyLegalRecords } from './CompanyLegalRecords';
 import { EvidenceUpload } from './EvidenceUpload';
@@ -39,6 +40,11 @@ import { AllocationReview } from './AllocationReview';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
+import {
+  guidedDraftDefaults,
+  guidedEvidencePurpose,
+  guidedStages,
+} from './guidedSetup';
 
 const readOptions = {
   retry: false,
@@ -80,6 +86,22 @@ function setupIssueText(issue: string, steps: SetupOverview['steps']) {
     (id) => steps.find((step) => step.id === id)?.title ?? 'Earlier setup step',
   );
 }
+function setupStatus(item: SetupOverview['steps'][number]) {
+  if (item.complete) return 'Reviewed';
+  switch (item.latest?.state) {
+    case 'SUBMITTED':
+      return 'Awaiting review';
+    case 'REJECTED':
+      return 'Changes requested';
+    case 'DRAFT':
+      return 'Draft saved';
+    case 'REVIEWED_INACTIVE':
+      return 'Needs attention';
+    default:
+      return 'Not started';
+  }
+}
+
 function ErrorBox({ error }: { error: unknown }) {
   const status = (error as { response?: { status?: number } })?.response
     ?.status;
@@ -167,6 +189,7 @@ function Evidence({
   identity,
   canUpload,
   showUpload,
+  guidedPurpose,
 }: {
   overview: SetupOverview;
   value: SetupEvidence[];
@@ -176,9 +199,12 @@ function Evidence({
   identity: string[];
   canUpload: boolean;
   showUpload: boolean;
+  guidedPurpose?: string;
 }) {
   const [selectedDocument, setDocument] = useState(''),
-    [purpose, setPurpose] = useState('');
+    [purposes, setPurposes] = useState<string[]>(
+      guidedPurpose ? [guidedPurpose] : [],
+    );
   const [downloadError, setDownloadError] = useState(false),
     [downloading, setDownloading] = useState(false);
   const download = async (e: SetupEvidence) => {
@@ -288,8 +314,16 @@ function Evidence({
             Evidence purpose
             <NativeSelect
               containerClassName="finance-select"
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
+              multiple={guidedPurpose === ''}
+              value={guidedPurpose === '' ? purposes : (purposes[0] ?? '')}
+              onChange={(e) =>
+                setPurposes(
+                  Array.from(
+                    e.target.selectedOptions,
+                    (option) => option.value,
+                  ).filter(Boolean),
+                )
+              }
             >
               <option value="">Select purpose…</option>
               {[
@@ -326,25 +360,27 @@ function Evidence({
           <Button
             type="button"
             variant="outline"
-            disabled={!selectedDocument || !purpose}
+            disabled={!selectedDocument || !purposes.length}
             onClick={() => {
               const d = available.find(
                 (x) => x.version_id === selectedDocument,
               );
-              if (
-                d &&
-                !value.some(
-                  (e) => e.id === d.version_id && e.purpose === purpose,
-                )
-              )
+              if (d)
                 change([
                   ...value,
-                  {
-                    id: d.version_id,
-                    documentId: d.id,
-                    hash: d.sha256_hash,
-                    purpose,
-                  },
+                  ...purposes
+                    .filter(
+                      (purpose) =>
+                        !value.some(
+                          (e) => e.id === d.version_id && e.purpose === purpose,
+                        ),
+                    )
+                    .map((purpose) => ({
+                      id: d.version_id,
+                      documentId: d.id,
+                      hash: d.sha256_hash,
+                      purpose,
+                    })),
                 ]);
             }}
           >
@@ -363,6 +399,7 @@ function StepEditor({
   permissions,
   run,
   onEditingChange,
+  guided = false,
 }: {
   scope: FoundationScope;
   overview: SetupOverview;
@@ -371,6 +408,7 @@ function StepEditor({
   permissions: string[];
   run: (work: () => Promise<unknown>) => void;
   onEditingChange: (editing: boolean) => void;
+  guided?: boolean;
 }) {
   const detail = useQuery({
     ...readOptions,
@@ -390,6 +428,9 @@ function StepEditor({
   const [editing, setEditing] = useState(false),
     [draft, setDraft] = useState<SetupInput | null>(null),
     [reason, setReason] = useState('');
+  const preview = useMutation({
+    mutationFn: (input: SetupInput) => setupApi.preview(scope, input),
+  });
   const preparer = permissions.includes(SETUP_PREPARE),
     reviewer = permissions.includes(SETUP_REVIEW);
   const saved = detail.data?.subject.input;
@@ -417,6 +458,44 @@ function StepEditor({
       (selected.latest.makerSubjectId !== overview.viewerIdentity.subjectId &&
         selected.latest.makerNaturalPersonId !==
           overview.viewerIdentity.naturalPersonId));
+  const reviewers = overview.appointments?.filter(
+    (item) => item.permission === 'REVIEW_CONFIG',
+  );
+  const assignedReviewer =
+    reviewers?.length === 1 &&
+    overview.inventory.people.find(
+      (person) => person.binding_id === reviewers[0].bindingId,
+    );
+  const company = overview.steps[0].latest;
+  const chart = selected.id === 'G04-07' ? overview.steps[5].latest : null;
+  const prerequisites = useQuery({
+    ...readOptions,
+    queryKey: [
+      'finance-setup',
+      ...identity,
+      scope.tenantId,
+      scope.legalEntityId,
+      scope.bookId,
+      'guided-defaults',
+      company?.subjectHash,
+      chart?.subjectHash,
+    ],
+    enabled: guided && selected.id !== 'G04-01' && !!company,
+    queryFn: async ({ signal }) => {
+      const [source, accounts] = await Promise.all([
+        company ? setupApi.detail(scope, company, signal) : null,
+        chart ? setupApi.detail(scope, chart, signal) : null,
+      ]);
+      return {
+        interval: source?.subject.input,
+        chart: accounts?.subject.input.answers,
+      };
+    },
+  });
+  const updateDraft = (value: SetupInput | null) => {
+    preview.reset();
+    setDraft(value);
+  };
   const start = () => {
     const index = overview.steps.findIndex((s) => s.id === selected.id);
     const ownAppointment =
@@ -430,8 +509,14 @@ function StepEditor({
               person.membership_status === 'active',
           )
         : undefined;
-    setDraft({
+    const next = {
       ...input,
+      effectiveFrom: saved
+        ? input.effectiveFrom
+        : (prerequisites.data?.interval?.effectiveFrom ?? null),
+      effectiveTo: saved
+        ? input.effectiveTo
+        : (prerequisites.data?.interval?.effectiveTo ?? null),
       answers:
         ownAppointment &&
         !input.answers.preparerBindingId &&
@@ -448,7 +533,18 @@ function StepEditor({
         .flatMap((s) =>
           s.latest ? [{ id: s.latest.id, hash: s.latest.subjectHash }] : [],
         ),
-    });
+    };
+    updateDraft(
+      guided && !saved
+        ? {
+            ...next,
+            answers: {
+              ...guidedDraftDefaults(overview, next, prerequisites.data?.chart),
+              ...next.answers,
+            },
+          }
+        : next,
+    );
     setEditing(true);
     onEditingChange(true);
   };
@@ -465,18 +561,24 @@ function StepEditor({
       else await setupApi.create(scope, input, changeReason);
       setEditing(false);
       onEditingChange(false);
-      setDraft(null);
+      updateDraft(null);
       setReason('');
     });
   return (
     <Card>
       <CardHeader>
         <CardTitle>{selected.title}</CardTitle>
-        <p className="text-sm text-slate-600">
-          {stepGuidance[selected.id] ?? 'Review the details for this step.'}
-        </p>
+        {!guided && (
+          <p className="text-sm text-slate-600">
+            {stepGuidance[selected.id] ?? 'Review the details for this step.'}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
-          <Badge>{selected.latest?.state ?? 'NOT PREPARED'}</Badge>
+          <Badge>
+            {guided
+              ? setupStatus(selected)
+              : (selected.latest?.state ?? 'NOT PREPARED')}
+          </Badge>
           {selected.latest && (
             <details className="text-xs">
               <summary>Version details</summary>
@@ -489,6 +591,15 @@ function StepEditor({
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
+        {guided &&
+          selected.latest?.state === 'SUBMITTED' &&
+          !(reviewer && canReview) && (
+            <p className="text-sm">
+              {assignedReviewer
+                ? `Waiting for ${assignedReviewer.first_name} ${assignedReviewer.last_name} to review this step.`
+                : 'Waiting for the appointed book reviewer.'}
+            </p>
+          )}
         {detail.isError && <ErrorBox error={detail.error} />}
         {!!selected.latest && !detail.data && !detail.isError && (
           <p role="status">Loading the exact setup version…</p>
@@ -532,7 +643,7 @@ function StepEditor({
           </Alert>
         )}
         {preparer && !editing && (!selected.latest || detail.data) && (
-          <Button onClick={start}>
+          <Button onClick={start} disabled={guided && prerequisites.isFetching}>
             {selected.latest ? 'Edit this step' : 'Start this step'}
           </Button>
         )}
@@ -542,13 +653,16 @@ function StepEditor({
               <SetupField
                 spec={{
                   key: 'effective-from',
-                  label: 'Effective from',
+                  label:
+                    guided && selected.id === 'G04-01'
+                      ? 'Setup starts on'
+                      : 'Effective from',
                   type: 'date',
                 }}
                 value={input.effectiveFrom}
                 disabled={!editing}
                 change={(v) =>
-                  setDraft({
+                  updateDraft({
                     ...input,
                     effectiveFrom: typeof v === 'string' && v ? v : null,
                   })
@@ -557,28 +671,53 @@ function StepEditor({
               <SetupField
                 spec={{
                   key: 'effective-to',
-                  label: 'Ends before — optional',
+                  label:
+                    guided && selected.id === 'G04-01'
+                      ? 'Company review ends before'
+                      : 'Ends before — optional',
                   type: 'date',
                 }}
                 value={input.effectiveTo}
                 disabled={!editing}
                 change={(v) =>
-                  setDraft({
+                  updateDraft({
                     ...input,
                     effectiveTo: typeof v === 'string' && v ? v : null,
                   })
                 }
               />
             </div>
+            {guided && editing && selected.id === 'G04-01' && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={
+                  !input.effectiveFrom ||
+                  !input.effectiveTo ||
+                  input.effectiveTo <= input.effectiveFrom
+                }
+                onClick={() =>
+                  updateDraft({
+                    ...input,
+                    answers: {
+                      ...input.answers,
+                      ...guidedDraftDefaults(overview, input),
+                    },
+                  })
+                }
+              >
+                Select products active for these dates
+              </Button>
+            )}
             <SetupFields
               step={selected.id}
               answers={input.answers}
-              change={(answers) => setDraft({ ...input, answers })}
+              change={(answers) => updateDraft({ ...input, answers })}
               overview={overview}
               disabled={!editing}
               evidence={input.evidence}
               changeWithEvidence={(answers, evidence) =>
-                setDraft({ ...input, answers, evidence })
+                updateDraft({ ...input, answers, evidence })
               }
               scope={scope}
               identity={identity}
@@ -586,12 +725,13 @@ function StepEditor({
                 permissions.includes('documents:upload') ||
                 permissions.includes('documents:register')
               }
+              guidedStart={guided ? (input.effectiveFrom ?? '') : undefined}
             />
             <Evidence
               scope={scope}
               overview={overview}
               value={input.evidence}
-              change={(evidence) => setDraft({ ...input, evidence })}
+              change={(evidence) => updateDraft({ ...input, evidence })}
               disabled={!editing}
               identity={identity}
               canUpload={
@@ -599,9 +739,30 @@ function StepEditor({
                 permissions.includes('documents:register')
               }
               showUpload={!['G04-05', 'G04-09'].includes(selected.id)}
+              guidedPurpose={
+                guided ? (guidedEvidencePurpose[selected.id] ?? '') : undefined
+              }
             />
             {editing && (
               <>
+                {guided && preview.isError && (
+                  <ErrorBox error={preview.error} />
+                )}
+                {guided && preview.data && (
+                  <div role="status" className="rounded border p-3 text-sm">
+                    {preview.data.length ? (
+                      <ul className="list-disc pl-5">
+                        {preview.data.map((issue, index) => (
+                          <li key={index}>
+                            {setupIssueText(issue, overview.steps)}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      'Ready to submit for review.'
+                    )}
+                  </div>
+                )}
                 <label className="finance-field">
                   Reason for this change (optional)
                   <Textarea
@@ -610,6 +771,17 @@ function StepEditor({
                   />
                 </label>
                 <div className="finance-form-actions">
+                  {guided && (
+                    <Button
+                      variant="outline"
+                      disabled={preview.isPending}
+                      onClick={() => preview.mutate(input)}
+                    >
+                      {preview.isPending
+                        ? 'Checking…'
+                        : 'Check before submitting'}
+                    </Button>
+                  )}
                   <Button onClick={() => saveDraft(true)}>
                     Save and submit for review
                   </Button>
@@ -621,7 +793,7 @@ function StepEditor({
                     onClick={() => {
                       setEditing(false);
                       onEditingChange(false);
-                      setDraft(null);
+                      updateDraft(null);
                     }}
                   >
                     Cancel
@@ -685,7 +857,9 @@ function StepEditor({
                     >
                       {selfReview
                         ? 'Record self-review'
-                        : 'Record independent inactive review'}
+                        : guided
+                          ? 'Approve setup step'
+                          : 'Record independent inactive review'}
                     </Button>
                     <Button
                       variant="outline"
@@ -733,21 +907,29 @@ function Configurations({
   identity,
   permissions,
   run,
+  guidedTask,
+  guidedDates,
 }: {
   scope: FoundationScope;
   overview: SetupOverview;
   identity: string[];
   permissions: string[];
   run: (work: () => Promise<unknown>) => void;
+  guidedTask?: string;
+  guidedDates?: SetupInput;
 }) {
   const [file, setFile] = useState<unknown>(null),
     [error, setError] = useState(''),
     [reason, setReason] = useState(''),
     [selected, setSelected] = useState(''),
-    [kind, setKind] = useState<'configuration' | 'policy'>('configuration');
-  const [role, setRole] = useState(''),
-    [from, setFrom] = useState(''),
-    [to, setTo] = useState(''),
+    [kind, setKind] = useState<'configuration' | 'policy'>(
+      guidedTask === 'G04-08' ? 'policy' : 'configuration',
+    );
+  const [role, setRole] = useState(
+      guidedTask === 'G04-05' ? overview.inventory.book.business_profile : '',
+    ),
+    [from, setFrom] = useState(guidedDates?.effectiveFrom ?? ''),
+    [to, setTo] = useState(guidedDates?.effectiveTo ?? ''),
     [policyId, setPolicyId] = useState(''),
     [evidenceHash, setEvidenceHash] = useState('');
   const row = overview.inventory.configurations.find((c) => c.id === selected);
@@ -789,19 +971,22 @@ function Configurations({
   );
   return (
     <div className="space-y-5">
-      <Card>
+      <Card hidden={guidedTask === 'G04-05'}>
         <CardHeader>
           <CardTitle>Configuration and policy review</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm">
-            Prepared files use the agreed versioned contracts. Importing creates
-            an inactive draft; independent review and policy decisions remain
-            separate.
-          </p>
-          {canPrepare && (
+          {!guidedTask && (
+            <p className="text-sm">
+              Prepared files use the agreed versioned contracts. Importing
+              creates an inactive draft; independent review and policy decisions
+              remain separate.
+            </p>
+          )}
+          {canPrepare && (!guidedTask || guidedTask === 'G04-06') && (
             <ChartDraftEditor
               overview={overview}
+              guidedDates={guidedDates}
               loadPredecessor={(previous) =>
                 setupApi.configuration(scope, previous)
               }
@@ -909,22 +1094,24 @@ function Configurations({
               </Button>
             </>
           )}
-          <label className="finance-field">
-            Recorded accounting configuration
-            <NativeSelect
-              containerClassName="finance-select"
-              value={selected}
-              onChange={(e) => setSelected(e.target.value)}
-            >
-              <option value="">Select an exact version…</option>
-              {overview.inventory.configurations.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {label(c.kind)} / {c.configuration_key} / v{c.version} /{' '}
-                  {c.state}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
+          {guidedTask !== 'G04-08' && (
+            <label className="finance-field">
+              Recorded accounting configuration
+              <NativeSelect
+                containerClassName="finance-select"
+                value={selected}
+                onChange={(e) => setSelected(e.target.value)}
+              >
+                <option value="">Select an exact version…</option>
+                {overview.inventory.configurations.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {label(c.kind)} / {c.configuration_key} / v{c.version} /{' '}
+                    {c.state}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+          )}
           {detail.isError && <ErrorBox error={detail.error} />}{' '}
           {detail.data && (
             <>
@@ -1002,193 +1189,211 @@ function Configurations({
           )}
         </CardContent>
       </Card>
-      {(canPrepare || canReview) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Source ownership</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {canPrepare && (
-              <>
-                <SetupField
-                  spec={{ key: 'source-role', label: 'Legal source role' }}
-                  value={role}
-                  change={(v) => setRole(String(v ?? ''))}
-                />
-                <SetupField
-                  spec={{
-                    key: 'source-from',
-                    label: 'Effective from',
-                    type: 'date',
-                  }}
-                  value={from}
-                  change={(v) => setFrom(String(v ?? ''))}
-                />
-                <SetupField
-                  spec={{
-                    key: 'source-to',
-                    label: 'Ends before — optional',
-                    type: 'date',
-                  }}
-                  value={to}
-                  change={(v) => setTo(String(v ?? ''))}
-                />
-                <Button
-                  disabled={!role || !from || !reason.trim()}
-                  onClick={() =>
-                    run(() =>
-                      setupApi.createSource(
-                        scope,
-                        {
-                          legalRole: role,
-                          version:
-                            Math.max(
-                              0,
-                              ...overview.inventory.sourceMaps
-                                .filter((m) => m.legal_role === role)
-                                .map((m) => m.mapping_version),
-                            ) + 1,
-                          effectiveFrom: from,
-                          effectiveTo: to || null,
-                        },
-                        reason.trim(),
-                      ),
-                    )
-                  }
-                >
-                  Prepare owned source association
-                </Button>
-              </>
-            )}
-            {overview.inventory.sourceMaps.map((m) => (
-              <div key={m.id} className="rounded border p-3 text-sm">
-                <p>
-                  {m.source_system} / {m.legal_role} / version{' '}
-                  {m.mapping_version}
-                </p>
-                {canReview && (
+      {(canPrepare || canReview) &&
+        (!guidedTask || guidedTask === 'G04-05') && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Source ownership</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {guidedTask && (
+                <label className="finance-field">
+                  Source decision reason
+                  <Textarea
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                  />
+                </label>
+              )}
+              {canPrepare && (
+                <>
+                  <SetupField
+                    spec={{ key: 'source-role', label: 'Legal source role' }}
+                    value={role}
+                    change={(v) => setRole(String(v ?? ''))}
+                  />
+                  <SetupField
+                    spec={{
+                      key: 'source-from',
+                      label: 'Effective from',
+                      type: 'date',
+                    }}
+                    value={from}
+                    change={(v) => setFrom(String(v ?? ''))}
+                  />
+                  <SetupField
+                    spec={{
+                      key: 'source-to',
+                      label: 'Ends before — optional',
+                      type: 'date',
+                    }}
+                    value={to}
+                    change={(v) => setTo(String(v ?? ''))}
+                  />
                   <Button
-                    variant="outline"
-                    disabled={!reason.trim()}
+                    disabled={!role || !from || !reason.trim()}
                     onClick={() =>
                       run(() =>
-                        setupApi.sourceRead(
+                        setupApi.createSource(
                           scope,
-                          m.id,
-                          String(m.hash),
+                          {
+                            legalRole: role,
+                            version:
+                              Math.max(
+                                0,
+                                ...overview.inventory.sourceMaps
+                                  .filter((m) => m.legal_role === role)
+                                  .map((m) => m.mapping_version),
+                              ) + 1,
+                            effectiveFrom: from,
+                            effectiveTo: to || null,
+                          },
                           reason.trim(),
                         ),
                       )
                     }
                   >
-                    Attest my source-review remit
+                    Prepare owned source association
                   </Button>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-      {!!overview.inventory.policies.length && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Exact policy decisions</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <label className="finance-field">
-              Policy version
-              <NativeSelect
-                containerClassName="finance-select"
-                value={policyId}
-                onChange={(e) => setPolicyId(e.target.value)}
-              >
-                <option value="">Select a policy version…</option>
-                {overview.inventory.policies.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.policy_code} / v{p.version} / {p.state}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-            <label className="finance-field">
-              Decision evidence
-              <NativeSelect
-                containerClassName="finance-select"
-                value={evidenceHash}
-                onChange={(e) => setEvidenceHash(e.target.value)}
-              >
-                <option value="">Select available evidence…</option>
-                {availableEvidence.map((d) => (
-                  <option key={d.version_id} value={d.sha256_hash}>
-                    {d.title ?? 'Document'} / v{d.version_number}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-            <label className="finance-field">
-              Policy decision reason
-              <Textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </label>
-            {policyDetail.isError && <ErrorBox error={policyDetail.error} />}{' '}
-            {policyDetail.data && (
-              <details open>
-                <summary>Exact policy treatment and audit evidence</summary>
-                <div className="mt-3 max-h-96 overflow-auto text-sm">
-                  <Values value={policyDetail.data.definition} />
-                  <Values value={policyDetail.data.events} />
+                </>
+              )}
+              {overview.inventory.sourceMaps.map((m) => (
+                <div key={m.id} className="rounded border p-3 text-sm">
+                  <p>
+                    {m.source_system} / {m.legal_role} / version{' '}
+                    {m.mapping_version}
+                  </p>
+                  {canReview && (
+                    <Button
+                      variant="outline"
+                      disabled={!reason.trim()}
+                      onClick={() =>
+                        run(() =>
+                          setupApi.sourceRead(
+                            scope,
+                            m.id,
+                            String(m.hash),
+                            reason.trim(),
+                          ),
+                        )
+                      }
+                    >
+                      Attest my source-review remit
+                    </Button>
+                  )}
                 </div>
-              </details>
-            )}
-            {policy &&
-              policyDetail.data &&
-              (['CONFIGURE', 'VALIDATE', 'APPROVE', 'NOT_APPLICABLE'] as const)
-                .filter((action) =>
-                  action === 'CONFIGURE'
-                    ? permissions.includes(POLICY_PREPARE) &&
-                      policy.state === 'DRAFT'
-                    : permissions.includes(POLICY_DECIDE) &&
-                      ((action === 'VALIDATE' &&
-                        policy.state === 'CONFIGURED') ||
-                        (action === 'APPROVE' &&
-                          policy.state === 'VALIDATED') ||
-                        (action === 'NOT_APPLICABLE' &&
-                          [
-                            'DRAFT',
-                            'CONFIGURED',
-                            'BLOCKED_PENDING_APPROVAL',
-                          ].includes(policy.state))),
+              ))}
+            </CardContent>
+          </Card>
+        )}
+      {!!overview.inventory.policies.length &&
+        (!guidedTask || guidedTask === 'G04-08') && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Exact policy decisions</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <label className="finance-field">
+                Policy version
+                <NativeSelect
+                  containerClassName="finance-select"
+                  value={policyId}
+                  onChange={(e) => setPolicyId(e.target.value)}
+                >
+                  <option value="">Select a policy version…</option>
+                  {overview.inventory.policies.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.policy_code} / v{p.version} / {p.state}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+              <label className="finance-field">
+                Decision evidence
+                <NativeSelect
+                  containerClassName="finance-select"
+                  value={evidenceHash}
+                  onChange={(e) => setEvidenceHash(e.target.value)}
+                >
+                  <option value="">Select available evidence…</option>
+                  {availableEvidence.map((d) => (
+                    <option key={d.version_id} value={d.sha256_hash}>
+                      {d.title ?? 'Document'} / v{d.version_number}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+              <label className="finance-field">
+                Policy decision reason
+                <Textarea
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+              {policyDetail.isError && <ErrorBox error={policyDetail.error} />}{' '}
+              {policyDetail.data && (
+                <details open>
+                  <summary>Exact policy treatment and audit evidence</summary>
+                  <div className="mt-3 max-h-96 overflow-auto text-sm">
+                    <Values value={policyDetail.data.definition} />
+                    <Values value={policyDetail.data.events} />
+                  </div>
+                </details>
+              )}
+              {policy &&
+                policyDetail.data &&
+                (
+                  [
+                    'CONFIGURE',
+                    'VALIDATE',
+                    'APPROVE',
+                    'NOT_APPLICABLE',
+                  ] as const
                 )
-                .map((action) => (
-                  <Button
-                    key={action}
-                    className="mr-2"
-                    variant="outline"
-                    disabled={!reason.trim() || !evidenceHash}
-                    onClick={() =>
-                      run(() =>
-                        setupApi.decidePolicy(
-                          scope,
-                          policy,
-                          action,
-                          evidenceHash,
-                          reason.trim(),
-                        ),
-                      )
-                    }
-                  >
-                    {label(action)} exact policy
-                  </Button>
-                ))}
-            <p className="text-sm text-slate-600">
-              Policy decisions require current scoped mandates and independent
-              company-admin review. Activation is unavailable here.
-            </p>
-          </CardContent>
-        </Card>
-      )}
+                  .filter((action) =>
+                    action === 'CONFIGURE'
+                      ? permissions.includes(POLICY_PREPARE) &&
+                        policy.state === 'DRAFT'
+                      : permissions.includes(POLICY_DECIDE) &&
+                        ((action === 'VALIDATE' &&
+                          policy.state === 'CONFIGURED') ||
+                          (action === 'APPROVE' &&
+                            policy.state === 'VALIDATED') ||
+                          (action === 'NOT_APPLICABLE' &&
+                            [
+                              'DRAFT',
+                              'CONFIGURED',
+                              'BLOCKED_PENDING_APPROVAL',
+                            ].includes(policy.state))),
+                  )
+                  .map((action) => (
+                    <Button
+                      key={action}
+                      className="mr-2"
+                      variant="outline"
+                      disabled={!reason.trim() || !evidenceHash}
+                      onClick={() =>
+                        run(() =>
+                          setupApi.decidePolicy(
+                            scope,
+                            policy,
+                            action,
+                            evidenceHash,
+                            reason.trim(),
+                          ),
+                        )
+                      }
+                    >
+                      {label(action)} exact policy
+                    </Button>
+                  ))}
+              <p className="text-sm text-slate-600">
+                Policy decisions require current scoped mandates and independent
+                company-admin review. Activation is unavailable here.
+              </p>
+            </CardContent>
+          </Card>
+        )}
     </div>
   );
 }
@@ -1198,12 +1403,14 @@ function BookSetup({
   permissions,
   editingStep,
   setEditingStep,
+  firstBook,
 }: {
   scope: FoundationScope;
   identity: string[];
   permissions: string[];
   editingStep: boolean;
   setEditingStep: (editing: boolean) => void;
+  firstBook: boolean;
 }) {
   const progressKey = `finance-setup-step/${identity[0]}/${identity[1]}/${scope.bookId}`;
   const [step, setStep] = useState(() => {
@@ -1215,7 +1422,9 @@ function BookSetup({
       }
     }),
     [success, setSuccess] = useState(false);
-  const { view: tab, openView: setTab } = useFinanceView([
+  const { view, openView: setTab } = useFinanceView([
+    'standard',
+    'guided',
     'steps',
     'operating',
     'company',
@@ -1235,6 +1444,47 @@ function BookSetup({
     queryKey: [...key, 'overview'],
     queryFn: ({ signal }) => setupApi.overview(scope, signal),
   });
+  const overview = query.data;
+  const standardBookProfile =
+    !!overview &&
+    overview.inventory.book.business_profile === 'GENERAL_INSURER' &&
+    overview.inventory.book.jurisdiction_code === 'TZ' &&
+    overview.inventory.company.default_currency === 'TZS' &&
+    overview.completionMeaning !== 'DEMONSTRATION_ONLY' &&
+    overview.bookRole !== 'SECONDARY' &&
+    (!overview.functionalCurrency || overview.functionalCurrency === 'TZS');
+  const eligible =
+    standardBookProfile && (firstBook || overview.bookRole === 'PRIMARY');
+  const canCheckStandard =
+    standardBookProfile &&
+    permissions.includes('finance-foundation:release') &&
+    (!!overview?.viewerIdentity.singleUserReview ||
+      !!overview?.operating?.activation?.current);
+  const standard = useQuery({
+    ...readOptions,
+    queryKey: [...key, 'standard'],
+    enabled: canCheckStandard,
+    queryFn: ({ signal }) => setupApi.standard(scope, signal),
+  });
+  const showStandard =
+    canCheckStandard &&
+    !!(standard.data?.available || standard.data?.standardActive);
+  const normalSetup = eligible && !canCheckStandard ? 'guided' : 'steps';
+  const tab =
+    view === 'standard'
+      ? showStandard
+        ? 'standard'
+        : normalSetup
+      : view === 'guided' && !eligible
+        ? 'steps'
+        : view;
+  const companyReview = query.data?.steps[0]?.latest;
+  const companyDetails = useQuery({
+    ...readOptions,
+    queryKey: [...key, 'detail', companyReview?.id, companyReview?.subjectHash],
+    enabled: tab === 'guided' && !!companyReview,
+    queryFn: ({ signal }) => setupApi.detail(scope, companyReview!, signal),
+  });
   const mutation = useMutation({
     mutationFn: (work: () => Promise<unknown>) => work(),
     onSuccess: async () => {
@@ -1243,13 +1493,24 @@ function BookSetup({
     },
   });
   if (query.isError) return <ErrorBox error={query.error} />;
-  if (!query.data)
+  if (!overview)
     return <p role="status">Checking company setup and evidence…</p>;
-  const overview = query.data,
-    selected =
-      overview.steps.find((s) => s.id === step) ??
-      overview.steps.find((s) => !s.complete) ??
-      overview.steps[overview.steps.length - 1];
+  if (view === 'standard' && canCheckStandard && standard.isPending)
+    return <p role="status">Loading standard book setup…</p>;
+  const guided = tab === 'guided';
+  const active = guided && !!overview.operating?.activation?.current;
+  const finalStep = overview.steps[overview.steps.length - 1];
+  const selected =
+    overview.steps.find((s) => s.id === step) ??
+    (active
+      ? finalStep
+      : (overview.steps.find((s) => !s.complete) ?? finalStep));
+  const guidedStage = guidedStages.findIndex(({ steps }) =>
+    (steps as readonly string[]).includes(selected.id),
+  );
+  const guideTasks = overview.steps.filter((item) =>
+    (guidedStages[guidedStage].steps as readonly string[]).includes(item.id),
+  );
   const selectedIndex = overview.steps.findIndex((s) => s.id === selected.id);
   const goToStep = (id: string) => {
     if (editingStep || mutation.isPending) return;
@@ -1282,10 +1543,35 @@ function BookSetup({
   };
   return (
     <div className="space-y-5">
-      <p className="text-sm text-muted-foreground">
-        {overview.steps.filter((s) => s.complete).length} of{' '}
-        {overview.steps.length} steps reviewed
-      </p>
+      {tab !== 'standard' &&
+        (permissions.includes('finance-foundation:accept-journal') ||
+          permissions.includes('finance-foundation:prepare')) && (
+          <OperatingPostings
+            scope={scope}
+            canApprove={permissions.includes(
+              'finance-foundation:accept-journal',
+            )}
+          />
+        )}
+      {!guided && tab !== 'standard' && (
+        <p className="text-sm text-muted-foreground">
+          {overview.steps.filter((s) => s.complete).length} of{' '}
+          {overview.steps.length} steps reviewed
+        </p>
+      )}
+      {view === 'standard' &&
+        canCheckStandard &&
+        !showStandard &&
+        standard.data?.reason && (
+          <p className="text-sm text-muted-foreground">
+            {standard.data.reason}
+          </p>
+        )}
+      {view === 'standard' && canCheckStandard && standard.isError && (
+        <p role="alert" className="text-sm">
+          Standard setup could not be loaded. Refresh to try again.
+        </p>
+      )}
       {overview.completionMeaning === 'DEMONSTRATION_ONLY' && (
         <Alert variant="warning">
           <AlertTitle>Demonstration evidence only</AlertTitle>
@@ -1305,49 +1591,93 @@ function BookSetup({
             aria-label="Finance setup sections"
             className="flex min-w-0 flex-1 flex-wrap"
           >
+            {showStandard && (
+              <TabsTrigger
+                value="standard"
+                disabled={editingStep || mutation.isPending}
+              >
+                Standard setup
+              </TabsTrigger>
+            )}
+            {eligible && tab !== 'standard' && (
+              <TabsTrigger
+                value="guided"
+                disabled={editingStep || mutation.isPending}
+              >
+                Guided setup
+              </TabsTrigger>
+            )}
             <TabsTrigger
               value="steps"
               className="flex-1 whitespace-normal text-center"
               disabled={editingStep || mutation.isPending}
             >
-              Setup wizard
+              {eligible ? 'Advanced setup' : 'Setup wizard'}
             </TabsTrigger>
-            <TabsTrigger
-              value="operating"
-              disabled={editingStep || mutation.isPending}
-            >
-              Book activation
-            </TabsTrigger>
-            <TabsTrigger
-              value="company"
-              className="flex-1 whitespace-normal text-center"
-              disabled={editingStep || mutation.isPending}
-            >
-              Company legal records
-            </TabsTrigger>
-            <TabsTrigger
-              value="configuration"
-              className="flex-1 whitespace-normal text-center"
-              disabled={editingStep || mutation.isPending}
-            >
-              Configurations and policies
-            </TabsTrigger>
-            <TabsTrigger
-              value="allocations"
-              className="flex-1 whitespace-normal text-center"
-              disabled={editingStep || mutation.isPending}
-            >
-              Recurring allocations
-            </TabsTrigger>
+            {!guided && tab !== 'standard' && (
+              <>
+                <TabsTrigger
+                  value="operating"
+                  disabled={editingStep || mutation.isPending}
+                >
+                  Book activation
+                </TabsTrigger>
+                <TabsTrigger
+                  value="company"
+                  className="flex-1 whitespace-normal text-center"
+                  disabled={editingStep || mutation.isPending}
+                >
+                  Company legal records
+                </TabsTrigger>
+                <TabsTrigger
+                  value="configuration"
+                  className="flex-1 whitespace-normal text-center"
+                  disabled={editingStep || mutation.isPending}
+                >
+                  Configurations and policies
+                </TabsTrigger>
+                <TabsTrigger
+                  value="allocations"
+                  className="flex-1 whitespace-normal text-center"
+                  disabled={editingStep || mutation.isPending}
+                >
+                  Recurring allocations
+                </TabsTrigger>
+              </>
+            )}
           </TabsList>
           <Button
             variant="outline"
             disabled={query.isFetching || mutation.isPending || editingStep}
-            onClick={() => void query.refetch()}
+            onClick={() => {
+              void query.refetch();
+              if (canCheckStandard) void standard.refetch();
+            }}
           >
             Refresh
           </Button>
         </div>
+        {showStandard && standard.data && (
+          <TabsContent value="standard">
+            <StandardBookSetup
+              scope={scope}
+              overview={overview}
+              settings={standard.data}
+              identity={identity}
+              permissions={permissions}
+              editing={editingStep}
+              onEditingChange={setEditingStep}
+              refresh={async () => {
+                await Promise.all([
+                  client.invalidateQueries({ queryKey: key }),
+                  client.invalidateQueries({
+                    queryKey: ['finance-setup', ...identity, 'scopes'],
+                  }),
+                ]);
+              }}
+            />
+          </TabsContent>
+        )}
         <TabsContent value="company" className="rounded-md border p-4">
           {overview.inventory.reportingEntity &&
             overview.inventory.reportingEntity.legal_name
@@ -1446,121 +1776,207 @@ function BookSetup({
         )}
         {mutation.isError && <ErrorBox error={mutation.error} />}
         <fieldset disabled={mutation.isPending} className="min-w-0 space-y-5">
-          <TabsContent value="steps" className="space-y-4">
+          <TabsContent
+            value={guided ? 'guided' : 'steps'}
+            className="space-y-4"
+          >
             <>
-              <nav
-                aria-label="Setup progress"
-                className="finance-form-surface space-y-3"
-              >
-                <progress
-                  className="block h-2 w-full accent-primary"
-                  value={overview.steps.filter((s) => s.complete).length}
-                  max={overview.steps.length}
-                  aria-label="Reviewed setup steps"
-                />
-                <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
-                  {setupStages.map((stage, index) => {
-                    const tasks = overview.steps.filter((item) =>
-                      (stage.steps as readonly string[]).includes(item.id),
-                    );
-                    const active = (stage.steps as readonly string[]).includes(
-                      selected.id,
-                    );
-                    const reviewed = tasks.filter(
-                      (item) => item.complete,
-                    ).length;
-                    return (
-                      <button
-                        key={stage.title}
-                        type="button"
-                        disabled={editingStep || mutation.isPending}
-                        aria-current={active ? 'true' : undefined}
-                        aria-label={
-                          stage.title +
-                          ', ' +
-                          reviewed +
-                          ' of ' +
-                          tasks.length +
-                          ' reviewed'
-                        }
-                        onClick={() => {
-                          const next =
-                            tasks.find((item) => !item.complete) ?? tasks[0];
-                          if (next) goToStep(next.id);
-                        }}
-                        className="finance-step h-full"
-                      >
-                        <span className="block font-semibold">
-                          {index + 1}. {stage.title}
-                        </span>
-                        <span className="text-xs text-slate-600">
-                          {reviewed} of {tasks.length} reviewed
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <ol
-                  className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
-                  aria-label="Tasks in this stage"
+              {guided ? (
+                <nav
+                  aria-label="Guided setup progress"
+                  className="finance-form-surface space-y-3"
                 >
-                  {overview.steps.map((item, index) => {
-                    const stage = setupStages.find((group) =>
-                      (group.steps as readonly string[]).includes(selected.id),
-                    );
-                    if (
-                      !stage ||
-                      !(stage.steps as readonly string[]).includes(item.id)
-                    )
-                      return null;
-                    return (
-                      <li key={item.id}>
+                  <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    {guidedStages.map(({ title, steps: ids }, index) => {
+                      const tasks = overview.steps.filter((item) =>
+                        (ids as readonly string[]).includes(item.id),
+                      );
+                      const complete =
+                        active ||
+                        (tasks.every((item) => item.complete) &&
+                          index !== guidedStages.length - 1);
+                      return (
+                        <li key={title}>
+                          <button
+                            type="button"
+                            className="finance-step h-full"
+                            disabled={editingStep || mutation.isPending}
+                            aria-current={
+                              index === guidedStage ? 'step' : undefined
+                            }
+                            onClick={() =>
+                              goToStep(
+                                (
+                                  tasks.find((item) => !item.complete) ??
+                                  tasks[0]
+                                ).id,
+                              )
+                            }
+                          >
+                            <span className="font-semibold">
+                              {index + 1}. {title}
+                            </span>
+                            {complete && (
+                              <span className="text-xs">Complete</span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {guideTasks.length > 1 && (
+                    <details>
+                      <summary className="cursor-pointer text-sm">
+                        Book settings checklist
+                      </summary>
+                      <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {guideTasks.map((item) => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              className="finance-step"
+                              disabled={editingStep || mutation.isPending}
+                              aria-current={
+                                selected.id === item.id ? 'true' : undefined
+                              }
+                              onClick={() => goToStep(item.id)}
+                            >
+                              <span>{item.title}</span>
+                              <span className="text-xs">
+                                {setupStatus(item)}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  {editingStep && (
+                    <p className="text-sm">
+                      Save or cancel your changes before changing steps.
+                    </p>
+                  )}
+                </nav>
+              ) : (
+                <nav
+                  aria-label="Setup progress"
+                  className="finance-form-surface space-y-3"
+                >
+                  <progress
+                    className="block h-2 w-full accent-primary"
+                    value={overview.steps.filter((s) => s.complete).length}
+                    max={overview.steps.length}
+                    aria-label="Reviewed setup steps"
+                  />
+                  <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6">
+                    {setupStages.map((stage, index) => {
+                      const tasks = overview.steps.filter((item) =>
+                        (stage.steps as readonly string[]).includes(item.id),
+                      );
+                      const active = (
+                        stage.steps as readonly string[]
+                      ).includes(selected.id);
+                      const reviewed = tasks.filter(
+                        (item) => item.complete,
+                      ).length;
+                      return (
                         <button
+                          key={stage.title}
                           type="button"
                           disabled={editingStep || mutation.isPending}
-                          aria-current={
-                            item.id === selected.id ? 'step' : undefined
+                          aria-current={active ? 'true' : undefined}
+                          aria-label={
+                            stage.title +
+                            ', ' +
+                            reviewed +
+                            ' of ' +
+                            tasks.length +
+                            ' reviewed'
                           }
-                          onClick={() => goToStep(item.id)}
+                          onClick={() => {
+                            const next =
+                              tasks.find((item) => !item.complete) ?? tasks[0];
+                            if (next) goToStep(next.id);
+                          }}
                           className="finance-step h-full"
                         >
-                          <span className="font-semibold">
-                            {index + 1}. {item.title}
+                          <span className="block font-semibold">
+                            {index + 1}. {stage.title}
                           </span>
                           <span className="text-xs text-slate-600">
-                            {item.complete
-                              ? 'Reviewed'
-                              : item.latest?.state === 'SUBMITTED'
-                                ? 'Awaiting review'
-                                : item.latest?.state === 'REJECTED'
-                                  ? 'Changes requested'
-                                  : item.latest?.state === 'DRAFT'
-                                    ? 'Draft saved'
-                                    : item.latest?.state === 'REVIEWED_INACTIVE'
-                                      ? 'Needs attention'
-                                      : 'Not started'}
+                            {reviewed} of {tasks.length} reviewed
                           </span>
                         </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-                {editingStep && (
-                  <p className="text-sm">
-                    Save or cancel your changes before changing steps.
-                  </p>
-                )}
-              </nav>
-              {selectedIndex === overview.steps.length - 1 && (
+                      );
+                    })}
+                  </div>
+                  <ol
+                    className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
+                    aria-label="Tasks in this stage"
+                  >
+                    {overview.steps.map((item, index) => {
+                      const stage = setupStages.find((group) =>
+                        (group.steps as readonly string[]).includes(
+                          selected.id,
+                        ),
+                      );
+                      if (
+                        !stage ||
+                        !(stage.steps as readonly string[]).includes(item.id)
+                      )
+                        return null;
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            disabled={editingStep || mutation.isPending}
+                            aria-current={
+                              item.id === selected.id ? 'step' : undefined
+                            }
+                            onClick={() => goToStep(item.id)}
+                            className="finance-step h-full"
+                          >
+                            <span className="font-semibold">
+                              {index + 1}. {item.title}
+                            </span>
+                            <span className="text-xs text-slate-600">
+                              {item.complete
+                                ? 'Reviewed'
+                                : item.latest?.state === 'SUBMITTED'
+                                  ? 'Awaiting review'
+                                  : item.latest?.state === 'REJECTED'
+                                    ? 'Changes requested'
+                                    : item.latest?.state === 'DRAFT'
+                                      ? 'Draft saved'
+                                      : item.latest?.state ===
+                                          'REVIEWED_INACTIVE'
+                                        ? 'Needs attention'
+                                        : 'Not started'}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {editingStep && (
+                    <p className="text-sm">
+                      Save or cancel your changes before changing steps.
+                    </p>
+                  )}
+                </nav>
+              )}
+              {selectedIndex === overview.steps.length - 1 && !active && (
                 <Card>
                   <CardHeader>
                     <CardTitle>Setup review summary</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    <p className="text-sm">
-                      This summary covers inactive setup review. Completing it
-                      does not activate the book or accounting policies.
-                    </p>
+                    {!guided && (
+                      <p className="text-sm">
+                        This summary covers inactive setup review. Completing it
+                        does not activate the book or accounting policies.
+                      </p>
+                    )}
                     {overview.steps.map((item, index) => (
                       <div key={item.id} className="rounded border p-3">
                         <button
@@ -1569,26 +1985,31 @@ function BookSetup({
                           disabled={editingStep || mutation.isPending}
                           onClick={() => goToStep(item.id)}
                         >
-                          {index + 1}. {item.title}
+                          {!guided && `${index + 1}. `}
+                          {item.title}
                         </button>
                         <p className="text-sm">
-                          {item.complete
-                            ? 'Reviewed'
-                            : item.latest?.state === 'SUBMITTED'
-                              ? 'Awaiting review'
-                              : item.latest?.state === 'DRAFT'
-                                ? 'Draft saved'
-                                : 'Not complete'}
+                          {guided
+                            ? setupStatus(item)
+                            : item.complete
+                              ? 'Reviewed'
+                              : item.latest?.state === 'SUBMITTED'
+                                ? 'Awaiting review'
+                                : item.latest?.state === 'DRAFT'
+                                  ? 'Draft saved'
+                                  : 'Not complete'}
                         </p>
-                        {item.latest && item.issues.length > 0 && (
-                          <ul className="list-disc pl-5 text-sm">
-                            {item.issues.map((issue, i) => (
-                              <li key={i}>
-                                {setupIssueText(issue, overview.steps)}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
+                        {(!guided || item.id === selected.id) &&
+                          item.latest &&
+                          item.issues.length > 0 && (
+                            <ul className="list-disc pl-5 text-sm">
+                              {item.issues.map((issue, i) => (
+                                <li key={i}>
+                                  {setupIssueText(issue, overview.steps)}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                       </div>
                     ))}
                   </CardContent>
@@ -1599,12 +2020,14 @@ function BookSetup({
                   className="rounded-md border p-4 space-y-3"
                   aria-label="Company details"
                 >
-                  <h2 className="font-semibold">1. Company details</h2>
-                  <p className="text-sm text-slate-600">
-                    Update the company records first, then save the book setup
-                    below. This keeps the setup in sync with your company
-                    details.
-                  </p>
+                  <h2 className="font-semibold">Company details</h2>
+                  {!guided && (
+                    <p className="text-sm text-slate-600">
+                      Update the company records first, then save the book setup
+                      below. This keeps the setup in sync with your company
+                      details.
+                    </p>
+                  )}
                   <CompanyLegalRecords
                     company={overview.inventory.company}
                     source={overview.inventory.tanzaniaSource}
@@ -1658,11 +2081,16 @@ function BookSetup({
                           : 'Prepare accounting policies'}
                   </summary>
                   <Configurations
+                    key={selected.id}
                     scope={scope}
                     overview={overview}
                     identity={identity}
                     permissions={permissions}
                     run={run}
+                    guidedTask={guided ? selected.id : undefined}
+                    guidedDates={
+                      guided ? companyDetails.data?.subject.input : undefined
+                    }
                   />
                 </details>
               )}
@@ -1675,6 +2103,11 @@ function BookSetup({
                   permissions={permissions}
                   busy={mutation.isPending}
                   run={run}
+                  guided={guided}
+                  suggestedStart={
+                    companyDetails.data?.subject.input.effectiveFrom ??
+                    undefined
+                  }
                   initialKind="OPENING"
                   kinds={[
                     'CURRENCY_CONTEXT',
@@ -1685,21 +2118,29 @@ function BookSetup({
                   title="Prepare opening balances and rehearsal"
                 />
               )}
-              <StepEditor
-                key={selected.id}
-                scope={scope}
-                overview={overview}
-                selected={selected}
-                identity={identity}
-                permissions={permissions}
-                run={run}
-                onEditingChange={(editing) => {
-                  if (editing) setStep(selected.id);
-                  setEditingStep(editing);
-                }}
-              />
+              {!(active && selected.id === finalStep.id) && (
+                <StepEditor
+                  key={tab + '/' + selected.id}
+                  scope={scope}
+                  overview={overview}
+                  selected={selected}
+                  identity={identity}
+                  permissions={permissions}
+                  run={run}
+                  guided={guided}
+                  onEditingChange={(editing) => {
+                    if (editing) setStep(selected.id);
+                    setEditingStep(editing);
+                  }}
+                />
+              )}
               {selectedIndex === overview.steps.length - 1 && (
-                <details className="rounded-md border p-4">
+                <details
+                  className="rounded-md border p-4"
+                  open={
+                    guided && (overview.complete || active) ? true : undefined
+                  }
+                >
                   <summary className="cursor-pointer font-semibold">
                     Prepare the live release and activate the book
                   </summary>
@@ -1711,6 +2152,7 @@ function BookSetup({
                     permissions={permissions}
                     busy={mutation.isPending}
                     run={run}
+                    guided={guided && (overview.complete || active)}
                     initialKind="RELEASE"
                     kinds={['RELEASE']}
                     title="Live release and posting"
@@ -1723,6 +2165,7 @@ function BookSetup({
                     )}
                     busy={mutation.isPending}
                     run={run}
+                    guided={guided}
                   />
                   {overview.operating?.activation?.current &&
                     overview.operating.deployment?.action === 'ENABLE' && (
@@ -1758,7 +2201,7 @@ function BookSetup({
                   }
                   onClick={() => goToStep(overview.steps[selectedIndex + 1].id)}
                 >
-                  Continue
+                  {guided ? 'Next task' : 'Continue'}
                 </Button>
               </div>
             </>
@@ -1792,6 +2235,7 @@ function ScopedSetup({
   permissions: string[];
 }) {
   const [editingStep, setEditingStep] = useState(false);
+  const { openView } = useFinanceView(['standard', 'steps']);
   const query = useQuery({
     ...readOptions,
     queryKey: ['finance-setup', ...identity, 'scopes'],
@@ -1805,7 +2249,8 @@ function ScopedSetup({
     return (
       <FirstFinanceBook
         identity={identity}
-        created={() => {
+        created={(flow) => {
+          if (flow) openView(flow === 'standard' ? 'standard' : 'steps');
           void query.refetch();
         }}
       />
@@ -1819,53 +2264,62 @@ function ScopedSetup({
     );
   const key = (s: FoundationScope) =>
     [s.tenantId, s.legalEntityId, s.bookId].join('/');
+  const compact =
+    query.data.length === 1 && selected?.business_profile === 'GENERAL_INSURER';
+  const management = selected &&
+    !editingStep &&
+    permissions.includes('finance-foundation:release') && (
+      <BookManagement
+        key={key(selected)}
+        scope={selected}
+        identity={identity}
+      />
+    );
   return (
     <div className="space-y-5">
       <section
         className="space-y-3 rounded-md border p-4"
         aria-label="Accounting book management"
       >
-        <label className="finance-field">
-          Accounting book
-          <NativeSelect
-            containerClassName="finance-select"
-            disabled={editingStep}
-            value={selected ? key(selected) : ''}
-            onChange={(e) => {
-              const book = query.data.find((s) => key(s) === e.target.value);
-              if (book) selectBook(book.bookId);
-            }}
-          >
-            <option value="" disabled>
-              Select an authorized book
-            </option>
-            {query.data.map((s) => (
-              <option key={key(s)} value={key(s)}>
-                {s.entity_code} / {s.book_code}
+        {compact ? (
+          <p className="text-sm font-medium">
+            Accounting book · {selected?.book_code}
+          </p>
+        ) : (
+          <label className="finance-field">
+            Accounting book
+            <NativeSelect
+              containerClassName="finance-select"
+              disabled={editingStep}
+              value={selected ? key(selected) : ''}
+              onChange={(e) => {
+                const book = query.data.find((s) => key(s) === e.target.value);
+                if (book) selectBook(book.bookId);
+              }}
+            >
+              <option value="" disabled>
+                Select an authorized book
               </option>
-            ))}
-          </NativeSelect>
-        </label>
-        {selected &&
-          !editingStep &&
-          permissions.includes('finance-foundation:release') && (
-            <BookManagement
-              key={key(selected)}
-              scope={selected}
-              identity={identity}
-            />
-          )}
-      </section>
-      {selected &&
-        (permissions.includes('finance-foundation:accept-journal') ||
-          permissions.includes('finance-foundation:prepare')) && (
-          <OperatingPostings
-            scope={selected}
-            canApprove={permissions.includes(
-              'finance-foundation:accept-journal',
-            )}
-          />
+              {query.data.map((s) => (
+                <option key={key(s)} value={key(s)}>
+                  {s.entity_code} / {s.book_code}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
         )}
+        {management &&
+          (compact ? (
+            <details>
+              <summary className="cursor-pointer text-sm font-medium">
+                Manage books
+              </summary>
+              <div className="mt-3">{management}</div>
+            </details>
+          ) : (
+            management
+          ))}
+      </section>
       {selected ? (
         <BookSetup
           key={key(selected)}
@@ -1874,6 +2328,7 @@ function ScopedSetup({
           permissions={permissions}
           editingStep={editingStep}
           setEditingStep={setEditingStep}
+          firstBook={query.data.length === 1}
         />
       ) : (
         <p>Book access changed. Select a currently authorized book.</p>

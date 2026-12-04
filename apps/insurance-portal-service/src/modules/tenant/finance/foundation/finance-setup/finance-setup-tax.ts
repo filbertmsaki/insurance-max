@@ -2,6 +2,20 @@ import { ConflictException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { assertTaxEffective } from '../../../../shared/finance/tax-calculation';
 
+export const MANUAL_BOOKKEEPING_TAX_CATALOGUE = 'MANUAL_BOOKKEEPING_ONLY';
+
+export function isManualBookkeepingBasis(answers?: Record<string, unknown>) {
+  const tzsOnly = (value: unknown) =>
+    Array.isArray(value) && value.length === 1 && value[0] === 'TZS';
+  return (
+    answers?.bookRole === 'PRIMARY' &&
+    answers.accountingBasis === 'OPERATIONAL_BRIDGE' &&
+    answers.functionalCurrency === 'TZS' &&
+    tzsOnly(answers.presentationCurrencies) &&
+    tzsOnly(answers.transactionCurrencies)
+  );
+}
+
 export async function readSetupTaxRules(m: EntityManager, companyId: string) {
   const legacy = await m.query(
     `SELECT id,tax_name,tax_code,tax_rate::text,is_active,calculation_options FROM taxes WHERE company_id=$1 AND deleted_at IS NULL ORDER BY id FOR SHARE`,

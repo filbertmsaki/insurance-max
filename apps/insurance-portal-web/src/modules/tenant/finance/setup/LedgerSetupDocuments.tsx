@@ -123,6 +123,8 @@ export function LedgerSetupDocuments({
   kinds,
   title = 'Ledger evidence and release decisions',
   initialKind = 'CURRENCY_CONTEXT',
+  guided = false,
+  suggestedStart,
 }: {
   scope: FoundationScope;
   permissions: string[];
@@ -133,8 +135,10 @@ export function LedgerSetupDocuments({
   kinds?: FoundationDocumentKind[];
   title?: string;
   initialKind?: FoundationDocumentKind;
+  guided?: boolean;
+  suggestedStart?: string;
 }) {
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(guided),
     [kind, setKind] = useState<FoundationDocumentKind>(initialKind);
   const [id, setId] = useState(''),
     [version, setVersion] = useState(1),
@@ -235,6 +239,7 @@ export function LedgerSetupDocuments({
     path: string,
     data: Record<string, unknown>,
     selectResult = false,
+    preparationReason = '',
   ) =>
     run(async () => {
       const response = await apiClient.post<{ id?: string }>(
@@ -242,7 +247,7 @@ export function LedgerSetupDocuments({
         {
           ...data,
           scope: { bookId: scope.bookId, legalEntityId: scope.legalEntityId },
-          reason: reason.trim(),
+          reason: reason.trim() || preparationReason,
         },
       );
       if (selectResult && response.data?.id) setId(response.data.id);
@@ -260,6 +265,8 @@ export function LedgerSetupDocuments({
   })();
   const release = kind === 'RELEASE',
     ready = !!reason.trim() && !busy;
+  const guidedPreparation =
+    guided && (kind === 'OPENING' || kind === 'RELEASE');
   const reviewHash =
     availableEvidence(overview).find((doc) => doc.version_id === proofId)
       ?.sha256_hash ?? proof.trim();
@@ -281,6 +288,13 @@ export function LedgerSetupDocuments({
       pins.some((pin) => pin?.id === p.id && pin?.hash === p.definition_hash),
   );
   const policy = policies.find((p) => p.id === policyId);
+  const selectKind = (type: FoundationDocumentKind) => {
+    setKind(type);
+    setId('');
+    setProof('');
+    setProofId('');
+    setBody(template(type, overview.inventory.company.id));
+  };
   return (
     <details
       className="rounded border p-3"
@@ -296,14 +310,9 @@ export function LedgerSetupDocuments({
               containerClassName="finance-select"
               value={kind}
               disabled={busy || loadBookSettings.isPending}
-              onChange={(e) => {
-                const type = e.target.value as FoundationDocumentKind;
-                setKind(type);
-                setId('');
-                setProof('');
-                setProofId('');
-                setBody(template(type, overview.inventory.company.id));
-              }}
+              onChange={(e) =>
+                selectKind(e.target.value as FoundationDocumentKind)
+              }
             >
               {Object.entries(documentKinds)
                 .filter(
@@ -349,15 +358,16 @@ export function LedgerSetupDocuments({
               </pre>
             </details>
           )}
-          {(canPrepare || canReview || canRelease) && (
-            <label className="finance-field">
-              Ledger decision reason
-              <Input
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </label>
-          )}
+          {(canPrepare || canReview || canRelease) &&
+            (!guidedPreparation || !!doc) && (
+              <label className="finance-field">
+                Ledger decision reason
+                <Input
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+            )}
           {(permissions.includes('documents:upload') ||
             permissions.includes('documents:register')) && (
             <details>
@@ -371,7 +381,7 @@ export function LedgerSetupDocuments({
             (kind === 'OPENING' ||
               kind === 'B45_ACCEPTANCE' ||
               kind === 'RELEASE') && (
-              <details>
+              <details open={guided || undefined}>
                 <summary className="cursor-pointer font-medium">
                   Prepare {documentKinds[kind].toLowerCase()}
                 </summary>
@@ -380,10 +390,28 @@ export function LedgerSetupDocuments({
                   kind={kind}
                   scope={scope}
                   overview={overview}
-                  ready={ready}
+                  ready={guidedPreparation ? !busy : ready}
+                  suggestedStart={suggestedStart}
+                  onCurrencySettings={
+                    guided &&
+                    kind === 'OPENING' &&
+                    kinds?.includes('CURRENCY_CONTEXT')
+                      ? () => selectKind('CURRENCY_CONTEXT')
+                      : undefined
+                  }
                   submit={
                     canPrepare
-                      ? (input) => post(paths[kind], { input }, true)
+                      ? (input) =>
+                          post(
+                            paths[kind],
+                            { input },
+                            true,
+                            guidedPreparation
+                              ? kind === 'OPENING'
+                                ? 'Opening balance certificate prepared for review.'
+                                : 'Live release prepared for review.'
+                              : undefined,
+                          )
                       : undefined
                   }
                   openValidationPeriod={
@@ -396,7 +424,9 @@ export function LedgerSetupDocuments({
               </details>
             )}
           {canPrepare && (
-            <details>
+            <details
+              open={guided && kind === 'CURRENCY_CONTEXT' ? true : undefined}
+            >
               <summary>Advanced ledger settings</summary>
               <div className="grid gap-2">
                 {kind === 'CURRENCY_CONTEXT' && (

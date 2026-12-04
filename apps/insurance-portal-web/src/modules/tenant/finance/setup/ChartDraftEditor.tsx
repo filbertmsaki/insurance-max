@@ -33,6 +33,21 @@ const types: AccountType[] = [
   'INCOME',
   'EXPENSE',
 ];
+const generalInsurerAccounts = [
+  ['111001', 'Bank operating account', 'ASSET', 'CASH'],
+  ['112001', 'Receivables control', 'ASSET', 'AR'],
+  ['113003', 'Reinsurance receivables', 'ASSET', 'CEDED_RECEIVABLE'],
+  ['114001', 'Prepaid expenses', 'ASSET', 'PREPAID'],
+  ['211001', 'Trade payables', 'LIABILITY', 'TRADE_AP'],
+  ['212001', 'Accrued expenses', 'LIABILITY', 'ACCRUED'],
+  ['221001', 'Liability for remaining coverage', 'LIABILITY', 'LRC'],
+  ['221002', 'Liability for incurred claims', 'LIABILITY', 'LIC'],
+  ['311001', 'Share capital', 'EQUITY', 'SHARE_CAPITAL'],
+  ['312001', 'Retained earnings', 'EQUITY', 'RETAINED'],
+  ['411001', 'Insurance revenue', 'INCOME', 'INSURANCE_REVENUE'],
+  ['511001', 'Insurance service expenses', 'EXPENSE', 'SERVICE_COST'],
+  ['511002', 'Reinsurance service expenses', 'EXPENSE', 'REINS_COST'],
+] as const;
 const reviewedChart = z.object({
   schema: z.literal('FINANCE_CHART_SNAPSHOT_V1'),
   proposal: z.object({
@@ -73,19 +88,21 @@ export function ChartDraftEditor({
   overview,
   submit,
   loadPredecessor,
+  guidedDates,
 }: {
   overview: SetupOverview;
   submit: (input: unknown, reason: string) => void;
   loadPredecessor?: (
     row: SetupOverview['inventory']['configurations'][number],
   ) => Promise<{ payload: Record<string, unknown> }>;
+  guidedDates?: { effectiveFrom: string | null; effectiveTo: string | null };
 }) {
   const [key, setKey] = useState('');
   const [chartCode, setChartCode] = useState('');
   const [version, setVersion] = useState('1');
   const [predecessor, setPredecessor] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFrom] = useState(guidedDates?.effectiveFrom ?? '');
+  const [to, setTo] = useState(guidedDates?.effectiveTo ?? '');
   const [reason, setReason] = useState('');
   const [source, setSource] = useState('');
   const [sourceReason, setSourceReason] = useState('');
@@ -108,6 +125,39 @@ export function ChartDraftEditor({
     setRoles((rows) =>
       rows.map((row, i) => (i === index ? { ...row, ...change } : row)),
     );
+  const canLoadStarter =
+    !!guidedDates &&
+    !accounts.length &&
+    !roles.length &&
+    !predecessor &&
+    !overview.inventory.configurations.some(
+      (row) => row.kind === 'ACCOUNT_ROLES',
+    );
+  function loadStarter() {
+    setKey('GENERAL_INSURER_CHART');
+    setChartCode('TZ_GENERAL_INSURER');
+    setAccounts(
+      generalInsurerAccounts.map(([code, name, type, role]) => ({
+        code,
+        name,
+        type,
+        normalBalance: type === 'ASSET' || type === 'EXPENSE' ? 'DR' : 'CR',
+        posting: true,
+        control: role === 'AR' || role === 'TRADE_AP',
+        parentCode: null,
+      })),
+    );
+    setRoles(
+      generalInsurerAccounts.map(([accountCode, , accountType, code]) => ({
+        code,
+        accountCode,
+        accountType,
+        dimensionsText: 'CURRENCY',
+        dependenciesText: 'DEC-05, DEC-15',
+      })),
+    );
+    setError('');
+  }
   async function loadReviewedChart() {
     const row = overview.inventory.configurations.find(
       (item) =>
@@ -301,6 +351,11 @@ export function ChartDraftEditor({
         Prepare chart of accounts
       </summary>
       <div className="mt-4 space-y-4">
+        {canLoadStarter && (
+          <Button type="button" variant="outline" onClick={loadStarter}>
+            Load general insurer starter accounts
+          </Button>
+        )}
         <p className="text-sm">
           Creates an inactive, versioned proposal. Source mappings require
           independent review; this does not enable posting.
@@ -353,10 +408,7 @@ export function ChartDraftEditor({
           )}
           <label className="finance-field">
             Configuration key
-            <Input
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-            />
+            <Input value={key} onChange={(e) => setKey(e.target.value)} />
           </label>
           <label className="finance-field">
             Chart code
@@ -391,7 +443,10 @@ export function ChartDraftEditor({
             />
           </label>
         </div>
-        <div className="finance-form-item bg-slate-50" aria-label="Draft chart summary">
+        <div
+          className="finance-form-item bg-slate-50"
+          aria-label="Draft chart summary"
+        >
           <p className="font-semibold">Draft chart summary</p>
           <p className="mt-1 text-sm">
             {accounts.length} accounts ·{' '}

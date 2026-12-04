@@ -11,12 +11,14 @@ export function OperatingBook({
   canRelease,
   busy,
   run,
+  guided = false,
 }: {
   overview: SetupOverview;
   scope: FoundationScope;
   canRelease: boolean;
   busy: boolean;
   run: (work: () => Promise<unknown>) => void;
+  guided?: boolean;
 }) {
   const [releaseId, setRelease] = useState(''),
     [reason, setReason] = useState('');
@@ -54,66 +56,80 @@ export function OperatingBook({
                 : 'Select the approved release and enter a reason to activate the book.'}
         </p>
       )}
-      {canRelease && operating && (
-        <div className="grid max-w-xl gap-3">
-          {!active && (
-            <label className="finance-field">
-              Approved live release
-              <NativeSelect
-                containerClassName="finance-select"
-                value={release?.id ?? ''}
-                onChange={(e) => setRelease(e.target.value)}
-              >
-                <option value="">Select a release…</option>
-                {releases.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    Version {r.version} · {r.startsOn} to {r.endsBefore}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-          )}
-          <label className="finance-field">
-            Decision reason
-            <Textarea
-              value={reason}
-              maxLength={2000}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </label>
-          {active ? (
-            <Button
-              disabled={busy || !reason.trim()}
-              onClick={() =>
-                run(() =>
-                  setupApi.withdrawBook(scope, active.id, reason.trim()),
-                )
-              }
-            >
-              Withdraw book activation
-            </Button>
-          ) : (
-            <Button
-              disabled={
-                busy ||
-                !reason.trim() ||
-                !release ||
-                !final ||
-                !overview.complete ||
-                overview.completionMeaning === 'DEMONSTRATION_ONLY'
-              }
-              onClick={() => {
-                if (release && final)
-                  run(() =>
-                    setupApi.activateBook(scope, final, release, reason.trim()),
-                  );
-              }}
-            >
-              Activate reviewed book
-            </Button>
-          )}
-        </div>
+      {guided && active?.current && (
+        <p className="text-sm">
+          {operating?.deployment?.action === 'ENABLE'
+            ? 'Live ledger enabled'
+            : 'Live ledger awaiting enablement'}
+        </p>
       )}
+      {canRelease &&
+        operating &&
+        (!guided || (!active && overview.complete && !!release)) && (
+          <div className="grid max-w-xl gap-3">
+            {!active && (
+              <label className="finance-field">
+                Approved live release
+                <NativeSelect
+                  containerClassName="finance-select"
+                  value={release?.id ?? ''}
+                  onChange={(e) => setRelease(e.target.value)}
+                >
+                  <option value="">Select a release…</option>
+                  {releases.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      Version {r.version} · {r.startsOn} to {r.endsBefore}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+            )}
+            <label className="finance-field">
+              Decision reason
+              <Textarea
+                value={reason}
+                maxLength={2000}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </label>
+            {active ? (
+              <Button
+                disabled={busy || !reason.trim()}
+                onClick={() =>
+                  run(() =>
+                    setupApi.withdrawBook(scope, active.id, reason.trim()),
+                  )
+                }
+              >
+                Withdraw book activation
+              </Button>
+            ) : (
+              <Button
+                disabled={
+                  busy ||
+                  !reason.trim() ||
+                  !release ||
+                  !final ||
+                  !overview.complete ||
+                  overview.completionMeaning === 'DEMONSTRATION_ONLY'
+                }
+                onClick={() => {
+                  if (release && final)
+                    run(() =>
+                      setupApi.activateBook(
+                        scope,
+                        final,
+                        release,
+                        reason.trim(),
+                      ),
+                    );
+                }}
+              >
+                Activate reviewed book
+              </Button>
+            )}
+          </div>
+        )}
     </section>
   );
 }

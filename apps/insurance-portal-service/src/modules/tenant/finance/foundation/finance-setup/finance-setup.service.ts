@@ -40,7 +40,16 @@ import { ADMIN_ROLE_BY_COMPANY_TYPE } from '../../../../platform/companies/acces
 import { CompanyType } from '@insurance-max/portal-shared/enums/company-type.enum';
 import { financeChartSourceMapHash } from '../chart-of-accounts/finance-chart.snapshot';
 import type { FinanceLegalEntitySourceMap } from '../entities/finance-legal-entity-source-map.entity';
-import { readSetupTaxRules, selectSetupTaxRules } from './finance-setup-tax';
+import {
+  isManualBookkeepingBasis,
+  MANUAL_BOOKKEEPING_TAX_CATALOGUE,
+  readSetupTaxRules,
+  selectSetupTaxRules,
+} from './finance-setup-tax';
+import {
+  isStandardManualLedger,
+  STANDARD_MANUAL_LEDGER,
+} from './finance-standard-ledger';
 import {
   setupLegalIdentifiers,
   setupProductCoversInterval,
@@ -776,8 +785,39 @@ export class FinanceSetupService {
             );
           }
         }
+        if (
+          r.kind === 'POSTING_RULES' &&
+          a.standardPackage === STANDARD_MANUAL_LEDGER
+        ) {
+          const rules = full.payload?.rules;
+          need(
+            Array.isArray(rules) &&
+              rules.length === 1 &&
+              rules[0]?.economicEffectKey === 'MANUAL' &&
+              rules[0]?.sourceEvent === 'MANUAL' &&
+              rules[0]?.enabled === false &&
+              rules[0]?.financialPosting === true,
+            'Standard bookkeeping requires the reviewed manual journal rule and holds all automatic posting.',
+          );
+        }
         if (r.kind === 'TAX_RULES') {
           const taxIds = full.payload.sourceTaxRuleIds;
+          if (
+            full.payload.sourceTaxCatalogue === MANUAL_BOOKKEEPING_TAX_CATALOGUE
+          ) {
+            const basis = latest.find((v) => v.step === 'G04-03')?.subject.input
+              .answers;
+            need(
+              input.purpose === 'COMPANY_SETUP' &&
+                a.standardPackage === STANDARD_MANUAL_LEDGER &&
+                inventory.book.business_profile === 'GENERAL_INSURER' &&
+                inventory.book.jurisdiction_code === 'TZ' &&
+                inventory.company.company_type === 'INSURANCE_COMPANY' &&
+                isManualBookkeepingBasis(basis),
+              'Deferred source tax calculations require the standard TZS manual bookkeeping scope.',
+            );
+            continue;
+          }
           const noSourceRules =
             full.payload.sourceTaxCatalogue === 'NO_SOURCE_TAX_RULES';
           if (noSourceRules) {
@@ -905,6 +945,43 @@ export class FinanceSetupService {
         );
       }
     }
+    if (
+      input.step === 'G04-09' &&
+      a.environment === 'ISOLATED_VALIDATION_LEDGER'
+    ) {
+      const [rehearsal] =
+        setupUuid(a.reviewedRehearsalId) && setupHash(a.reviewedRehearsalHash)
+          ? await m.query(
+              `SELECT d.payload, context.payload AS context FROM finance_foundation_documents d
+             JOIN finance_foundation_decisions decision ON decision.document_id=d.id AND decision.subject_hash=d.subject_hash AND decision.state='REVIEWED'
+             JOIN finance_foundation_documents context ON context.id=d.parent_id AND context.subject_hash=d.payload->>'contextHash'
+               AND context.tenant_id=d.tenant_id AND context.legal_entity_id=d.legal_entity_id AND context.book_id=d.book_id
+             WHERE d.tenant_id=$1 AND d.legal_entity_id=$2 AND d.book_id=$3 AND d.id=$4 AND d.subject_hash=$5
+               AND d.kind='B45_ACCEPTANCE' AND d.mode='VALIDATION' AND context.kind='CURRENCY_CONTEXT'
+             FOR SHARE OF d,decision,context`,
+              [
+                ...this.ids(actor, scope),
+                a.reviewedRehearsalId,
+                a.reviewedRehearsalHash,
+              ],
+            )
+          : [];
+      need(
+        input.purpose === 'COMPANY_SETUP' &&
+          a.standardPackage === STANDARD_MANUAL_LEDGER &&
+          a.checksPassed === 1 &&
+          rehearsal &&
+          isStandardManualLedger(rehearsal.context) &&
+          rehearsal.payload.from === input.effectiveFrom &&
+          rehearsal.payload.to === input.effectiveTo &&
+          rehearsal.payload.scope === 'FOUNDATION_ONLY' &&
+          rehearsal.payload.technicalFinancialEffects === 0 &&
+          setupHash(rehearsal.payload.reportEvidenceHash) &&
+          rehearsal.payload.historicalProtectionHash ===
+            a.reconciliationEvidenceHash,
+        'Use the exact reviewed validation report and reconciled opening evidence for the standard bookkeeping rehearsal.',
+      );
+    }
     if (['G04-05', 'G04-09'].includes(input.step)) {
       const hash =
         input.step === 'G04-05'
@@ -975,6 +1052,25 @@ export class FinanceSetupService {
         const demonstration = latest.some(
           (r) => r.subject.input.purpose === 'DEMONSTRATION',
         );
+        const assessment = latest.find((row) => row.step === 'G04-03')?.subject
+          .input.answers;
+        const appointments = ['INSURER', 'GENERAL_INSURER'].includes(
+          inventory.book.business_profile,
+        )
+          ? await m.query(
+              `SELECT i.id AS "bindingId", i.authority_reference AS reference, a.permission
+               FROM finance_foundation_identity_bindings i
+               JOIN finance_configuration_authorities a USING (tenant_id,legal_entity_id,book_id,subject_id,natural_person_id)
+               JOIN users u ON u.id::text=i.source_user_id::text
+               JOIN company_users cu ON cu.user_id::text=u.id::text AND cu.company_id::text=i.source_company_id::text
+               WHERE i.tenant_id=$1 AND i.legal_entity_id=$2 AND i.book_id=$3 AND i.source_company_id=$4
+                 AND i.revoked_at IS NULL AND i.valid_from<=statement_timestamp() AND (i.valid_to IS NULL OR i.valid_to>statement_timestamp())
+                 AND a.revoked_at IS NULL AND a.valid_from<=statement_timestamp() AND (a.valid_to IS NULL OR a.valid_to>statement_timestamp())
+                 AND a.state='ENABLED' AND a.permission IN ('PREPARE_CONFIG','REVIEW_CONFIG')
+                 AND u.status='active' AND u.deleted_at IS NULL AND cu.status='active'`,
+              [...this.ids(actor, scope), actor.sourceCompanyId],
+            )
+          : [];
         return {
           scope: { tenantId: actor.tenantId, ...scope },
           viewerIdentity: {
@@ -983,6 +1079,9 @@ export class FinanceSetupService {
             singleUserReview: await canSelfReviewBook(m, scope.bookId, actor),
           },
           inventory,
+          appointments,
+          bookRole: assessment?.bookRole ?? null,
+          functionalCurrency: assessment?.functionalCurrency ?? null,
           operating: await operatingInventory(
             m,
             this.ids(actor, scope),
@@ -1198,6 +1297,25 @@ export class FinanceSetupService {
     }
     if (!state) throw new ConflictException('Setup creation audit is missing.');
     return { ...row, state, events };
+  }
+
+  async preview(
+    actor: FoundationActor,
+    scope: FinanceBookSelection,
+    value: unknown,
+  ) {
+    const input = setupInput(value);
+    return this.withAccess(
+      actor,
+      scope,
+      'PREPARE_CONFIG',
+      FinancePermissions.SETUP_PREPARE,
+      async (m) => {
+        const inventory = await this.inventory(m, actor, scope);
+        completeSetupDefaults(input, inventory.book.jurisdiction_code);
+        return { issues: await this.issues(m, actor, scope, input, inventory) };
+      },
+    );
   }
 
   async create(

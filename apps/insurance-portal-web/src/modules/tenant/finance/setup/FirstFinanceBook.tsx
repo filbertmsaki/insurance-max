@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/modules/shared/api/client';
+import { getApiErrorMessage } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
 
 import type { FoundationScope } from '../foundation/api';
@@ -13,7 +14,7 @@ export function FirstFinanceBook({
   scope,
 }: {
   identity: string[];
-  created: () => void;
+  created: (flow?: 'standard' | 'custom') => void;
   scope?: FoundationScope;
 }) {
   const staff = useQuery({
@@ -25,6 +26,11 @@ export function FirstFinanceBook({
           roles?: { name: string; displayName: string }[];
           administratorId?: string;
           currency: string;
+          standardSetup?: {
+            bookCode: string;
+            businessProfile: 'GENERAL_INSURER';
+            approvalRole: string;
+          } | null;
         }>('/tenant/finance/setup/onboarding/members')
       ).data,
   });
@@ -38,11 +44,30 @@ export function FirstFinanceBook({
     maximum: '',
   });
   const [preparers, setPreparers] = useState<string[]>([]);
+  const appointmentHelpId = useId();
+  const [custom, setCustom] = useState(false);
   const [singleUserReview, setSingleUserReview] = useState(false);
   const [checkers, setCheckers] = useState<string[]>([]);
   const [currencies, setCurrencies] = useState<
     { currency: string; maximum: string }[]
   >([]);
+  const standard = scope ? null : staff.data?.standardSetup;
+  const compact = !!standard && !custom;
+  const role = compact
+    ? staff.data?.roles?.find((role) => role.name === standard.approvalRole)
+    : undefined;
+  const preparerId = singleUserReview
+    ? staff.data?.administratorId
+    : compact
+      ? undefined
+      : values.preparerUserId;
+  const extraCurrencies = compact ? [] : currencies;
+  const currencyCodes = [
+    staff.data?.currency,
+    ...extraCurrencies.map((row) => row.currency),
+  ];
+  const duplicateCurrencies =
+    new Set(currencyCodes).size !== currencyCodes.length;
   const field = (key: keyof typeof values) => ({
     value: values[key],
     onChange: (e: { target: { value: string } }) =>
@@ -54,48 +79,53 @@ export function FirstFinanceBook({
       const { maximum, ...body } = values;
       const appointment = {
         ...body,
-        ...(singleUserReview
-          ? {
-              singleUserReview: true,
-              preparerUserId: staff.data!.administratorId,
-            }
-          : {}),
-        ...(preparers.length
+        authorityReference: body.authorityReference.trim(),
+        bookCode: compact ? standard.bookCode : body.bookCode.trim(),
+        businessProfile: compact
+          ? standard.businessProfile
+          : body.businessProfile,
+        approvalRole: role?.name ?? body.approvalRole,
+        preparerUserId: preparerId,
+        ...(singleUserReview ? { singleUserReview: true } : {}),
+        ...(!compact && preparers.length
           ? {
               additionalPreparerUserIds: preparers.filter(
-                (id) => id !== body.preparerUserId,
+                (id) => id !== preparerId,
               ),
             }
           : {}),
-        additionalCheckerUserIds: checkers.filter(
-          (id) => id !== body.preparerUserId,
-        ),
+        additionalCheckerUserIds: compact
+          ? []
+          : checkers.filter((id) => id !== preparerId),
         limits: Object.fromEntries([
-          [staff.data!.currency, maximum],
-          ...currencies.map((c) => [c.currency, c.maximum]),
+          [staff.data!.currency, maximum.trim()],
+          ...extraCurrencies.map((c) => [c.currency, c.maximum.trim()]),
         ]),
       };
       if (scope)
         await apiClient.post('/tenant/finance/setup/books', {
           scope: { legalEntityId: scope.legalEntityId, bookId: scope.bookId },
-          bookCode: body.bookCode,
+          bookCode: appointment.bookCode,
           appointment,
         });
       else
         await apiClient.post('/tenant/finance/setup/onboarding', appointment);
     },
-    onSuccess: created,
+    onSuccess: () =>
+      created(standard ? (compact ? 'standard' : 'custom') : undefined),
   });
   return (
     <form
       className="finance-form-surface grid w-full max-w-4xl items-end gap-4 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
-        const codes = [
-          staff.data?.currency,
-          ...currencies.map((c) => c.currency),
-        ];
-        if (new Set(codes).size === codes.length) create.mutate();
+        if (
+          staff.data &&
+          preparerId &&
+          !duplicateCurrencies &&
+          !create.isPending
+        )
+          create.mutate();
       }}
     >
       <div className="col-span-full">
@@ -104,51 +134,84 @@ export function FirstFinanceBook({
             ? 'Set up another book for ' + scope.entity_code
             : 'Set up the first finance book'}
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Choose who prepares and reviews this book.
-        </p>
       </div>
-      <label className="finance-field">
-        {scope ? 'Code for the new book' : 'Book code'}{' '}
-        <Input {...field('bookCode')} maxLength={50} />
-      </label>
-      <label className="finance-field">
-        Business profile{' '}
-        <NativeSelect
-          containerClassName="finance-select"
-          disabled={!!scope}
-          {...field('businessProfile')}
-        >
-          <option value="">Select a business profile</option>
-          {['GENERAL_INSURER', 'INSURER', 'BROKER', 'REINSURER', 'OTHER'].map(
-            (p) => (
-              <option key={p} value={p}>
-                {p.replace('_', ' ')}
-              </option>
-            ),
-          )}
-        </NativeSelect>
-      </label>
+      {standard && (
+        <div className="finance-form-section col-span-full flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium">
+            {compact
+              ? `General insurer · ${staff.data?.currency} · ${standard.bookCode}`
+              : 'Custom book settings'}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              if (!custom)
+                set((draft) => ({
+                  ...draft,
+                  businessProfile:
+                    draft.businessProfile || standard.businessProfile,
+                  approvalRole: draft.approvalRole || role?.name || '',
+                }));
+              setCustom(!custom);
+            }}
+            disabled={create.isPending}
+          >
+            {compact ? 'Custom or two-person setup' : 'Use standard setup'}
+          </Button>
+        </div>
+      )}
+      {!compact && (
+        <label className="finance-field">
+          {scope ? 'Code for the new book' : 'Book code'}{' '}
+          <Input {...field('bookCode')} maxLength={50} />
+        </label>
+      )}
+      {!compact && (
+        <label className="finance-field">
+          Business profile{' '}
+          <NativeSelect
+            containerClassName="finance-select"
+            disabled={!!scope}
+            {...field('businessProfile')}
+          >
+            <option value="">Select a business profile</option>
+            {['GENERAL_INSURER', 'INSURER', 'BROKER', 'REINSURER', 'OTHER'].map(
+              (p) => (
+                <option key={p} value={p}>
+                  {p === 'GENERAL_INSURER'
+                    ? 'General insurer'
+                    : p.replace('_', ' ')}
+                </option>
+              ),
+            )}
+          </NativeSelect>
+        </label>
+      )}
       {staff.data?.administratorId && (
-        <label className="finance-field col-span-full">
-          <span>
+        <div className="col-span-full space-y-1">
+          <label>
             <input
               className="finance-choice-control"
               type="checkbox"
               checked={singleUserReview}
+              aria-describedby={
+                compact || singleUserReview ? appointmentHelpId : undefined
+              }
               onChange={(e) => setSingleUserReview(e.target.checked)}
             />{' '}
             Allow me to prepare, review and approve this book
-          </span>
-          {singleUserReview && (
-            <span className="text-sm text-muted-foreground">
-              You will be appointed as the preparer and reviewer. Set the
-              journal approval rule to one reviewer if you are the only user.
-            </span>
+          </label>
+          {(compact || singleUserReview) && (
+            <p className="text-sm text-muted-foreground" id={appointmentHelpId}>
+              {compact
+                ? 'Standard setup uses one administrator with documented authority for self-review.'
+                : 'Use this option only if your appointment authorizes self-review.'}
+            </p>
           )}
-        </label>
+        </div>
       )}
-      {!singleUserReview && (
+      {!singleUserReview && !compact && (
         <label className="finance-field">
           Finance preparer{' '}
           <NativeSelect
@@ -166,30 +229,43 @@ export function FirstFinanceBook({
       )}
       <label className="finance-field">
         Appointment reference{' '}
-        <Input {...field('authorityReference')} maxLength={200} />
+        <Input
+          {...field('authorityReference')}
+          maxLength={200}
+          placeholder="Board resolution or delegation reference"
+        />
       </label>
       <label className="finance-field">
         Appointment ends before <Input type="date" {...field('validUntil')} />
       </label>
-      <label className="finance-field">
-        Journal approval role{' '}
-        <NativeSelect
-          containerClassName="finance-select"
-          {...field('approvalRole')}
-        >
-          <option value="">Select an approval role</option>
-          {staff.data?.roles?.map((role) => (
-            <option key={role.name} value={role.name}>
-              {role.displayName} ({role.name})
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
+      {role ? (
+        <p className="col-span-full text-sm">
+          Journal approval role · {role.displayName}
+        </p>
+      ) : (
+        <label className="finance-field">
+          Journal approval role{' '}
+          <NativeSelect
+            containerClassName="finance-select"
+            {...field('approvalRole')}
+          >
+            <option value="">Select an approval role</option>
+            {staff.data?.roles?.map((role) => (
+              <option key={role.name} value={role.name}>
+                {role.displayName} ({role.name})
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      )}
       <label className="finance-field">
         Journal approval limit ({staff.data?.currency}){' '}
         <Input {...field('maximum')} inputMode="decimal" />
       </label>
-      <details className="finance-form-section col-span-full space-y-3">
+      <details
+        hidden={compact}
+        className="finance-form-section col-span-full space-y-3"
+      >
         <summary className="cursor-pointer font-medium">
           Additional staff and currencies
         </summary>
@@ -251,6 +327,7 @@ export function FirstFinanceBook({
               Currency{' '}
               <Input
                 required
+                disabled={compact}
                 pattern="[A-Z]{3}"
                 maxLength={3}
                 value={c.currency}
@@ -272,6 +349,7 @@ export function FirstFinanceBook({
               Approval limit{' '}
               <Input
                 required
+                disabled={compact}
                 inputMode="decimal"
                 value={c.maximum}
                 onChange={(e) =>
@@ -308,16 +386,10 @@ export function FirstFinanceBook({
       </details>
       {(create.isError || staff.isError) && (
         <p role="alert" className="finance-form-error col-span-full">
-          {String(
-            (create.error ?? staff.error) instanceof Error
-              ? (create.error ?? staff.error)?.message
-              : 'Check the selected member and appointment details.',
-          )}
+          {getApiErrorMessage(create.error ?? staff.error)}
         </p>
       )}
-      {new Set([staff.data?.currency, ...currencies.map((c) => c.currency)])
-        .size <
-        currencies.length + 1 && (
+      {duplicateCurrencies && (
         <p role="alert" className="finance-form-error col-span-full">
           Enter each currency once.
         </p>
@@ -325,9 +397,14 @@ export function FirstFinanceBook({
       <Button
         type="submit"
         className="col-span-full h-auto min-h-11 whitespace-normal py-2 sm:justify-self-end"
-        disabled={!staff.data?.roles?.length || create.isPending}
+        disabled={
+          !staff.data?.roles?.length ||
+          !preparerId ||
+          duplicateCurrencies ||
+          create.isPending
+        }
       >
-        Create draft book and appoint reviewers
+        {create.isPending ? 'Creating book…' : 'Create draft book'}
       </Button>
     </form>
   );

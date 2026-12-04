@@ -131,6 +131,20 @@ export async function approveTestBook(
   ).toHaveLength(0);
   const overview = await read();
   const people = overview.inventory.people;
+  if (insurer && singleUserReview) {
+    expect(overview.appointments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          permission: 'PREPARE_CONFIG',
+          reference: onboarding.authorityReference,
+        }),
+        expect.objectContaining({
+          permission: 'REVIEW_CONFIG',
+          reference: onboarding.authorityReference,
+        }),
+      ]),
+    );
+  }
   const pins: { id: string; hash: string }[] = [],
     configs: { id: string; hash: string }[] = [];
   const step = async (
@@ -149,6 +163,21 @@ export async function approveTestBook(
       evidence: purposes.map((purpose) => ({ ...document, purpose })),
     };
     const submitWithDraft = code === 'G04-01';
+    if (submitWithDraft && singleUserReview) {
+      const incomplete = await call(maker, 'setup/preview', {
+        scope,
+        input: { ...body, evidence: [] },
+      });
+      expect(incomplete.issues).toContain(
+        'Attach owned, available document-version evidence.',
+      );
+      expect(
+        await call(maker, 'setup/preview', { scope, input: body }),
+      ).toEqual({
+        issues: [],
+      });
+      expect((await read()).steps[0].latest).toBeNull();
+    }
     const row = await post(maker, 'setup/versions', {
       input: body,
       ...(submitWithDraft

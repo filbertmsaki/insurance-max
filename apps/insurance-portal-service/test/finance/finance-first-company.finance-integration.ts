@@ -30,6 +30,157 @@ import { approveTestBook } from '../support/finance-approved-book';
 
 describe('FIN-01 first company through first live journals', () => {
   it(
+    'activates a standard TZS manual book from a single confirmed package',
+    () =>
+      withNewCompany(
+        async ({ db, company, call, checker, document, today, until }) => {
+          const [branch] = await db.query(
+            "SELECT id FROM branches WHERE company_id=$1 AND code='HQ' AND status='active' AND deleted_at IS NULL",
+            [company],
+          );
+          const [category] = await db.query(
+            "INSERT INTO insurance_categories(company_id,code,name) VALUES($1,'PROPERTY','Property') RETURNING id",
+            [company],
+          );
+          const [product] = await db.query(
+            "INSERT INTO insurance_products(company_id,category_id,product_code,product_name,lifecycle_status) VALUES($1,$2,'PROP','Property','ACTIVE') RETURNING id",
+            [company, category.id],
+          );
+          const [version] = await db.query(
+            "INSERT INTO insurance_product_versions(company_id,product_id,version_number,status,product_name,business_line,effective_from,effective_to,definition_hash) VALUES($1,$2,1,'PUBLISHED','Property','GENERAL',$3,$4,$5) RETURNING id",
+            [company, product.id, today, until, document.hash],
+          );
+          await db.query(
+            'UPDATE insurance_products SET current_version_id=$1 WHERE id=$2',
+            [version.id, product.id],
+          );
+          const book = await call(checker, 'setup/onboarding', {
+            bookCode: 'PRIMARY',
+            businessProfile: 'GENERAL_INSURER',
+            preparerUserId: checker,
+            singleUserReview: true,
+            authorityReference: 'Company appointment',
+            validUntil: until,
+            approvalRole: 'INSURANCE_ADMIN',
+            limits: { TZS: '25000000' },
+          });
+          const scope = {
+            legalEntityId: book.legalEntityId,
+            bookId: book.bookId,
+          };
+          const query = new URLSearchParams(scope).toString();
+          const options = await call(checker, 'setup/standard?' + query);
+          expect(options.available).toBe(true);
+          const input = {
+            yearEndMonth: 12,
+            branchId: branch.id,
+            legalDocuments: Object.fromEntries(
+              options.legalPurposes.map((purpose: string) => [
+                purpose,
+                document.id,
+              ]),
+            ),
+            approvalDocument: document.id,
+            openingDocument: document.id,
+            opening: {
+              mode: 'ZERO',
+              reason:
+                'The new company has zero opening balances in this fixture.',
+            },
+          };
+          const preview = await call(checker, 'setup/standard/check', {
+            scope,
+            input,
+          });
+          expect(preview.issues).toEqual([]);
+          expect(preview.products).toEqual([
+            { code: 'PROP', name: 'Property' },
+          ]);
+          await call(
+            checker,
+            'setup/standard/activate',
+            { scope, input, confirmHash: 'a'.repeat(64) },
+            409,
+          );
+          const [{ count }] = await db.query(
+            'SELECT count(*)::int AS count FROM finance_setup_versions WHERE book_id=$1',
+            [book.bookId],
+          );
+          expect(count).toBe(0);
+          const active = await call(checker, 'setup/standard/activate', {
+            scope,
+            input,
+            confirmHash: preview.confirmHash,
+          });
+          expect(active).toMatchObject({
+            deployment: 'MANUAL',
+            startsOn: today,
+          });
+          expect(
+            await call(checker, 'setup/standard/activate', {
+              scope,
+              input,
+              confirmHash: preview.confirmHash,
+            }),
+          ).toMatchObject({ id: active.id });
+          expect(
+            (await call(checker, 'setup/standard?' + query)).standardActive,
+          ).toMatchObject({ id: active.id });
+          const { readiness } = await call(checker, 'foundation/gl?' + query);
+          expect(readiness.blockers).toEqual([]);
+          expect(readiness.deployment.action).toBe('ENABLE');
+          const reason = 'Approved manual voucher acceptance';
+          const voucher = await call(checker, 'foundation/gl/vouchers', {
+            scope,
+            reason,
+            input: {
+              reference: 'STANDARD-VOUCHER-1',
+              date: today,
+              currency: 'TZS',
+              description: reason,
+              evidence: document,
+              lines: [
+                {
+                  role: 'CASH',
+                  debit: '100',
+                  credit: '0',
+                  dimensions: { BRANCH: branch.id, COST_CENTRE: 'FINANCE' },
+                },
+                {
+                  role: 'SHARE_CAPITAL',
+                  debit: '0',
+                  credit: '100',
+                  dimensions: { BRANCH: branch.id, COST_CENTRE: 'FINANCE' },
+                },
+              ],
+            },
+          });
+          expect(voucher.id).toBeDefined();
+          const posted = await call(
+            checker,
+            `foundation/operating-postings/${voucher.id}/approve`,
+            {
+              scope,
+              reason,
+              subjectHash: voucher.hash,
+            },
+          );
+          expect(posted.journalId).toBeDefined();
+          const [{ mode }] = await db.query(
+            'SELECT mode FROM finance_foundation_journals WHERE id=$1 AND book_id=$2',
+            [posted.journalId, book.bookId],
+          );
+          expect(mode).toBe('LIVE');
+        },
+        true,
+        false,
+        false,
+        true,
+      ),
+    Number(process.env.FINANCE_TEST_ACCEPTANCE_TIMEOUT_MS ?? 720000),
+  );
+
+  it(
     'allows one appointed insurer administrator to release a book and approve premium journals',
     () =>
       withNewCompany(

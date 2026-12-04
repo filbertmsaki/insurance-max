@@ -14,6 +14,7 @@ describe('Finance setup API authority boundaries', () => {
   } as AuthenticatedUser;
   const setup = {
       create: jest.fn(),
+      preview: jest.fn(),
       transition: jest.fn(),
       overview: jest.fn(),
     },
@@ -25,6 +26,7 @@ describe('Finance setup API authority boundaries', () => {
     configuration as any,
     {} as any,
     new FinancePortalIdentityService(setup as any, ledger as any),
+    {} as any,
     {} as any,
   );
   beforeEach(() => jest.clearAllMocks());
@@ -67,5 +69,17 @@ describe('Finance setup API authority boundaries', () => {
     await controller.overview(user, scope);
     expect(ledger.resolveIdentity).toHaveBeenCalledWith(user, scope);
     expect(setup.overview).toHaveBeenCalledWith(actor, scope);
+  });
+  it('previews with the trusted identity and leaves version creation to an explicit save', async () => {
+    const actor = { subjectId: randomUUID() };
+    const input = { step: 'G04-01' };
+    const result = { issues: ['Select the actual products in scope.'] };
+    ledger.resolveIdentity.mockResolvedValue(actor);
+    setup.preview.mockResolvedValue(result);
+    await expect(controller.preview(user, { scope, input })).resolves.toEqual(
+      result,
+    );
+    expect(setup.preview).toHaveBeenCalledWith(actor, scope, input);
+    expect(setup.create).not.toHaveBeenCalled();
   });
 });

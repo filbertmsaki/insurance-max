@@ -5,6 +5,14 @@ import { FinanceJournalCandidateService } from '../../accounting/journal-entries
 import type { FoundationActor } from '../../accounting/general-ledger/finance-ledger-foundation.service';
 import type { CurrencyContextInput } from '../../accounting/general-ledger/finance-ledger-foundation.types';
 import { canonicalFinanceJson } from '../finance-configuration/finance-configuration.types';
+import {
+  isManualBookkeepingBasis,
+  MANUAL_BOOKKEEPING_TAX_CATALOGUE,
+} from './finance-setup-tax';
+import {
+  isStandardManualLedger,
+  STANDARD_MANUAL_LEDGER,
+} from './finance-standard-ledger';
 
 type Review = {
   id: string;
@@ -271,6 +279,35 @@ export async function releaseBook(
     `SELECT kind,payload FROM finance_configuration_releases WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND id=ANY($4::uuid[])`,
     [...ids, pins.map((p: any) => p.id)],
   );
+  if (
+    configs.some(
+      (config: any) =>
+        config.kind === 'TAX_RULES' &&
+        config.payload.sourceTaxCatalogue === MANUAL_BOOKKEEPING_TAX_CATALOGUE,
+    )
+  ) {
+    const rehearsal = answers('G04-09');
+    const [entity] = await m.query(
+      `SELECT e.business_profile,e.jurisdiction_code,c.company_type FROM finance_legal_entities e
+       JOIN companies c ON c.id=$3 WHERE e.tenant_id=$1 AND e.id=$2 FOR SHARE OF e,c`,
+      [...ids.slice(0, 2), actor.sourceCompanyId],
+    );
+    if (
+      entity?.business_profile !== 'GENERAL_INSURER' ||
+      entity.jurisdiction_code !== 'TZ' ||
+      entity.company_type !== 'INSURANCE_COMPANY' ||
+      settings.standardPackage !== STANDARD_MANUAL_LEDGER ||
+      !isManualBookkeepingBasis(basis) ||
+      !isStandardManualLedger(context.payload) ||
+      rehearsal.environment !== 'ISOLATED_VALIDATION_LEDGER' ||
+      rehearsal.standardPackage !== STANDARD_MANUAL_LEDGER ||
+      rehearsal.reviewedRehearsalId !== release.payload.acceptanceId ||
+      rehearsal.reviewedRehearsalHash !== release.payload.acceptanceHash
+    )
+      throw new ConflictException(
+        'Deferred source tax calculations require the exact approved TZS manual bookkeeping release and its reviewed validation report.',
+      );
+  }
   const rules =
     configs.find((r: any) => r.kind === 'POSTING_RULES')?.payload.rules ?? [];
   const rolesMatch = (a: string[], b: string[]) =>

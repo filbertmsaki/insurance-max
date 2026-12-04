@@ -135,6 +135,7 @@ const overview = z.object({
         policy_code: z.string(),
         version: z.number().int(),
         definition_hash: hash,
+        profile: z.string().optional(),
         state: z.string(),
         definition: z
           .object({ treatment: z.string() })
@@ -221,6 +222,17 @@ const overview = z.object({
   }),
   configurationKinds: z.array(z.string()).length(13),
   complete: z.boolean(),
+  appointments: z
+    .array(
+      z.object({
+        bindingId: z.string().uuid(),
+        reference: z.string(),
+        permission: z.enum(['PREPARE_CONFIG', 'REVIEW_CONFIG']),
+      }),
+    )
+    .optional(),
+  bookRole: z.unknown().optional(),
+  functionalCurrency: z.unknown().optional(),
   operating: z
     .object({
       issues: z.record(z.string(), z.array(z.string())).optional(),
@@ -286,6 +298,63 @@ export type SetupDetail = {
   events: { id: string; action: string; reason: string; created_at: string }[];
 };
 const base = '/tenant/finance/setup';
+const standardActive = z.object({
+  id: z.string().uuid(),
+  startsOn: z.string(),
+  endsBefore: z.string(),
+});
+const standardSetup = z.object({
+  available: z.boolean(),
+  reason: z.string().optional(),
+  today: z.string().optional(),
+  legalPurposes: z.array(z.string()).default([]),
+  companyIssues: z.array(z.string()).default([]),
+  branches: z
+    .array(
+      z.object({ id: z.string().uuid(), code: z.string(), name: z.string() }),
+    )
+    .default([]),
+  accounts: z
+    .array(
+      z.object({
+        code: z.string(),
+        name: z.string(),
+        type: z.string(),
+        role: z.string(),
+      }),
+    )
+    .default([]),
+  authorization: z
+    .object({ reference: z.string(), role: z.string(), maximum: z.string() })
+    .optional(),
+  standardActive: standardActive.nullish(),
+});
+const standardCheck = z.object({
+  issues: z.array(z.string()),
+  confirmHash: hash.optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  products: z
+    .array(z.object({ code: z.string(), name: z.string() }))
+    .optional(),
+  policies: z
+    .array(z.object({ title: z.string(), treatment: z.string() }))
+    .optional(),
+});
+export type StandardSetup = z.infer<typeof standardSetup>;
+export type StandardBookInput = {
+  yearEndMonth: number;
+  branchId: string;
+  legalDocuments: Record<string, string>;
+  approvalDocument: string;
+  openingDocument: string;
+  opening:
+    | { mode: 'ZERO'; reason: string }
+    | {
+        mode: 'BALANCES';
+        balances: { accountCode: string; signedBalance: string }[];
+      };
+};
 const scopeParams = (s: FoundationScope) => ({
   legalEntityId: s.legalEntityId,
   bookId: s.bookId,
@@ -298,6 +367,41 @@ function sameScope(a: SetupOverview['scope'], s: FoundationScope) {
   );
 }
 export const setupApi = {
+  async standard(scope: FoundationScope, signal?: AbortSignal) {
+    const { data } = await apiClient.get(base + '/standard', {
+      params: scopeParams(scope),
+      signal,
+    });
+    return standardSetup.parse(data);
+  },
+  async checkStandard(scope: FoundationScope, input: StandardBookInput) {
+    const { data } = await apiClient.post(base + '/standard/check', {
+      scope: scopeParams(scope),
+      input,
+    });
+    return standardCheck.parse(data);
+  },
+  async activateStandard(
+    scope: FoundationScope,
+    input: StandardBookInput,
+    confirmHash: string,
+  ) {
+    const { data } = await apiClient.post(base + '/standard/activate', {
+      scope: scopeParams(scope),
+      input,
+      confirmHash,
+    });
+    return standardActive
+      .extend({ deployment: z.literal('MANUAL') })
+      .parse(data);
+  },
+  async preview(scope: FoundationScope, input: SetupInput) {
+    const { data } = await apiClient.post(base + '/preview', {
+      scope: scopeParams(scope),
+      input,
+    });
+    return z.object({ issues: z.array(z.string()) }).parse(data).issues;
+  },
   alignLegalName(scope: FoundationScope, expectedName: string) {
     return apiClient.patch(base + '/legal-name', {
       scope: scopeParams(scope),

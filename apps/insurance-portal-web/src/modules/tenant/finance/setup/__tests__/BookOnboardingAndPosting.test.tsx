@@ -18,6 +18,71 @@ function show(child: ReactElement) {
     <QueryClientProvider client={client}>{child}</QueryClientProvider>,
   );
 }
+it('creates the standard general insurer draft using the appointed roles and entered limits', async () => {
+  const preparer = uuid(20);
+  const administrator = uuid(19);
+  const created = vi.fn();
+  const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
+  vi.spyOn(apiClient, 'get').mockResolvedValue({
+    data: {
+      currency: 'TZS',
+      roles: [
+        { name: 'INSURANCE_ADMIN', displayName: 'Insurance administrator' },
+      ],
+      administratorId: administrator,
+      members: [{ id: preparer, firstName: 'Asha', lastName: 'Moshi' }],
+      standardSetup: {
+        bookCode: 'PRIMARY',
+        businessProfile: 'GENERAL_INSURER',
+        approvalRole: 'INSURANCE_ADMIN',
+      },
+    },
+  });
+  show(<FirstFinanceBook identity={['company']} created={created} />);
+
+  expect(
+    await screen.findByText('General insurer · TZS · PRIMARY'),
+  ).toBeInTheDocument();
+  expect(screen.queryByLabelText('Business profile')).not.toBeInTheDocument();
+  expect(
+    screen.queryByLabelText('Journal approval role'),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Create draft book' }),
+  ).toBeDisabled();
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Custom or two-person setup' }),
+  );
+  expect(screen.getByLabelText('Business profile')).toBeInTheDocument();
+  expect(screen.getByLabelText('Finance preparer')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Use standard setup' }));
+  const selfReview = screen.getByRole('checkbox', {
+    name: 'Allow me to prepare, review and approve this book',
+  });
+  expect(selfReview).not.toBeChecked();
+  fireEvent.click(selfReview);
+
+  const fill = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  fill('Appointment reference', 'Board resolution 12');
+  fill('Appointment ends before', '2027-06-01');
+  fill('Journal approval limit (TZS)', '1000');
+  fireEvent.click(screen.getByRole('button', { name: 'Create draft book' }));
+  await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
+  expect(created).toHaveBeenCalledWith('standard');
+  expect(post).toHaveBeenCalledWith('/tenant/finance/setup/onboarding', {
+    bookCode: 'PRIMARY',
+    businessProfile: 'GENERAL_INSURER',
+    preparerUserId: administrator,
+    singleUserReview: true,
+    authorityReference: 'Board resolution 12',
+    validUntil: '2027-06-01',
+    approvalRole: 'INSURANCE_ADMIN',
+    additionalCheckerUserIds: [],
+    limits: { TZS: '1000' },
+  });
+});
 it.each([false, true])(
   'submits the first book with single-user review set to %s',
   async (singleUserReview) => {

@@ -20,6 +20,7 @@ import {
 } from '@insurance-max/shared-kernel';
 import { FinanceSetupController } from '../../src/modules/tenant/finance/foundation/finance-setup/finance-setup.controller';
 import { FinanceSetupService } from '../../src/modules/tenant/finance/foundation/finance-setup/finance-setup.service';
+import { FinanceStandardBookService } from '../../src/modules/tenant/finance/foundation/finance-setup/finance-standard-book.service';
 import { FinanceSetupConfigurationService } from '../../src/modules/tenant/finance/foundation/finance-setup/finance-setup-configuration.service';
 import { FinanceBookManagementService } from '../../src/modules/tenant/finance/foundation/finance-setup/finance-book-management.service';
 import { FinancePortalIdentityService } from '../../src/modules/tenant/finance/foundation/finance-setup/finance-portal-identity.service';
@@ -197,6 +198,7 @@ async function startFinancePortal(db: DataSource) {
       ReinsuranceSettlementService,
       ProductDefinitionHashService,
       FinanceSetupService,
+      FinanceStandardBookService,
       FinanceSetupConfigurationService,
       FinancePortalIdentityService,
       FinanceBookManagementService,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   FINANCE_DOCUMENT_TYPES,
   FINANCE_METHOD_CODES,
@@ -11,8 +11,27 @@ import { EvidenceUpload } from './EvidenceUpload';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
+import { monthlyPeriods, periodsForStart } from './guidedSetup';
+import { csvRows } from './chartCsvParser';
 
 type Values = Record<string, unknown>;
+function SettingsDisclosure({
+  title,
+  collapsed,
+  children,
+}: {
+  title: string;
+  collapsed: boolean;
+  children: ReactNode;
+}) {
+  if (!collapsed) return children;
+  return (
+    <details className="finance-form-section space-y-2">
+      <summary className="cursor-pointer font-medium">{title}</summary>
+      {children}
+    </details>
+  );
+}
 type FieldSpec = {
   key: string;
   label: string;
@@ -188,21 +207,9 @@ function MonthlyPeriodGenerator({
   generate: (periods: Values[]) => void;
 }) {
   const [year, setYear] = useState('');
-  const match =
-    typeof fiscalYearEnd === 'string'
-      ? /^(\d{2})-(\d{2})$/.exec(fiscalYearEnd)
-      : null;
-  const endYear = Number(year);
-  const month = match ? Number(match[1]) : 0;
-  const day = match ? Number(match[2]) : 0;
-  const valid =
-    /^\d{4}$/.test(year) &&
-    endYear >= 1901 &&
-    endYear <= 9998 &&
-    month >= 1 &&
-    month <= 12 &&
-    day === new Date(Date.UTC(endYear, month, 0)).getUTCDate();
-  const date = (value: Date) => value.toISOString().slice(0, 10);
+  const periods = /^\d{4}$/.test(year)
+    ? monthlyPeriods(Number(year), fiscalYearEnd)
+    : [];
   return (
     <div className="finance-form-section space-y-2">
       <p className="text-sm font-semibold">Generate monthly periods</p>
@@ -224,19 +231,8 @@ function MonthlyPeriodGenerator({
       <Button
         type="button"
         variant="outline"
-        disabled={disabled || hasPeriods || !valid}
-        onClick={() => {
-          const periods = Array.from({ length: 12 }, (_, index) => {
-            const from = new Date(Date.UTC(endYear - 1, month + index, 1));
-            const to = new Date(Date.UTC(endYear - 1, month + index + 1, 1));
-            return {
-              code: date(from).slice(0, 7),
-              from: date(from),
-              to: date(to),
-            };
-          });
-          generate(periods);
-        }}
+        disabled={disabled || hasPeriods || !periods.length}
+        onClick={() => generate(periods)}
       >
         Generate 12 monthly periods
       </Button>
@@ -254,14 +250,17 @@ function DecisionFields({
   answers,
   change,
   disabled,
+  guided = false,
 }: {
   kind: 'policies' | 'decisions';
   overview: SetupOverview;
   answers: Values;
   change: (a: Values) => void;
   disabled: boolean;
+  guided?: boolean;
 }) {
   const [selected, setSelected] = useState('');
+  const [notice, setNotice] = useState('');
   const catalog = overview.catalog[kind];
   const item = catalog.find((x) => x.id === selected) ?? catalog[0];
   const key = kind === 'policies' ? 'policyDecisions' : 'decisionSelections';
@@ -290,13 +289,135 @@ function DecisionFields({
     });
   const update = (name: string, value: unknown) =>
     updateMany({ [name]: value });
+  const header = 'id,disposition,selection,reason';
+  const download = () => {
+    const url = URL.createObjectURL(
+      new Blob(
+        [[header, ...catalog.map(({ id }) => `${id},,,`)].join('\r\n')],
+        { type: 'text/csv' },
+      ),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `finance-${kind}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const importRegister = async (file: File) => {
+    setNotice('');
+    try {
+      if (file.size > 240000)
+        throw new Error('The decision register is too large.');
+      const [columns, ...records] = csvRows(
+        await file.text(),
+        catalog.length,
+        'decisions',
+      );
+      if (columns?.join(',') !== header)
+        throw new Error('Use the register template column headings.');
+      const known = new Set(catalog.map(({ id }) => id));
+      const existing = new Map(rows.map((value) => [value.id, value]));
+      const updates = new Map<string, Values>();
+      for (const record of records) {
+        const [id, disposition, selection, reason] = record.map((cell) =>
+          cell.trim(),
+        );
+        if (!known.delete(id))
+          throw new Error(`Unknown or duplicate decision ${id}.`);
+        if (record.length !== 4)
+          throw new Error(`Use four columns for decision ${id}.`);
+        if (!disposition && !selection && !reason) continue;
+        if (
+          !['DEFERRED', 'NOT_APPLICABLE', 'PROPOSED_TREATMENT'].includes(
+            disposition,
+          ) ||
+          !reason ||
+          reason.length > 4000 ||
+          selection.length > 4000
+        )
+          throw new Error(`Enter a valid disposition and reason for ${id}.`);
+        const prior = existing.get(id);
+        const approved = kind === 'policies' && disposition !== 'DEFERRED';
+        if (
+          approved &&
+          (!prior?.policyVersionId ||
+            prior.disposition !== disposition ||
+            (selection && prior.selection !== selection))
+        )
+          throw new Error(
+            `Select the reviewed policy version for ${id} in this form before importing its decision.`,
+          );
+        const treatment = approved ? prior?.selection : selection;
+        if (disposition === 'PROPOSED_TREATMENT' && !treatment)
+          throw new Error(`Enter the selected treatment for ${id}.`);
+        updates.set(id, {
+          id,
+          disposition,
+          reason,
+          selection: treatment || null,
+          ...(approved
+            ? {
+                policyVersionId: prior?.policyVersionId,
+                policyVersionHash: prior?.policyVersionHash,
+              }
+            : {}),
+        });
+      }
+      if (!updates.size)
+        throw new Error('Enter at least one decision before importing.');
+      change({
+        ...answers,
+        [key]: catalog.map(
+          ({ id }) => updates.get(id) ?? existing.get(id) ?? { id },
+        ),
+      });
+      setNotice(`Loaded ${updates.size} decisions into the draft.`);
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : 'Could not read the decision register.',
+      );
+    }
+  };
   return (
     <fieldset className="finance-form-section space-y-3">
       <legend className="px-1 font-semibold">
         {kind === 'policies'
-          ? '70 accounting policies'
-          : '126 decisions and acceptance items'}
+          ? 'Accounting policies'
+          : 'Decisions and acceptance items'}
       </legend>
+      {guided && !disabled && (
+        <details>
+          <summary className="cursor-pointer font-medium">
+            Import a decision register
+          </summary>
+          <div className="mt-2 space-y-2">
+            <Button type="button" variant="outline" onClick={download}>
+              Download register template
+            </Button>
+            <label className="finance-field">
+              {kind === 'policies'
+                ? 'Policy register (CSV)'
+                : 'Decision register (CSV)'}
+              <Input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void importRegister(file);
+                  event.target.value = '';
+                }}
+              />
+            </label>
+            <p className="text-sm">
+              Use DEFERRED, NOT_APPLICABLE or PROPOSED_TREATMENT and record the
+              reason for each decision.
+            </p>
+            {notice && <p role="status">{notice}</p>}
+          </div>
+        </details>
+      )}
       <label className="finance-field">
         Review item
         <NativeSelect
@@ -408,6 +529,7 @@ export function SetupFields({
   scope,
   identity,
   canUploadEvidence,
+  guidedStart,
 }: {
   step: string;
   answers: Values;
@@ -419,9 +541,14 @@ export function SetupFields({
   scope: FoundationScope;
   identity: string[];
   canUploadEvidence: boolean;
+  guidedStart?: string;
 }) {
   const a = answers,
     set = (key: string, v: unknown) => change({ ...a, [key]: v });
+  const suggestedPeriods =
+    step === 'G04-04' && guidedStart && typeof a.fiscalYearEnd === 'string'
+      ? periodsForStart(guidedStart, a.fiscalYearEnd)
+      : [];
   const f = (
     key: string,
     label: string,
@@ -709,28 +836,50 @@ export function SetupFields({
           {f('timezone', 'Accounting timezone')}
           {f('closeProcedure', 'Period-close procedure', 'long')}
           {f('reopeningProcedure', 'Independent reopening procedure', 'long')}
-          <MonthlyPeriodGenerator
-            fiscalYearEnd={a.fiscalYearEnd}
-            hasPeriods={Array.isArray(a.periods) && a.periods.length > 0}
-            disabled={disabled}
-            generate={(periods) => set('periods', periods)}
-          />
-          <Rows
-            label="Financial periods"
-            value={a.periods}
-            disabled={disabled}
-            fields={[
-              { key: 'code', label: 'Period name' },
-              {
-                key: 'kind',
-                label: 'Period type (defaults to regular)',
-                options: options(['REGULAR', 'ADJUSTMENT']),
-              },
-              { key: 'from', label: 'Starts on', type: 'date' },
-              { key: 'to', label: 'Ends before', type: 'date' },
-            ]}
-            change={(v) => set('periods', v)}
-          />
+          {guidedStart !== undefined ? (
+            !disabled && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!suggestedPeriods.length}
+                onClick={() => set('periods', suggestedPeriods)}
+              >
+                Generate 12 monthly periods
+              </Button>
+            )
+          ) : (
+            <MonthlyPeriodGenerator
+              fiscalYearEnd={a.fiscalYearEnd}
+              hasPeriods={Array.isArray(a.periods) && a.periods.length > 0}
+              disabled={disabled}
+              generate={(periods) => set('periods', periods)}
+            />
+          )}
+          <SettingsDisclosure
+            title="Review generated periods"
+            collapsed={
+              guidedStart !== undefined &&
+              Array.isArray(a.periods) &&
+              a.periods.length > 0
+            }
+          >
+            <Rows
+              label="Financial periods"
+              value={a.periods}
+              disabled={disabled}
+              fields={[
+                { key: 'code', label: 'Period name' },
+                {
+                  key: 'kind',
+                  label: 'Period type (defaults to regular)',
+                  options: options(['REGULAR', 'ADJUSTMENT']),
+                },
+                { key: 'from', label: 'Starts on', type: 'date' },
+                { key: 'to', label: 'Ends before', type: 'date' },
+              ]}
+              change={(v) => set('periods', v)}
+            />
+          </SettingsDisclosure>
         </>
       )}
       {step === 'G04-05' && (
@@ -839,26 +988,35 @@ export function SetupFields({
       )}
       {step === 'G04-07' && (
         <>
-          <Rows
-            label="Financial document numbers"
-            value={a.numbering}
-            disabled={disabled}
-            change={(v) => set('numbering', v)}
-            fields={[
-              {
-                key: 'documentType',
-                label: 'Document type',
-                options: options([...FINANCE_DOCUMENT_TYPES]),
-              },
-              { key: 'prefix', label: 'Document prefix' },
-              {
-                key: 'reset',
-                label: 'Sequence reset',
-                options: options(['YEAR', 'MONTH', 'LIFETIME']),
-              },
-              { key: 'width', label: 'Minimum digits', type: 'number' },
-            ]}
-          />
+          <SettingsDisclosure
+            title="Review document numbering"
+            collapsed={
+              guidedStart !== undefined &&
+              Array.isArray(a.numbering) &&
+              a.numbering.length > 0
+            }
+          >
+            <Rows
+              label="Financial document numbers"
+              value={a.numbering}
+              disabled={disabled}
+              change={(v) => set('numbering', v)}
+              fields={[
+                {
+                  key: 'documentType',
+                  label: 'Document type',
+                  options: options([...FINANCE_DOCUMENT_TYPES]),
+                },
+                { key: 'prefix', label: 'Document prefix' },
+                {
+                  key: 'reset',
+                  label: 'Sequence reset',
+                  options: options(['YEAR', 'MONTH', 'LIFETIME']),
+                },
+                { key: 'width', label: 'Minimum digits', type: 'number' },
+              ]}
+            />
+          </SettingsDisclosure>
           <Rows
             label="Customer and supplier payment terms"
             value={a.paymentTerms}
@@ -946,43 +1104,52 @@ export function SetupFields({
               { key: 'maximum', label: 'Maximum amount per approval' },
             ]}
           />
-          {overview.configurationKinds.map((kind) => {
-            const choices = overview.inventory.configurations.filter(
-              (r) => r.kind === kind && r.state === 'REVIEWED_INACTIVE',
-            );
-            const pins: Values[] = Array.isArray(a.configurationPins)
-              ? a.configurationPins.map(object)
-              : [];
-            const selected = pins.find((p) =>
-              choices.some((r) => r.id === p.id),
-            );
-            return (
-              <label key={kind} className="finance-field">
-                {kind.replaceAll('_', ' ')}
-                <NativeSelect
-                  containerClassName="finance-select"
-                  disabled={disabled}
-                  value={typeof selected?.id === 'string' ? selected.id : ''}
-                  onChange={(e) => {
-                    const r = choices.find((c) => c.id === e.target.value);
-                    set('configurationPins', [
-                      ...pins.filter(
-                        (p) => !choices.some((c) => c.id === p.id),
-                      ),
-                      ...(r ? [{ id: r.id, hash: r.release_hash }] : []),
-                    ]);
-                  }}
-                >
-                  <option value="">Select reviewed version…</option>
-                  {choices.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.configuration_key} / version {r.version}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-            );
-          })}
+          <SettingsDisclosure
+            title="Review linked configurations"
+            collapsed={
+              guidedStart !== undefined &&
+              Array.isArray(a.configurationPins) &&
+              a.configurationPins.length === overview.configurationKinds.length
+            }
+          >
+            {overview.configurationKinds.map((kind) => {
+              const choices = overview.inventory.configurations.filter(
+                (r) => r.kind === kind && r.state === 'REVIEWED_INACTIVE',
+              );
+              const pins: Values[] = Array.isArray(a.configurationPins)
+                ? a.configurationPins.map(object)
+                : [];
+              const selected = pins.find((p) =>
+                choices.some((r) => r.id === p.id),
+              );
+              return (
+                <label key={kind} className="finance-field">
+                  {kind.replaceAll('_', ' ')}
+                  <NativeSelect
+                    containerClassName="finance-select"
+                    disabled={disabled}
+                    value={typeof selected?.id === 'string' ? selected.id : ''}
+                    onChange={(e) => {
+                      const r = choices.find((c) => c.id === e.target.value);
+                      set('configurationPins', [
+                        ...pins.filter(
+                          (p) => !choices.some((c) => c.id === p.id),
+                        ),
+                        ...(r ? [{ id: r.id, hash: r.release_hash }] : []),
+                      ]);
+                    }}
+                  >
+                    <option value="">Select reviewed version…</option>
+                    {choices.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.configuration_key} / version {r.version}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+              );
+            })}
+          </SettingsDisclosure>
           {f(
             'consumerVerification',
             'Validation and downstream use evidence',
@@ -998,6 +1165,7 @@ export function SetupFields({
             answers={a}
             change={change}
             disabled={disabled}
+            guided={guidedStart !== undefined}
           />
           <DecisionFields
             kind="decisions"
@@ -1005,41 +1173,85 @@ export function SetupFields({
             answers={a}
             change={change}
             disabled={disabled}
+            guided={guidedStart !== undefined}
           />
         </>
       )}
       {step === 'G04-09' && (
         <>
-          {f(
-            'environment',
-            'Rehearsal environment',
-            undefined,
-            options(['ISOLATED_COPY']),
-          )}
-          {f(
-            'result',
-            'Recorded rehearsal result',
-            undefined,
-            options(['PASS']),
+          {guidedStart !== undefined ? (
+            <SetupField
+              spec={{
+                key: 'rehearsal-confirmed',
+                type: 'boolean',
+                label:
+                  'I confirm the isolated rehearsal passed, kept paid invoices and access intact, and made no source writes or activations.',
+              }}
+              value={
+                a.environment === 'ISOLATED_COPY' &&
+                a.result === 'PASS' &&
+                a.paidInvoicesUnchanged === true &&
+                a.existingAccessUnchanged === true &&
+                a.policyActivations === 0 &&
+                a.bookActivations === 0 &&
+                a.sourceFinancialWrites === 0
+              }
+              disabled={disabled}
+              change={(checked) =>
+                change({
+                  ...a,
+                  environment: checked ? 'ISOLATED_COPY' : null,
+                  result: checked ? 'PASS' : null,
+                  paidInvoicesUnchanged: checked,
+                  existingAccessUnchanged: checked,
+                  policyActivations: checked ? 0 : null,
+                  bookActivations: checked ? 0 : null,
+                  sourceFinancialWrites: checked ? 0 : null,
+                })
+              }
+            />
+          ) : (
+            <>
+              {f(
+                'environment',
+                'Rehearsal environment',
+                undefined,
+                options(['ISOLATED_COPY']),
+              )}
+              {f(
+                'result',
+                'Recorded rehearsal result',
+                undefined,
+                options(['PASS']),
+              )}
+              {f(
+                'paidInvoicesUnchanged',
+                'Paid invoice records unchanged',
+                'boolean',
+              )}
+              {f(
+                'existingAccessUnchanged',
+                'Existing access unchanged',
+                'boolean',
+              )}
+              {f(
+                'policyActivations',
+                'Policy activations during rehearsal',
+                'number',
+              )}
+              {f(
+                'bookActivations',
+                'Book activations during rehearsal',
+                'number',
+              )}
+              {f(
+                'sourceFinancialWrites',
+                'Source financial writes during rehearsal',
+                'number',
+              )}
+            </>
           )}
           {f('checksPassed', 'Actual checks passed', 'number')}
-          {f(
-            'paidInvoicesUnchanged',
-            'Paid invoice records unchanged',
-            'boolean',
-          )}
-          {f('existingAccessUnchanged', 'Existing access unchanged', 'boolean')}
-          {f(
-            'policyActivations',
-            'Policy activations during rehearsal',
-            'number',
-          )}
-          {f('bookActivations', 'Book activations during rehearsal', 'number')}
-          {f(
-            'sourceFinancialWrites',
-            'Source financial writes during rehearsal',
-            'number',
-          )}
           {evidenceChoice(
             'reconciliationEvidenceHash',
             'Reconciliation evidence',
