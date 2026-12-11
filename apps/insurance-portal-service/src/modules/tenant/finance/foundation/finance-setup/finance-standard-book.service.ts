@@ -485,7 +485,8 @@ export class FinanceStandardBookService {
           this.confirmPlan(plan, confirmHash);
           const existing = await this.latestPackage(m, actor, scope);
           if (
-            existing?.confirmHash === confirmHash &&
+            existing &&
+            existing.confirmHash === confirmHash &&
             existing.preparerId === actor.identityBindingId
           )
             return { id: existing.id, confirmHash };
