@@ -2,10 +2,10 @@ import { FINANCE_DOCUMENT_TYPES } from '@insurance-max/contracts';
 import type { SetupInput, SetupOverview } from './api';
 
 export const guidedStages = [
-  { title: 'Company records', steps: ['G04-01'] },
   {
-    title: 'Book settings',
+    title: 'Company and dates',
     steps: [
+      'G04-01',
       'G04-02',
       'G04-03',
       'G04-04',

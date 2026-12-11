@@ -320,6 +320,24 @@ const standardActive = z.object({
   startsOn: z.string(),
   endsBefore: z.string(),
 });
+const standardBookInput = z.object({
+  cutoverDate: z.string().optional(),
+  yearEndMonth: z.number().int().min(1).max(12),
+  branchId: z.string().uuid(),
+  legalDocuments: z.record(z.string(), z.string().uuid()),
+  approvalDocument: z.string().uuid(),
+  openingDocument: z.string().uuid(),
+  opening: z.discriminatedUnion('mode', [
+    z.object({ mode: z.literal('ZERO'), reason: z.string() }),
+    z.object({
+      mode: z.literal('BALANCES'),
+      balances: z.array(
+        z.object({ accountCode: z.string(), signedBalance: z.string() }),
+      ),
+    }),
+  ]),
+});
+const standardPackage = z.object({ id: z.string().uuid(), confirmHash: hash });
 const standardSetup = z.object({
   available: z.boolean(),
   reason: z.string().optional(),
@@ -346,6 +364,10 @@ const standardSetup = z.object({
     .object({ reference: z.string(), role: z.string(), maximum: z.string() })
     .optional(),
   standardActive: standardActive.nullish(),
+  canPrepare: z.boolean().default(true),
+  canReview: z.boolean().default(false),
+  selfReview: z.boolean().default(true),
+  submitted: standardPackage.extend({ input: standardBookInput }).nullish(),
 });
 const standardCheck = z.object({
   issues: z.array(z.string()),
@@ -360,19 +382,7 @@ const standardCheck = z.object({
     .optional(),
 });
 export type StandardSetup = z.infer<typeof standardSetup>;
-export type StandardBookInput = {
-  yearEndMonth: number;
-  branchId: string;
-  legalDocuments: Record<string, string>;
-  approvalDocument: string;
-  openingDocument: string;
-  opening:
-    | { mode: 'ZERO'; reason: string }
-    | {
-        mode: 'BALANCES';
-        balances: { accountCode: string; signedBalance: string }[];
-      };
-};
+export type StandardBookInput = z.infer<typeof standardBookInput>;
 const scopeParams = (s: FoundationScope) => ({
   legalEntityId: s.legalEntityId,
   bookId: s.bookId,
@@ -409,6 +419,36 @@ export const setupApi = {
       input,
       confirmHash,
     });
+    return standardActive
+      .extend({ deployment: z.literal('MANUAL') })
+      .parse(data);
+  },
+  async submitStandardPackage(
+    scope: FoundationScope,
+    input: StandardBookInput,
+    confirmHash: string,
+  ) {
+    const { data } = await apiClient.post(base + '/standard/packages', {
+      scope: scopeParams(scope),
+      input,
+      confirmHash,
+    });
+    return standardPackage.parse(data);
+  },
+  async approveStandardPackage(
+    scope: FoundationScope,
+    submitted: z.infer<typeof standardPackage>,
+  ) {
+    const { data } = await apiClient.post(
+      base +
+        '/standard/packages/' +
+        encodeURIComponent(submitted.id) +
+        '/approve',
+      {
+        scope: scopeParams(scope),
+        confirmHash: submitted.confirmHash,
+      },
+    );
     return standardActive
       .extend({ deployment: z.literal('MANUAL') })
       .parse(data);

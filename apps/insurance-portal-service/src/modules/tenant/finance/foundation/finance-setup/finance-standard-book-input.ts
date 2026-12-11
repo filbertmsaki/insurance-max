@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { FINANCE_DOCUMENT_TYPES } from '@insurance-max/contracts';
 import { setupObject, setupText, setupUuid } from './finance-setup.types';
+import { isFinanceDate } from '../finance-configuration/finance-configuration.types';
 
 export const standardBookReason =
   'Company approval of the standard TZS manual bookkeeping package';
@@ -138,6 +139,7 @@ export function standardOperatingSettings(role: string, maximum: string) {
 }
 
 export type StandardBookInput = {
+  cutoverDate?: string;
   yearEndMonth: number;
   branchId: string;
   legalDocuments: Record<string, string>;
@@ -161,6 +163,7 @@ export function standardBookInput(value: unknown): StandardBookInput {
       (key) =>
         ![
           'yearEndMonth',
+          'cutoverDate',
           'branchId',
           'legalDocuments',
           'approvalDocument',
@@ -171,6 +174,7 @@ export function standardBookInput(value: unknown): StandardBookInput {
   )
     throw blank;
   if (
+    (value.cutoverDate !== undefined && !isFinanceDate(value.cutoverDate)) ||
     !Number.isInteger(value.yearEndMonth) ||
     Number(value.yearEndMonth) < 1 ||
     Number(value.yearEndMonth) > 12 ||

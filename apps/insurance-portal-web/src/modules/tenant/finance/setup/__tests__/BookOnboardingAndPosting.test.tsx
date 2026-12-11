@@ -52,11 +52,13 @@ it('creates the standard general insurer draft using the appointed roles and ent
   ).toBeDisabled();
 
   fireEvent.click(
-    screen.getByRole('button', { name: 'Custom or two-person setup' }),
+    screen.getByRole('button', { name: 'Advanced book options' }),
   );
   expect(screen.getByLabelText('Business profile')).toBeInTheDocument();
   expect(screen.getByLabelText('Finance preparer')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Use standard setup' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Use standard settings' }),
+  );
   const selfReview = screen.getByRole('checkbox', {
     name: 'Allow me to prepare, review and approve this book',
   });

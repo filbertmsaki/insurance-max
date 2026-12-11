@@ -131,6 +131,47 @@ export class FinanceSetupController {
       body.input,
     );
   }
+  @Post('standard/packages')
+  @Permissions(
+    FinancePermissions.SETUP_PREPARE,
+    FinancePermissions.FOUNDATION_PREPARE,
+    FinancePermissions.CONFIG_PREPARE,
+    FinancePermissions.POLICY_PREPARE,
+  )
+  async submitStandardPackage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() value: unknown,
+  ) {
+    const body = this.body(value, ['input', 'confirmHash']);
+    return this.standard.submitPackage(
+      await this.actor(user, body.scope),
+      body.scope,
+      body.input,
+      body.confirmHash,
+    );
+  }
+
+  @Post('standard/packages/:id/approve')
+  @Permissions(
+    FinancePermissions.FOUNDATION_RELEASE,
+    FinancePermissions.FOUNDATION_REVIEW,
+    FinancePermissions.SETUP_REVIEW,
+    FinancePermissions.CONFIG_REVIEW,
+    FinancePermissions.POLICY_DECIDE,
+  )
+  async approveStandardPackage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() value: unknown,
+  ) {
+    const body = this.body(value, ['confirmHash']);
+    return this.standard.approvePackage(
+      await this.actor(user, body.scope),
+      body.scope,
+      id,
+      body.confirmHash,
+    );
+  }
   @Post('standard/activate')
   @Permissions(
     FinancePermissions.FOUNDATION_RELEASE,

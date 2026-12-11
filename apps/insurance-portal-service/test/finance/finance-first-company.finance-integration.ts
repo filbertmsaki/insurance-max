@@ -50,6 +50,137 @@ async function releasePreflight(db: DataSource, company: string) {
 
 describe('FIN-01 first company through first live journals', () => {
   it(
+    'submits one accounting book package and records independent approval',
+    () =>
+      withNewCompany(
+        async ({
+          db,
+          company,
+          call,
+          checker,
+          maker,
+          document,
+          today,
+          until,
+        }) => {
+          const [branch] = await db.query(
+            "SELECT id FROM branches WHERE company_id=$1 AND code='HQ'",
+            [company],
+          );
+          const book = await call(checker, 'setup/onboarding', {
+            bookCode: 'PRIMARY',
+            businessProfile: 'GENERAL_INSURER',
+            preparerUserId: maker,
+            authorityReference: 'Company appointment',
+            validUntil: until,
+            approvalRole: 'INSURANCE_ADMIN',
+            limits: { TZS: '25000000' },
+          });
+          const scope = {
+            legalEntityId: book.legalEntityId,
+            bookId: book.bookId,
+          };
+          const path = 'setup/standard';
+          const query = new URLSearchParams(scope).toString();
+          const options = await call(maker, path + '?' + query);
+          expect(options).toMatchObject({
+            available: true,
+            canPrepare: true,
+            canReview: false,
+          });
+          const input = {
+            yearEndMonth: options.defaultYearEndMonth ?? 12,
+            cutoverDate: today,
+            branchId: branch.id,
+            legalDocuments: Object.fromEntries(
+              options.legalPurposes.map((purpose: string) => [
+                purpose,
+                document.id,
+              ]),
+            ),
+            approvalDocument: document.id,
+            openingDocument: document.id,
+            opening: {
+              mode: 'ZERO',
+              reason: 'Confirmed empty opening in the rehearsal.',
+            },
+          };
+          const preview = await call(maker, path + '/check', { scope, input });
+          expect(preview.issues).toEqual([]);
+          const candidate = { scope, input, confirmHash: preview.confirmHash };
+          const sent = await call(maker, path + '/packages', candidate);
+          expect(await call(maker, path + '/packages', candidate)).toEqual(
+            sent,
+          );
+          expect(await call(checker, path + '?' + query)).toMatchObject({
+            canPrepare: false,
+            canReview: true,
+            submitted: { ...sent, input },
+          });
+          const replaced = {
+            ...input,
+            opening: {
+              mode: 'ZERO',
+              reason: 'Reviewed zero balances at the confirmed cutover.',
+            },
+          };
+          const replacementPreview = await call(maker, path + '/check', {
+            scope,
+            input: replaced,
+          });
+          const replacement = await call(maker, path + '/packages', {
+            scope,
+            input: replaced,
+            confirmHash: replacementPreview.confirmHash,
+          });
+          await call(
+            checker,
+            path + '/packages/' + sent.id + '/approve',
+            { scope, confirmHash: sent.confirmHash },
+            409,
+          );
+          const decision = path + '/packages/' + replacement.id + '/approve';
+          await call(
+            maker,
+            decision,
+            { scope, confirmHash: replacement.confirmHash },
+            403,
+          );
+          await call(
+            checker,
+            decision,
+            { scope, confirmHash: 'a'.repeat(64) },
+            409,
+          );
+          const active = await call(checker, decision, {
+            scope,
+            confirmHash: replacement.confirmHash,
+          });
+          expect(active).toMatchObject({
+            startsOn: today,
+            deployment: 'MANUAL',
+          });
+          expect(
+            await call(checker, decision, {
+              scope,
+              confirmHash: replacement.confirmHash,
+            }),
+          ).toMatchObject({ id: active.id });
+          expect(
+            await db.query(
+              `SELECT DISTINCT d.maker_subject_id,d2.actor_subject_id
+        FROM finance_foundation_documents d JOIN finance_foundation_decisions d2 ON d2.document_id=d.id
+        WHERE d.book_id=$1`,
+              [book.bookId],
+            ),
+          ).toEqual([{ maker_subject_id: maker, actor_subject_id: checker }]);
+        },
+        true,
+      ),
+    Number(process.env.FINANCE_TEST_ACCEPTANCE_TIMEOUT_MS ?? 720000),
+  );
+
+  it(
     'activates a standard TZS manual book from a single confirmed package',
     () =>
       withNewCompany(

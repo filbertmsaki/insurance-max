@@ -58,9 +58,7 @@ export function FirstFinanceBook({
     : undefined;
   const preparerId = singleUserReview
     ? staff.data?.administratorId
-    : compact
-      ? undefined
-      : values.preparerUserId;
+    : values.preparerUserId;
   const extraCurrencies = compact ? [] : currencies;
   const currencyCodes = [
     staff.data?.currency,
@@ -157,7 +155,7 @@ export function FirstFinanceBook({
             }}
             disabled={create.isPending}
           >
-            {compact ? 'Custom or two-person setup' : 'Use standard setup'}
+            {compact ? 'Advanced book options' : 'Use standard settings'}
           </Button>
         </div>
       )}
@@ -204,14 +202,12 @@ export function FirstFinanceBook({
           </label>
           {(compact || singleUserReview) && (
             <p className="text-sm text-muted-foreground" id={appointmentHelpId}>
-              {compact
-                ? 'Standard setup uses one administrator with documented authority for self-review.'
-                : 'Use this option only if your appointment authorizes self-review.'}
+              Choose this only when your appointment authorizes self-review.
             </p>
           )}
         </div>
       )}
-      {!singleUserReview && !compact && (
+      {!singleUserReview && (
         <label className="finance-field">
           Finance preparer{' '}
           <NativeSelect

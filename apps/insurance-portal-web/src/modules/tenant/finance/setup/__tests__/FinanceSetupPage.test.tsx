@@ -80,9 +80,9 @@ const stepButton = (index: number) => {
   return button;
 };
 let client: QueryClient;
-const mount = () =>
+const mount = (path = '/') =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={client}>
         <FinanceSetupPage />
       </QueryClientProvider>
@@ -248,20 +248,19 @@ it('copies reviewed balances for the same cutover day into a live opening draft'
   });
 });
 
-it('shows book management for a company session with release permission', async () => {
+it('shows book management under advanced settings for a company release officer', async () => {
   useAuthStore.setState({
     authorizationContext: {
       ...context,
       permissions: [...context.permissions, 'finance-foundation:release'],
     },
   });
-  mount();
+  mount('/?view=steps');
   const bookSection = await screen.findByRole('region', {
     name: 'Accounting book management',
   });
-  expect(
-    within(bookSection).getByLabelText('Accounting book'),
-  ).toBeInTheDocument();
+  expect(within(bookSection).queryByLabelText('Accounting book')).toBeNull();
+  fireEvent.click(within(bookSection).getByText('Manage books'));
   expect(
     within(bookSection).getByRole('button', { name: 'Create another book' }),
   ).toBeInTheDocument();
@@ -323,6 +322,9 @@ describe('Scoped company setup workspace', () => {
     api.overview.mockResolvedValue(overview);
     api.standard.mockResolvedValue({
       available: true,
+      canPrepare: true,
+      canReview: true,
+      selfReview: true,
       today: '2026-12-04',
       defaultYearEndMonth,
       legalPurposes: ['REGISTRATION', 'TIN'],
@@ -359,8 +361,8 @@ describe('Scoped company setup workspace', () => {
     });
     mount();
     expect(
-      await screen.findByRole('tab', { name: 'Standard setup' }),
-    ).toHaveAttribute('aria-selected', 'true');
+      await screen.findByRole('list', { name: 'Accounting book setup steps' }),
+    ).toBeInTheDocument();
     if (defaultYearEndMonth) {
       expect(screen.getByText('June')).toBeInTheDocument();
       expect(screen.getByText('Head office (HQ)')).toBeInTheDocument();
@@ -370,6 +372,18 @@ describe('Scoped company setup workspace', () => {
 
     const fill = (name: string, value: string) =>
       fireEvent.change(screen.getByLabelText(name), { target: { value } });
+    const next = screen.getByRole('button', {
+      name: 'Continue to opening balances',
+    });
+    if (!defaultYearEndMonth) {
+      expect(screen.getByLabelText('Financial year ends in')).toHaveValue('');
+      expect(next).toBeDisabled();
+      fill('Financial year ends in', '6');
+      expect(screen.getByLabelText('Branch')).toHaveValue('');
+      expect(next).toBeDisabled();
+      fill('Branch', uuid(150));
+    }
+    fireEvent.click(next);
     fill('Use one file covering all listed company records', uuid(140));
     fill('Approved manual bookkeeping package', uuid(141));
     fill('Opening balance evidence', uuid(142));
@@ -377,21 +391,15 @@ describe('Scoped company setup workspace', () => {
       screen.getByRole('radio', { name: 'All balances are zero' }),
     );
     fill('Why are all opening balances zero?', 'New company operations');
-    const check = screen.getByRole('button', { name: 'Check and review' });
-    if (!defaultYearEndMonth) {
-      expect(screen.getByLabelText('Financial year ends in')).toHaveValue('');
-      expect(check).toBeDisabled();
-      fill('Financial year ends in', '6');
-      expect(screen.getByLabelText('Branch')).toHaveValue('');
-      expect(check).toBeDisabled();
-      fill('Branch', uuid(150));
-    }
-    fireEvent.click(check);
-    const activationName = 'Activate book for manual posting';
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Review setup package' }),
+    );
+    const activationName = 'Activate accounting book';
     expect(
       await screen.findByRole('button', { name: activationName }),
     ).toBeEnabled();
     expect(api.activateStandard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     fill(
       'Why are all opening balances zero?',
       'New book with reconciled zero balances',
@@ -399,7 +407,9 @@ describe('Scoped company setup workspace', () => {
     expect(
       screen.queryByRole('button', { name: activationName }),
     ).not.toBeInTheDocument();
-    fireEvent.click(check);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Review setup package' }),
+    );
     fireEvent.click(
       await screen.findByRole('button', { name: activationName }),
     );
@@ -409,6 +419,7 @@ describe('Scoped company setup workspace', () => {
     expect(api.activateStandard).toHaveBeenCalledWith(
       insurerScope,
       {
+        cutoverDate: '2026-12-04',
         yearEndMonth: 6,
         branchId: uuid(150),
         legalDocuments: { REGISTRATION: uuid(140), TIN: uuid(140) },
@@ -422,7 +433,7 @@ describe('Scoped company setup workspace', () => {
       confirmHash,
     );
   });
-  it('offers four stages and checks the company draft before submitting it', async () => {
+  it('offers three stages and checks the company draft before submitting it', async () => {
     const overview = makeOverview();
     overview.inventory.book.business_profile = 'GENERAL_INSURER';
     api.overview.mockResolvedValue(overview);
@@ -438,19 +449,16 @@ describe('Scoped company setup workspace', () => {
       name: 'Guided setup progress',
     });
     expect(
-      within(nav).getByRole('button', { name: '1. Company records' }),
+      within(nav).getByRole('button', { name: '1. Company and dates' }),
     ).toHaveAttribute('aria-current', 'step');
     expect(
-      within(nav).getByRole('button', { name: '2. Book settings' }),
+      within(nav).getByRole('button', { name: '2. Opening balances' }),
     ).toBeInTheDocument();
     expect(
-      within(nav).getByRole('button', { name: '3. Opening balances' }),
+      within(nav).getByRole('button', { name: '3. Review and activate' }),
     ).toBeInTheDocument();
     expect(
-      within(nav).getByRole('button', { name: '4. Review and activate' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('tab', { name: 'Advanced setup' }),
+      screen.getByRole('button', { name: 'Advanced settings' }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start this step' }));
     fireEvent.change(screen.getByLabelText('Setup starts on'), {
@@ -520,6 +528,10 @@ describe('Scoped company setup workspace', () => {
     ).not.toBeInTheDocument();
   });
   it('opens company legal record editing for an authorized company user', async () => {
+    vi.mocked(foundationReadApi.scopes).mockResolvedValue([
+      scope,
+      { ...scope, bookId: uuid(190), book_code: 'SECONDARY' },
+    ]);
     useAuthStore.setState({
       authorizationContext: {
         ...context,
@@ -542,6 +554,10 @@ describe('Scoped company setup workspace', () => {
     expect(screen.getByLabelText('Accounting book')).toBeEnabled();
   });
   it('navigates the existing setup steps and protects an unsaved draft', async () => {
+    vi.mocked(foundationReadApi.scopes).mockResolvedValue([
+      scope,
+      { ...scope, bookId: uuid(190), book_code: 'SECONDARY' },
+    ]);
     useAuthStore.setState({
       authorizationContext: {
         ...context,

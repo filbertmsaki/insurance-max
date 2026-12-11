@@ -32,6 +32,7 @@ import { ChartDraftEditor } from './ChartDraftEditor';
 import { BookManagement } from './BookManagement';
 import { FirstFinanceBook } from './FirstFinanceBook';
 import { StandardBookSetup } from './StandardBookSetup';
+import { downloadSetupEvidence } from './downloadSetupEvidence';
 import { FinanceBookReadiness } from './FinanceBookReadiness';
 import { HistoricalJournalArchive } from './HistoricalJournalArchive';
 import { OperatingPostings } from './OperatingPostings';
@@ -48,6 +49,16 @@ import {
   guidedEvidencePurpose,
   guidedStages,
 } from './guidedSetup';
+
+const financeSetupViews = [
+  'standard',
+  'guided',
+  'steps',
+  'operating',
+  'company',
+  'configuration',
+  'allocations',
+] as const;
 
 const readOptions = {
   retry: false,
@@ -214,26 +225,7 @@ function Evidence({
     setDownloadError(false);
     setDownloading(true);
     try {
-      const response = await setupApi.evidence(scope, e),
-        header = String(response.headers['content-disposition'] ?? ''),
-        match = /filename\*=UTF-8''(.+)$/i.exec(header);
-      let name = 'Finance evidence';
-      if (match)
-        try {
-          name = decodeURIComponent(match[1]);
-        } catch {
-          /* Keep the safe fallback. */
-        }
-      const url = URL.createObjectURL(response.data),
-        link = document.createElement('a');
-      link.href = url;
-      link.download = Array.from(name, (character) =>
-        character === '/' || character === '\\' || character.charCodeAt(0) < 32
-          ? '_'
-          : character,
-      ).join('');
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await downloadSetupEvidence(scope, e);
     } catch {
       setDownloadError(true);
     } finally {
@@ -1502,15 +1494,7 @@ function BookSetup({
       }
     }),
     [success, setSuccess] = useState(false);
-  const { view, openView: setTab } = useFinanceView([
-    'standard',
-    'guided',
-    'steps',
-    'operating',
-    'company',
-    'configuration',
-    'allocations',
-  ]);
+  const { view, openView: setTab } = useFinanceView(financeSetupViews);
   const client = useQueryClient(),
     key = [
       'finance-setup',
@@ -1537,9 +1521,8 @@ function BookSetup({
     standardBookProfile && (firstBook || overview.bookRole === 'PRIMARY');
   const canCheckStandard =
     standardBookProfile &&
-    permissions.includes('finance-foundation:release') &&
-    (!!overview?.viewerIdentity.singleUserReview ||
-      !!overview?.operating?.activation?.current);
+    (permissions.includes(SETUP_PREPARE) ||
+      permissions.includes('finance-foundation:release'));
   const standard = useQuery({
     ...readOptions,
     queryKey: [...key, 'standard'],
@@ -1549,7 +1532,7 @@ function BookSetup({
   const showStandard =
     canCheckStandard &&
     !!(standard.data?.available || standard.data?.standardActive);
-  const normalSetup = eligible && !canCheckStandard ? 'guided' : 'steps';
+  const normalSetup = eligible ? 'guided' : 'steps';
   const tab =
     view === 'standard'
       ? showStandard
@@ -1578,6 +1561,7 @@ function BookSetup({
   if (view === 'standard' && canCheckStandard && standard.isPending)
     return <p role="status">Loading standard book setup…</p>;
   const guided = tab === 'guided';
+  const advanced = tab !== 'standard' && !guided;
   const active = guided && !!overview.operating?.activation?.current;
   const finalStep = overview.steps[overview.steps.length - 1];
   const selected =
@@ -1623,13 +1607,64 @@ function BookSetup({
   };
   return (
     <div className="space-y-5">
-      <FinanceBookReadiness operating={overview.operating} />
+      {tab === 'operating' && (
+        <FinanceBookReadiness operating={overview.operating} />
+      )}
+      {!advanced &&
+        overview.operating?.activation?.current &&
+        overview.accountingBasis === 'IFRS' &&
+        ['GENERAL_INSURER', 'INSURER'].includes(
+          overview.inventory.book.business_profile,
+        ) && (
+          <section
+            className="finance-form-surface space-y-3"
+            aria-label="Premium billing and collections"
+          >
+            <h2 className="text-base font-semibold">
+              Premium billing and collections
+            </h2>
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {(['premiumBilling', 'collections', 'collectionFunding'] as const)
+                .flatMap((key) => {
+                  const status = overview.operating?.readiness?.[key];
+                  return status?.state === 'ACTION_REQUIRED'
+                    ? [status.instruction]
+                    : [];
+                })
+                .filter(
+                  (message, index, values) => values.indexOf(message) === index,
+                )
+                .map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                disabled={editingStep || mutation.isPending}
+                onClick={() => setTab('configuration')}
+              >
+                Review premium posting rules
+              </Button>
+              <Button asChild variant="outline">
+                <Link
+                  to={
+                    '/apps/finance/cash-bank?view=bank-and-till-setup&book=' +
+                    encodeURIComponent(scope.bookId)
+                  }
+                >
+                  Set up a collection account
+                </Link>
+              </Button>
+            </div>
+          </section>
+        )}
       {tab === 'operating' &&
         overview.operating?.activation &&
         permissions.includes('finance-foundation:release') && (
           <HistoricalJournalArchive scope={scope} identity={identity} />
         )}
-      {tab !== 'standard' &&
+      {tab === 'operating' &&
         (permissions.includes('finance-foundation:accept-journal') ||
           permissions.includes('finance-foundation:prepare')) && (
           <OperatingPostings
@@ -1673,65 +1708,79 @@ function BookSetup({
         }}
       >
         <div className="flex flex-wrap items-end gap-3">
-          <TabsList
-            aria-label="Finance setup sections"
-            className="flex min-w-0 flex-1 flex-wrap"
-          >
-            {showStandard && (
-              <TabsTrigger
-                value="standard"
-                disabled={editingStep || mutation.isPending}
-              >
-                Standard setup
-              </TabsTrigger>
-            )}
-            {eligible && tab !== 'standard' && (
-              <TabsTrigger
-                value="guided"
-                disabled={editingStep || mutation.isPending}
-              >
-                Guided setup
-              </TabsTrigger>
-            )}
-            <TabsTrigger
-              value="steps"
-              className="flex-1 whitespace-normal text-center"
-              disabled={editingStep || mutation.isPending}
+          {advanced ? (
+            <TabsList
+              aria-label="Finance setup sections"
+              className="flex min-w-0 flex-1 flex-wrap"
             >
-              {eligible ? 'Advanced setup' : 'Setup wizard'}
-            </TabsTrigger>
-            {!guided && tab !== 'standard' && (
-              <>
-                <TabsTrigger
-                  value="operating"
-                  disabled={editingStep || mutation.isPending}
-                >
-                  Book activation
-                </TabsTrigger>
-                <TabsTrigger
-                  value="company"
-                  className="flex-1 whitespace-normal text-center"
-                  disabled={editingStep || mutation.isPending}
-                >
-                  Company legal records
-                </TabsTrigger>
-                <TabsTrigger
-                  value="configuration"
-                  className="flex-1 whitespace-normal text-center"
-                  disabled={editingStep || mutation.isPending}
-                >
-                  Configurations and policies
-                </TabsTrigger>
-                <TabsTrigger
-                  value="allocations"
-                  className="flex-1 whitespace-normal text-center"
-                  disabled={editingStep || mutation.isPending}
-                >
-                  Recurring allocations
-                </TabsTrigger>
-              </>
+              <TabsTrigger
+                value="steps"
+                className="flex-1 whitespace-normal text-center"
+                disabled={editingStep || mutation.isPending}
+              >
+                Detailed setup
+              </TabsTrigger>
+              <TabsTrigger
+                value="operating"
+                disabled={editingStep || mutation.isPending}
+              >
+                Book activation
+              </TabsTrigger>
+              <TabsTrigger
+                value="company"
+                className="flex-1 whitespace-normal text-center"
+                disabled={editingStep || mutation.isPending}
+              >
+                Company legal records
+              </TabsTrigger>
+              <TabsTrigger
+                value="configuration"
+                className="flex-1 whitespace-normal text-center"
+                disabled={editingStep || mutation.isPending}
+              >
+                Configurations and policies
+              </TabsTrigger>
+              <TabsTrigger
+                value="allocations"
+                className="flex-1 whitespace-normal text-center"
+                disabled={editingStep || mutation.isPending}
+              >
+                Recurring allocations
+              </TabsTrigger>
+            </TabsList>
+          ) : (
+            <span className="flex-1" />
+          )}
+          {advanced ? (
+            eligible && (
+              <Button
+                variant="outline"
+                disabled={editingStep || mutation.isPending}
+                onClick={() => setTab('standard')}
+              >
+                Back to accounting book setup
+              </Button>
+            )
+          ) : (
+            <Button
+              variant="outline"
+              disabled={editingStep || mutation.isPending}
+              onClick={() => setTab('steps')}
+            >
+              Advanced settings
+            </Button>
+          )}
+          {tab === 'standard' &&
+            !standard.data?.standardActive &&
+            !standard.data?.submitted && (
+              <Button
+                variant="outline"
+                disabled={editingStep || mutation.isPending}
+                onClick={() => setTab('guided')}
+              >
+                Set up insurance posting
+              </Button>
             )}
-          </TabsList>
           <Button
             variant="outline"
             disabled={query.isFetching || mutation.isPending || editingStep}
@@ -2321,7 +2370,7 @@ function ScopedSetup({
   permissions: string[];
 }) {
   const [editingStep, setEditingStep] = useState(false);
-  const { openView } = useFinanceView(['standard', 'steps']);
+  const { view, openView } = useFinanceView(financeSetupViews);
   const query = useQuery({
     ...readOptions,
     queryKey: ['finance-setup', ...identity, 'scopes'],
@@ -2350,10 +2399,11 @@ function ScopedSetup({
     );
   const key = (s: FoundationScope) =>
     [s.tenantId, s.legalEntityId, s.bookId].join('/');
-  const compact =
-    query.data.length === 1 && selected?.business_profile === 'GENERAL_INSURER';
+  const compact = query.data.length === 1;
   const management = selected &&
     !editingStep &&
+    view !== 'standard' &&
+    view !== 'guided' &&
     permissions.includes('finance-foundation:release') && (
       <BookManagement
         key={key(selected)}
@@ -2394,17 +2444,14 @@ function ScopedSetup({
             </NativeSelect>
           </label>
         )}
-        {management &&
-          (compact ? (
-            <details>
-              <summary className="cursor-pointer text-sm font-medium">
-                Manage books
-              </summary>
-              <div className="mt-3">{management}</div>
-            </details>
-          ) : (
-            management
-          ))}
+        {management && (
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">
+              Manage books
+            </summary>
+            <div className="mt-3">{management}</div>
+          </details>
+        )}
       </section>
       {selected ? (
         <BookSetup
