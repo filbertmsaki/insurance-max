@@ -7707,43 +7707,59 @@ export class QuotationsService {
     const amount = Number(invoice.balance_amount ?? invoice.total_amount);
     if (!Number.isFinite(amount) || amount <= 0) return;
 
-    const payment = await this.financeCommandService.recordManualPayment(user, {
-      invoice_id: invoice.id,
-      customer_id: invoice.customer_id ?? undefined,
-      payment_method: PaymentMethod.CASH,
-      provider_code: 'CASH_DESK',
-      // No receipt number is captured; the quotation number identifies it.
-      payment_reference: quotation.quotation_no,
-      amount,
-      currency_code: invoice.currency,
-      payer_name:
-        quotation.policy_holders?.[0]?.policy_holder_name ??
-        quotation.quotation_no,
-      idempotency_key: `auto-cash-${quotation.id}-${invoice.id}`,
-    });
-    await this.financeCommandService.postReceipt(user, {
-      payment_transaction_id: payment.id,
-      invoice_id: invoice.id,
-      allocation_amount: amount,
-      idempotency_key: `auto-cash-receipt-${payment.id}`,
-    });
-
-    await this.dataSource.getRepository(PaymentTransaction).update(
-      { id: payment.id, company_id: companyId },
-      {
-        request_payload: {
-          cash_verification: {
-            status: 'PENDING',
-            recorded_automatically: true,
-            quotation_id: quotation.id,
-            quotation_no: quotation.quotation_no,
-            source: source.source,
-            rule_id: source.rule?.id ?? null,
-            rule_name: source.rule?.name ?? null,
+    const issuedInvoice = invoice;
+    await this.dataSource.transaction(async (manager) => {
+      const payment = await this.financeCommandService.recordManualPayment(
+        user,
+        {
+          invoice_id: issuedInvoice.id,
+          customer_id: issuedInvoice.customer_id ?? undefined,
+          payment_method: PaymentMethod.CASH,
+          provider_code: 'CASH_DESK',
+          payment_reference: quotation.quotation_no,
+          amount,
+          currency_code: issuedInvoice.currency,
+          payer_name:
+            quotation.policy_holders?.[0]?.policy_holder_name ??
+            quotation.quotation_no,
+          idempotency_key: `auto-cash-${quotation.id}-${issuedInvoice.id}`,
+        },
+        manager,
+      );
+      await this.financeCommandService.postReceipt(
+        user,
+        {
+          payment_transaction_id: payment.id,
+          invoice_id: issuedInvoice.id,
+          allocation_amount: amount,
+          idempotency_key: `auto-cash-receipt-${payment.id}`,
+        },
+        manager,
+      );
+      const payments = manager.getRepository(PaymentTransaction);
+      const saved = await payments.findOneByOrFail({
+        id: payment.id,
+        company_id: companyId,
+      });
+      if (saved.request_payload?.cash_verification) return;
+      await payments.update(
+        { id: saved.id, company_id: companyId },
+        {
+          request_payload: {
+            ...saved.request_payload,
+            cash_verification: {
+              status: 'PENDING',
+              recorded_automatically: true,
+              quotation_id: quotation.id,
+              quotation_no: quotation.quotation_no,
+              source: source.source,
+              rule_id: source.rule?.id ?? null,
+              rule_name: source.rule?.name ?? null,
+            },
           },
         },
-      },
-    );
+      );
+    });
   }
 
   private canApproveQuotationWorkflow(

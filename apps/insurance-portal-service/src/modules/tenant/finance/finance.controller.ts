@@ -14,7 +14,11 @@ import type { AuthenticatedUser } from '@insurance-max/portal-shared/interfaces/
 import { TenantScoped } from '@insurance-max/portal-shared';
 import { DataAccessScopeService } from '../../shared/authorization/data-access-scope.service';
 
-import { FinancePermissions } from './governance/finance-permissions/finance.permissions';
+import {
+  FinancePermissions,
+  type FinancePermission,
+} from './governance/finance-permissions/finance.permissions';
+import { financeRecordAccess } from './common/finance-record-access';
 import { BillingCommissionService } from './receivables/billing/billing-commission.service';
 import { ManualInvoiceOptionsService } from './receivables/invoices/manual-invoice-options.service';
 import { CreateInvoiceDto } from './receivables/invoices/dto/create-invoice.dto';
@@ -36,6 +40,7 @@ import {
   PayRefundDto,
   PostReconciliationBatchDto,
   PostReceiptDto,
+  RecordInvoicePaymentDto,
   RecordPaymentTransactionDto,
   RequestRefundDto,
   ReverseCommissionAccrualDto,
@@ -85,8 +90,11 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: FindFinanceRecordsQueryDto,
   ) {
-    this.requireCompanyWideInvoiceRead(user);
-    return this.billingCommissionService.findInvoices(user.companyId!, query);
+    return this.billingCommissionService.findInvoices(
+      user.companyId!,
+      query,
+      this.recordAccess(user, FinancePermissions.INVOICES_READ),
+    );
   }
 
   @Get('receivables/aging')
@@ -150,20 +158,11 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    this.requireCompanyWideInvoiceRead(user);
-    return this.billingCommissionService.findInvoice(user.companyId!, id);
-  }
-
-  private requireCompanyWideInvoiceRead(user: AuthenticatedUser) {
-    const scope = this.dataAccessScope.resolve(
-      user,
-      FinancePermissions.INVOICES_READ,
+    return this.billingCommissionService.findInvoice(
+      user.companyId!,
+      id,
+      this.recordAccess(user, FinancePermissions.INVOICES_READ),
     );
-    if (!scope.canViewAllBranches || scope.ownRecordsOnly) {
-      throw new ForbiddenException(
-        'Invoice reads require company-wide data access until restricted invoice queries are available.',
-      );
-    }
   }
 
   @Get('invoices/:id/payment-references')
@@ -214,6 +213,7 @@ export class FinanceController {
     return this.billingCommissionService.findPaymentTransactions(
       user.companyId!,
       query,
+      this.recordAccess(user, FinancePermissions.PAYMENTS_READ),
     );
   }
 
@@ -226,6 +226,7 @@ export class FinanceController {
     return this.billingCommissionService.findPaymentTransaction(
       user.companyId!,
       id,
+      this.recordAccess(user, FinancePermissions.PAYMENTS_READ),
     );
   }
 
@@ -236,7 +237,12 @@ export class FinanceController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { note?: string },
   ) {
-    return this.financeCommandService.verifyCashPayment(user, id, body?.note);
+    return this.financeCommandService.verifyCashPayment(
+      user,
+      id,
+      body?.note,
+      this.recordAccess(user, FinancePermissions.RECONCILIATION_MATCH),
+    );
   }
 
   @Post('payment-transactions/manual')
@@ -245,7 +251,31 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: RecordPaymentTransactionDto,
   ) {
-    return this.financeCommandService.recordManualPayment(user, dto);
+    return this.financeCommandService.recordManualPayment(
+      user,
+      dto,
+      undefined,
+      this.recordAccess(user, FinancePermissions.PAYMENTS_RECORD_MANUAL),
+    );
+  }
+
+  @Post('invoices/:id/payments/manual')
+  @Permissions(
+    FinancePermissions.PAYMENTS_RECORD_MANUAL,
+    FinancePermissions.RECEIPTS_POST,
+  )
+  recordInvoicePayment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RecordInvoicePaymentDto,
+  ) {
+    return this.financeCommandService.recordInvoicePayment(user, id, dto, {
+      payment: this.recordAccess(
+        user,
+        FinancePermissions.PAYMENTS_RECORD_MANUAL,
+      ),
+      receipt: this.recordAccess(user, FinancePermissions.RECEIPTS_POST),
+    });
   }
 
   @Get('receipts')
@@ -254,7 +284,11 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: FindFinanceRecordsQueryDto,
   ) {
-    return this.billingCommissionService.findReceipts(user.companyId!, query);
+    return this.billingCommissionService.findReceipts(
+      user.companyId!,
+      query,
+      this.recordAccess(user, FinancePermissions.RECEIPTS_READ),
+    );
   }
 
   @Get('receipts/:id')
@@ -263,7 +297,11 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.billingCommissionService.findReceipt(user.companyId!, id);
+    return this.billingCommissionService.findReceipt(
+      user.companyId!,
+      id,
+      this.recordAccess(user, FinancePermissions.RECEIPTS_READ),
+    );
   }
 
   @Post('receipts/post')
@@ -272,7 +310,12 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: PostReceiptDto,
   ) {
-    return this.financeCommandService.postReceipt(user, dto);
+    return this.financeCommandService.postReceipt(
+      user,
+      dto,
+      undefined,
+      this.recordAccess(user, FinancePermissions.RECEIPTS_POST),
+    );
   }
 
   @Post('receipts/:id/allocate')
@@ -368,6 +411,10 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: FindFinanceRecordsQueryDto,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_READ,
+    );
     // Legacy consumers get the plain array; `?page=` opts into the table contract.
     return isPagedRequest(query)
       ? this.reconciliationService.findBatchPage(user.companyId!, query)
@@ -380,6 +427,10 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateReconciliationBatchDto,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_CREATE,
+    );
     return this.reconciliationService.createBatch(user, dto);
   }
 
@@ -389,6 +440,10 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_READ,
+    );
     return this.reconciliationService.findBatch(user.companyId!, id);
   }
 
@@ -399,6 +454,10 @@ export class FinanceController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ImportReconciliationBatchDto,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_IMPORT,
+    );
     return this.reconciliationService.importBatch(user, id, dto);
   }
 
@@ -408,6 +467,10 @@ export class FinanceController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_MATCH,
+    );
     return this.reconciliationService.autoMatch(user, id);
   }
 
@@ -418,6 +481,10 @@ export class FinanceController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ApproveReconciliationBatchDto,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_APPROVE,
+    );
     return this.reconciliationService.approveBatch(user, id, dto);
   }
 
@@ -428,6 +495,10 @@ export class FinanceController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: PostReconciliationBatchDto,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_POST,
+    );
     return this.reconciliationService.postBatch(user, id, dto);
   }
 
@@ -438,6 +509,10 @@ export class FinanceController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: MatchReconciliationItemDto,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_MATCH,
+    );
     return this.reconciliationService.matchItem(user, id, dto);
   }
 
@@ -448,7 +523,26 @@ export class FinanceController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ExcludeReconciliationItemDto,
   ) {
+    this.requireCompanyReconciliationScope(
+      user,
+      FinancePermissions.RECONCILIATION_MATCH,
+    );
     return this.reconciliationService.excludeItem(user, id, dto);
+  }
+
+  private recordAccess(user: AuthenticatedUser, permission: FinancePermission) {
+    return financeRecordAccess(this.dataAccessScope.resolve(user, permission));
+  }
+
+  private requireCompanyReconciliationScope(
+    user: AuthenticatedUser,
+    permission: FinancePermission,
+  ) {
+    if (this.recordAccess(user, permission).kind !== 'COMPANY') {
+      throw new ForbiddenException(
+        'Payment reconciliation batches require company-wide finance access.',
+      );
+    }
   }
 
   @Get('commission-accruals')
@@ -514,7 +608,10 @@ export class FinanceController {
     @Query() query: FindFinanceRecordsQueryDto,
   ) {
     return this.billingCommissionService.findFinanceJournals(
-      user.companyId!,
+      this.dataAccessScope.resolve(
+        user,
+        FinancePermissions.FINANCE_JOURNALS_READ,
+      ),
       query,
     );
   }
@@ -526,7 +623,10 @@ export class FinanceController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.billingCommissionService.findFinanceJournal(
-      user.companyId!,
+      this.dataAccessScope.resolve(
+        user,
+        FinancePermissions.FINANCE_JOURNALS_READ,
+      ),
       id,
     );
   }

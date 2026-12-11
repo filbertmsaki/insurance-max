@@ -54,3 +54,56 @@ describe('QuotationsService quotation approval requirement', () => {
     });
   });
 });
+
+describe('Automatic quotation cash collection', () => {
+  it('uses one transaction for payment and receipt and preserves prior cash verification', async () => {
+    const service = Object.create(QuotationsService.prototype);
+    const user = { id: 'cashier', companyId: 'company' };
+    const quotation = { id: 'quote', quotation_no: 'Q-1' };
+    const source = { source: 'RULE' };
+    const invoice = {
+      id: 'invoice',
+      status: 'ISSUED',
+      balance_amount: '100',
+      currency: 'TZS',
+    };
+    const findOneByOrFail = jest.fn().mockResolvedValue({
+      id: 'payment',
+      request_payload: { cash_verification: { status: 'VERIFIED' } },
+    });
+    const update = jest.fn();
+    const manager = { getRepository: () => ({ findOneByOrFail, update }) };
+    const recordManualPayment = jest.fn().mockResolvedValue({ id: 'payment' });
+    const postReceipt = jest.fn().mockResolvedValue({ id: 'receipt' });
+    Object.assign(service, {
+      findLatestInvoice: jest.fn().mockResolvedValue(invoice),
+      financeCommandService: { recordManualPayment, postReceipt },
+      dataSource: {
+        transaction: (work: (m: typeof manager) => Promise<void>) =>
+          work(manager),
+      },
+    });
+
+    await service.autoRecordCashPayment(
+      user.companyId,
+      quotation,
+      user,
+      source,
+    );
+
+    expect(recordManualPayment).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({ invoice_id: invoice.id }),
+      manager,
+    );
+    expect(postReceipt).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({
+        invoice_id: invoice.id,
+        payment_transaction_id: 'payment',
+      }),
+      manager,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+});

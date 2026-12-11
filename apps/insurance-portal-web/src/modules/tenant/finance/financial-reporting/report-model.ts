@@ -28,6 +28,7 @@ export interface ReportingWorkspace {
   currency: string;
   presentationCurrencies?: string[];
   timezone: string;
+  mappingDefaults?: { basis: string; effective: string };
   visibility: { dimension: string; values: string[] } | null;
   accounts: (AccountMapping & { name: string; type: string })[];
   dimensions: { code: string; label: string; options?: Choice[] }[];

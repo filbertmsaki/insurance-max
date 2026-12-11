@@ -278,6 +278,8 @@ export function template(
 export function suggestMapping(
   a: FinanceChartProposal['accounts'][number],
   cash: ReadonlySet<string> = new Set(),
+  roles: readonly string[] = [],
+  insuranceMeasurement = false,
 ): AccountMapping {
   const section = (
     {
@@ -288,9 +290,44 @@ export function suggestMapping(
       EXPENSE: 'OPERATING_EXPENSE',
     } as const
   )[a.type];
+  const anyRole = (roleCodes: readonly string[]) =>
+    roleCodes.some((code) => roles.includes(code));
+  let classified: AccountMapping['section'] = section;
+  let supporting: AccountMapping['supporting'];
+  if (a.type === 'ASSET') {
+    if (cash.has(a.code)) classified = 'CASH';
+    else if (anyRole(['AR'])) supporting = 'receivables';
+    else if (anyRole(['FIXED_ASSET_COST', 'ACCUMULATED_DEPRECIATION']))
+      supporting = 'assets';
+    else if (insuranceMeasurement && anyRole(['INSURANCE_CONTRACT_ASSET']))
+      classified = 'CONTRACT_ASSET';
+    else if (insuranceMeasurement && anyRole(['REINSURANCE_CONTRACT_ASSET']))
+      classified = 'REINSURANCE_ASSET';
+  } else if (a.type === 'LIABILITY') {
+    if (insuranceMeasurement && anyRole(['LRC', 'LIC']))
+      classified = 'CONTRACT_LIABILITY';
+    else if (anyRole(['TRADE_AP'])) supporting = 'payables';
+    else if (
+      insuranceMeasurement &&
+      anyRole(['REINSURANCE_CONTRACT_LIABILITY'])
+    )
+      classified = 'REINSURANCE_LIABILITY';
+  } else if (a.type === 'EQUITY') {
+    if (anyRole(['RETAINED'])) classified = 'RETAINED';
+  } else if (insuranceMeasurement) {
+    if (anyRole(['INSURANCE_FINANCE_INCOME', 'INSURANCE_FINANCE_EXPENSE']))
+      classified = 'INSURANCE_FINANCE';
+    else if (a.type === 'INCOME' && anyRole(['INSURANCE_REVENUE']))
+      classified = 'INSURANCE_REVENUE';
+    else if (a.type === 'EXPENSE' && anyRole(['SERVICE_COST']))
+      classified = 'INSURANCE_EXPENSE';
+    else if (a.type === 'EXPENSE' && anyRole(['REINS_COST']))
+      classified = 'REINSURANCE';
+  }
   return {
     account: a.code,
-    section: cash.has(a.code) && a.type === 'ASSET' ? 'CASH' : section,
+    section: classified,
+    ...(supporting ? { supporting } : {}),
     flow: 'REVIEW',
     tax: 'NONE',
     category: ['INCOME', 'EXPENSE'].includes(a.type) ? 'OPERATING' : '',

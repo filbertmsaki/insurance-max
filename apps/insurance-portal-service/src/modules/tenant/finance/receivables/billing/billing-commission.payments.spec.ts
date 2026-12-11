@@ -23,12 +23,16 @@ describe('Quotation payment transaction scope', () => {
 
   it('combines quotation and tenant scope before pagination and filtering', async () => {
     const { service, qb } = setup();
-    const result = await service.findPaymentTransactions('tenant-a', {
-      quotation_id: 'quotation-a',
-      status: 'SETTLED',
-      page: 2,
-      limit: 10,
-    });
+    const result = await service.findPaymentTransactions(
+      'tenant-a',
+      {
+        quotation_id: 'quotation-a',
+        status: 'SETTLED',
+        page: 2,
+        limit: 10,
+      },
+      { kind: 'COMPANY' },
+    );
     expect(qb.where).toHaveBeenCalledWith('payment.company_id = :companyId', {
       companyId: 'tenant-a',
     });
@@ -46,7 +50,7 @@ describe('Quotation payment transaction scope', () => {
 
   it('retains the unfiltered finance list when no quotation is selected', async () => {
     const { service, qb } = setup();
-    await service.findPaymentTransactions('tenant-a', {});
+    await service.findPaymentTransactions('tenant-a', {}, { kind: 'COMPANY' });
     expect(qb.where).toHaveBeenCalledWith('payment.company_id = :companyId', {
       companyId: 'tenant-a',
     });

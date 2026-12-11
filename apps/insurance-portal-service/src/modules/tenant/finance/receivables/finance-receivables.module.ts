@@ -38,7 +38,7 @@ import { FinanceRefund } from './refunds/entities/finance-refund.entity';
 
 /**
  * Invoices, payment transactions, receipts and allocations, refunds and balances,
- * plus the /tenant/finance and /tenant/billing-commission APIs. FinanceCommandService
+ * plus the /tenant/finance API and the compatibility billing reads. FinanceCommandService
  * is the single write path: it takes the row locks, posts journals through
  * FinanceAccountingModule and projects payments onto quotations and policy
  * transactions inside one database transaction.
@@ -73,13 +73,7 @@ import { FinanceRefund } from './refunds/entities/finance-refund.entity';
       CommissionPaymentItem,
     ]),
   ],
-  controllers: [
-    BillingCommissionController,
-    // FinanceOperationsController (legacy /tenant/billing writes without
-    // locks, journals or quotation projection) is intentionally not
-    // registered. Use FinanceController (/tenant/finance) instead.
-    FinanceController,
-  ],
+  controllers: [BillingCommissionController, FinanceController],
   providers: [
     BillingCommissionService,
     FinanceDashboardService,

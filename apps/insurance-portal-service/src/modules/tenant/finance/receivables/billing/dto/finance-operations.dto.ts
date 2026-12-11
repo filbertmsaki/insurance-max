@@ -18,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { OmitType } from '@nestjs/swagger';
 
 import { PaymentMethod } from '@insurance-max/contracts';
 
@@ -143,6 +144,11 @@ export class RecordPaymentTransactionDto {
   @MaxLength(180)
   idempotency_key: string;
 }
+
+export class RecordInvoicePaymentDto extends OmitType(
+  RecordPaymentTransactionDto,
+  ['invoice_id'],
+) {}
 
 export class PostReceiptDto {
   @IsOptional()

@@ -102,8 +102,8 @@ export function MappingForm({
   load: LoadVersion;
 }) {
   const [accounts, setAccounts] = useState<AccountMapping[]>(w.accounts),
-    [basis, setBasis] = useState(''),
-    [effective, setEffective] = useState(''),
+    [basis, setBasis] = useState(w.mappingDefaults?.basis ?? ''),
+    [effective, setEffective] = useState(w.mappingDefaults?.effective ?? ''),
     [copy, setCopy] = useState('');
   const [requiredNotes, setRequiredNotes] = useState('');
   const modify = (code: string, change: Partial<AccountMapping>) =>

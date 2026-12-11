@@ -42,6 +42,7 @@ import { PdfDocumentActions } from '@/modules/shared/documents/PdfDocumentAction
 import { usePageTitle } from '@/modules/shared/meta/page-title';
 import { InvoiceTaxBreakdown } from '../components/InvoiceTaxBreakdown';
 import { invoiceTaxBreakdown } from '../utils/invoice-tax-breakdown';
+import { useRecordInvoicePayment } from '../use-record-invoice-payment';
 
 const paymentMethods = [
   {
@@ -182,39 +183,11 @@ export function FinanceInvoiceDetailPage() {
     },
   });
 
-  const recordPaymentMutation = useMutation({
-    mutationFn: async () => {
-      const invoice = invoiceQuery.data;
-      if (!invoice) throw new Error('Invoice not loaded');
-
-      const amount = Number(paymentAmount || invoice.balance_amount || 0);
-      const payment = await financeApi.recordManualPayment({
-        invoice_id: invoice.id,
-        customer_id: invoice.customer_id,
-        payment_method: referenceMethod,
-        provider_code: 'MANUAL',
-        payment_reference: paymentReference || `INV-${invoice.invoice_no}`,
-        amount,
-        currency_code: invoice.currency ?? invoice.currency_code ?? 'TZS',
-        payer_name: payerName || partyName(invoice.customer),
-        idempotency_key: createIdempotencyKey('manual-payment'),
-      });
-
-      await financeApi.postReceipt({
-        payment_transaction_id: payment.id,
-        invoice_id: invoice.id,
-        allocation_amount: amount,
-        idempotency_key: createIdempotencyKey('receipt-post'),
-      });
-
-      return payment;
-    },
-    onSuccess: () => {
-      toast.success('Payment transaction, receipt, and allocation posted');
-      setPaymentAmount('');
-      setPaymentReference('');
-      refresh();
-    },
+  const recordPaymentMutation = useRecordInvoicePayment(() => {
+    toast.success('Payment recorded and receipt allocated to the invoice');
+    setPaymentAmount('');
+    setPaymentReference('');
+    refresh();
   });
 
   if (invoiceQuery.isLoading) {
@@ -517,7 +490,16 @@ export function FinanceInvoiceDetailPage() {
                       paymentMethod,
                     ) && (
                       <Button
-                        onClick={() => recordPaymentMutation.mutate()}
+                        onClick={() =>
+                          recordPaymentMutation.mutate({
+                            invoice,
+                            method: referenceMethod,
+                            amount: paymentAmount,
+                            reference:
+                              paymentReference || `INV-${invoice.invoice_no}`,
+                            payerName,
+                          })
+                        }
                         disabled={recordPaymentMutation.isPending}
                       >
                         {recordPaymentMutation.isPending

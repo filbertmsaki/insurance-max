@@ -8,12 +8,16 @@ import { FinanceJournalEntry } from './entities/finance-journal-entry.entity';
 import { FinanceJournalLine } from './entities/finance-journal-line.entity';
 import type { Invoice } from '../../receivables/invoices/entities/invoice.entity';
 import type { Receipt } from '../../receivables/receipts/entities/receipt.entity';
+import type { FinanceOperatingPostingService } from '../general-ledger/finance-operating-posting.service';
 import { FinanceJournalService } from './finance-journal.service';
 
 // B02 characterizes current legacy behavior. These fixtures do not approve
 // recognition, tax, functional currency or account-mapping policies. Repository
 // doubles cannot establish database atomicity, concurrent uniqueness or bank cash.
-function journalHarness(bookDate?: string) {
+function journalHarness(
+  bookDate?: string,
+  operating?: FinanceOperatingPostingService,
+) {
   const invoice = Object.freeze({
     id: 'invoice-a',
     company_id: 'company-a',
@@ -105,6 +109,7 @@ function journalHarness(bookDate?: string) {
     { hashDefinition } as unknown as ProductDefinitionHashService,
     // Synthetic posting-vector fixture only; real policy eligibility is tested separately.
     { requireEligible: async () => bookDate },
+    operating,
   );
 
   return {
@@ -168,6 +173,34 @@ describe('FinanceJournalService legacy characterization (B02)', () => {
     expect(h.entries.save).toHaveBeenCalledWith(
       expect.objectContaining({ journal_date: '2026-11-25' }),
     );
+  });
+
+  it('reuses a historical journal when its source event is retried after cutover', async () => {
+    const prepare = jest.fn().mockResolvedValue({ id: 'new-ledger-request' });
+    const assertHistoricalReplay = jest.fn().mockResolvedValue(undefined);
+    h = journalHarness(undefined, {
+      prepare,
+      assertHistoricalReplay,
+    } as unknown as FinanceOperatingPostingService);
+    const historical = {
+      id: 'previous-journal',
+      source_id: h.invoice.id,
+      currency_code: h.invoice.currency,
+      entry_hash: 'fixture-hash',
+    } as FinanceJournalEntry;
+    h.entries.findOne.mockResolvedValue(historical);
+
+    await expect(
+      h.service.postInvoice(h.manager, h.invoice, 'previous-event', 'actor-a'),
+    ).resolves.toBe(historical);
+    expect(assertHistoricalReplay).toHaveBeenCalledWith(
+      h.manager,
+      h.invoice.company_id,
+      'INVOICE',
+      'previous-event',
+    );
+    expect(prepare).not.toHaveBeenCalled();
+    expect(h.entries.save).not.toHaveBeenCalled();
   });
 
   it('FC01 records the legacy invoice vector and source metadata', async () => {

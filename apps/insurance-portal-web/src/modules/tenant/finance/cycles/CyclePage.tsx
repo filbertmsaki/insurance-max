@@ -76,7 +76,11 @@ export function CyclePage({ area }: { area: CycleArea }) {
   return (
     <main className="space-y-4">
       <PageHeader title={CYCLE_MODULES[area][0]} />
-      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
+      {books.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(books.error)}
+        </p>
+      )}
       {books.isLoading && <p role="status">Loading approved books…</p>}
       {active &&
         books.data &&
@@ -128,10 +132,24 @@ function Workspace({
     [error, setError] = useState(''),
     [detail, setDetail] = useState<Row>();
   const [reason, setReason] = useState(''),
-    [period, setPeriod] = useState(''),
     [filing, setFiling] = useState(''),
     [fileEvidence, setFileEvidence] = useState(''),
     [fileDay, setFileDay] = useState(localDay);
+  const period = params.get('period') ?? '';
+  const canCheckPeriod =
+    area === 'closing' &&
+    Array.isArray(book.data?.periods) &&
+    book.data.periods.some((p: Row) => p.id === period);
+  const closeChecks = useQuery({
+    queryKey: ['finance-close-checks', identity, scope.bookId, period],
+    enabled: canCheckPeriod,
+    queryFn: async ({ signal }) =>
+      (
+        await apiClient.get<{
+          checks: { area: string; name: string; issues: string[] }[];
+        }>(path + '/periods/' + period + '/checks', { params: scope, signal })
+      ).data,
+  });
   const read = async (url: string) => {
     setError('');
     try {
@@ -150,7 +168,10 @@ function Workspace({
         input,
         reason: note,
       });
-      await book.refetch();
+      await Promise.all([
+        book.refetch(),
+        ...(canCheckPeriod ? [closeChecks.refetch()] : []),
+      ]);
       setMessage(data.state ?? data.code ?? 'Recorded');
       return true;
     } catch (e) {
@@ -165,7 +186,12 @@ function Workspace({
   const can = (name: string) =>
     permissions.includes('finance-foundation:' + name);
   if (book.isLoading) return <p role="status">Loading finance records…</p>;
-  if (!book.data) return <p role="alert" className="finance-form-error">{getApiErrorMessage(book.error)}</p>;
+  if (!book.data)
+    return (
+      <p role="alert" className="finance-form-error">
+        {getApiErrorMessage(book.error)}
+      </p>
+    );
   const d = book.data;
   return (
     <>
@@ -200,16 +226,47 @@ function Workspace({
             <Select
               label="Accounting period"
               value={period}
-              change={setPeriod}
+              change={(id) =>
+                setParams((current) => {
+                  const next = new URLSearchParams(current);
+                  if (id) next.set('period', id);
+                  else next.delete('period');
+                  return next;
+                })
+              }
               choices={periodChoices(d.periods)}
             />
             <Button
-              disabled={!period}
-              onClick={() => read('/periods/' + period + '/checks')}
+              disabled={!canCheckPeriod || closeChecks.isFetching}
+              onClick={() => closeChecks.refetch()}
             >
-              Check reconciliations
+              Refresh close checks
             </Button>
           </Grid>
+          {closeChecks.isFetching && (
+            <p role="status">Checking balances and reconciliations…</p>
+          )}
+          {closeChecks.error && (
+            <p role="alert">{getApiErrorMessage(closeChecks.error)}</p>
+          )}
+          {closeChecks.data && (
+            <ul className="space-y-3">
+              {closeChecks.data.checks.map((check) => (
+                <li key={check.area} className="rounded-md border p-3">
+                  <p className="font-medium">{check.name}</p>
+                  {check.issues.length ? (
+                    <ul className="list-disc space-y-1 pl-5">
+                      {check.issues.map((issue, index) => (
+                        <li key={index}>{issue}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Clear</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
       )}
       {can('prepare') && kind && (
@@ -233,7 +290,11 @@ function Workspace({
         </Panel>
       )}
       {message && <p role="status">{title(message)}</p>}
-      {error && <p role="alert" className="finance-form-error">{error}</p>}
+      {error && (
+        <p role="alert" className="finance-form-error">
+          {error}
+        </p>
+      )}
       <Registers area={area} view={view} data={d.registers ?? {}} />
       <Panel title="Document register">
         {can('review') || can('release') || can('prepare') ? (
@@ -512,7 +573,10 @@ function Form({
             }
           : CYCLE_ROLES;
       return (
-        <fieldset key={key} className="finance-form-section col-span-full space-y-3">
+        <fieldset
+          key={key}
+          className="finance-form-section col-span-full space-y-3"
+        >
           <legend>Posting roles</legend>
           <Grid>
             {Object.entries(allowed).map(([k, types]) => (
@@ -541,7 +605,10 @@ function Form({
     if (key === 'components') {
       const rows = f.components ?? [{ group: '', component: '' }];
       return (
-        <fieldset key={key} className="finance-form-section col-span-full space-y-3">
+        <fieldset
+          key={key}
+          className="finance-form-section col-span-full space-y-3"
+        >
           <legend>{title(key)}</legend>
           {rows.map((row: Row, i: number) => (
             <Grid key={i}>

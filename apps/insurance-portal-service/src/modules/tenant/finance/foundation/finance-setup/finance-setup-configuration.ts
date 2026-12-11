@@ -1,9 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  INSURER_PREMIUM_POSTING_TEMPLATE,
+  insurerPremiumPostingRules,
+} from '@insurance-max/contracts';
+import {
   FinanceConfigurationInput,
   canonicalFinanceJson,
 } from '../finance-configuration/finance-configuration.types';
-import { setupObject, setupText, setupUuid } from './finance-setup.types';
+import {
+  setupHash,
+  setupObject,
+  setupText,
+  setupUuid,
+} from './finance-setup.types';
 import { validateAllocationRule } from '../../accounting/allocations/finance-branch-allocation';
 import { validateAllocationSchedule } from '../../accounting/allocations/finance-allocation-schedule.types';
 import { MANUAL_BOOKKEEPING_TAX_CATALOGUE } from './finance-setup-tax';
@@ -77,10 +86,11 @@ export function validateSetupConfiguration(input: FinanceConfigurationInput) {
       fail('Tenant, legal entity and book isolation dimensions are required.');
   }
   if (input.kind === 'POSTING_RULES') {
-    if (!Array.isArray(p.rules) || !p.rules.length || p.rules.length > 500)
+    const rules = p.rules;
+    if (!Array.isArray(rules) || !rules.length || rules.length > 500)
       fail('Specify the posting rule inventory.');
     const effects = new Set<string>();
-    for (const rule of p.rules) {
+    for (const rule of rules) {
       if (
         !setupObject(rule) ||
         !setupText(rule.economicEffectKey, 100) ||
@@ -135,6 +145,29 @@ export function validateSetupConfiguration(input: FinanceConfigurationInput) {
         fail('Postable rules need explicit debit and credit role vectors.');
       if (typeof rule.financialPosting !== 'boolean')
         fail('Specify whether each rule has a financial posting.');
+    }
+    const template = p.premiumTemplate;
+    if (template !== undefined) {
+      if (
+        !setupObject(template) ||
+        template.version !== INSURER_PREMIUM_POSTING_TEMPLATE ||
+        !setupUuid(template.chartReleaseId) ||
+        !setupHash(template.chartReleaseHash) ||
+        (template.copiedFrom !== undefined &&
+          (!setupObject(template.copiedFrom) ||
+            !setupUuid(template.copiedFrom.id) ||
+            !setupHash(template.copiedFrom.hash))) ||
+        !setupObject(p.productMapping) ||
+        !insurerPremiumPostingRules.every((preset) =>
+          rules.some(
+            (rule) =>
+              canonicalFinanceJson(rule) === canonicalFinanceJson(preset),
+          ),
+        )
+      )
+        fail(
+          'Use the exact chart, product mapping, and rules from the premium posting template.',
+        );
     }
   }
   if (input.kind === 'TAX_RULES') {

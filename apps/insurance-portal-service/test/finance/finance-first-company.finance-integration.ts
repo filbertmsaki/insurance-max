@@ -1,6 +1,7 @@
 import { FinanceLedgerPeriodAndBalances1799200000000 } from '../../src/database/migrations/1799200000000-FinanceLedgerPeriodAndBalances';
 import { FinanceLedgerCompletion1799100000000 } from '../../src/database/migrations/1799100000000-FinanceLedgerCompletion';
 import { FinanceGeneralLedgerWorkflows1799000000000 } from '../../src/database/migrations/1799000000000-FinanceGeneralLedgerWorkflows';
+import { PreserveJournalSourceOwnership1801600000000 } from '../../src/database/migrations/1801600000000-PreserveJournalSourceOwnership';
 import {
   readNativeMovement,
   nativeComponents,
@@ -27,32 +28,54 @@ import { FINANCE_DOCUMENT_TYPES } from '@insurance-max/contracts';
 import { withNewCompany } from '../support/finance-new-company-session';
 import { rehearseFinanceRestore } from '../support/finance-restore-rehearsal';
 import { approveTestBook } from '../support/finance-approved-book';
+import type { DataSource } from 'typeorm';
+import { inventory } from '../../../../scripts/finance-gl-inventory.cjs';
+
+async function releasePreflight(db: DataSource, company: string) {
+  const runner = db.createQueryRunner();
+  try {
+    return await inventory(
+      {
+        query: async (sql: string, parameters?: unknown[]) => ({
+          rows: (await runner.query(sql, parameters, true)).records,
+        }),
+      },
+      company,
+      { requireFiscal: true },
+    );
+  } finally {
+    await runner.release();
+  }
+}
 
 describe('FIN-01 first company through first live journals', () => {
   it(
     'activates a standard TZS manual book from a single confirmed package',
     () =>
       withNewCompany(
-        async ({ db, company, call, checker, document, today, until }) => {
+        async ({
+          db,
+          company,
+          call,
+          branchRead,
+          checker,
+          document,
+          today,
+          until,
+        }) => {
+          expect(await releasePreflight(db, company)).toMatchObject({
+            status: 'BLOCKED',
+            bookId: null,
+            blockers: ['Approve and activate a primary operating book.'],
+          });
           const [branch] = await db.query(
             "SELECT id FROM branches WHERE company_id=$1 AND code='HQ' AND status='active' AND deleted_at IS NULL",
             [company],
           );
-          const [category] = await db.query(
-            "INSERT INTO insurance_categories(company_id,code,name) VALUES($1,'PROPERTY','Property') RETURNING id",
-            [company],
-          );
-          const [product] = await db.query(
-            "INSERT INTO insurance_products(company_id,category_id,product_code,product_name,lifecycle_status) VALUES($1,$2,'PROP','Property','ACTIVE') RETURNING id",
-            [company, category.id],
-          );
-          const [version] = await db.query(
-            "INSERT INTO insurance_product_versions(company_id,product_id,version_number,status,product_name,business_line,effective_from,effective_to,definition_hash) VALUES($1,$2,1,'PUBLISHED','Property','GENERAL',$3,$4,$5) RETURNING id",
-            [company, product.id, today, until, document.hash],
-          );
           await db.query(
-            'UPDATE insurance_products SET current_version_id=$1 WHERE id=$2',
-            [version.id, product.id],
+            `INSERT INTO company_regulatory_profiles(company_id,financial_year_start_month,levy_rate)
+             VALUES($1,7,0) ON CONFLICT(company_id) DO UPDATE SET financial_year_start_month=7`,
+            [company],
           );
           const book = await call(checker, 'setup/onboarding', {
             bookCode: 'PRIMARY',
@@ -70,9 +93,12 @@ describe('FIN-01 first company through first live journals', () => {
           };
           const query = new URLSearchParams(scope).toString();
           const options = await call(checker, 'setup/standard?' + query);
-          expect(options.available).toBe(true);
+          expect(options).toMatchObject({
+            available: true,
+            defaultYearEndMonth: 6,
+          });
           const input = {
-            yearEndMonth: 12,
+            yearEndMonth: options.defaultYearEndMonth,
             branchId: branch.id,
             legalDocuments: Object.fromEntries(
               options.legalPurposes.map((purpose: string) => [
@@ -93,9 +119,21 @@ describe('FIN-01 first company through first live journals', () => {
             input,
           });
           expect(preview.issues).toEqual([]);
-          expect(preview.products).toEqual([
-            { code: 'PROP', name: 'Property' },
-          ]);
+          expect(preview.products).toEqual([]);
+          await db.query(
+            'UPDATE company_regulatory_profiles SET financial_year_start_month=8 WHERE company_id=$1',
+            [company],
+          );
+          await call(
+            checker,
+            'setup/standard/activate',
+            { scope, input, confirmHash: preview.confirmHash },
+            409,
+          );
+          await db.query(
+            'UPDATE company_regulatory_profiles SET financial_year_start_month=7 WHERE company_id=$1',
+            [company],
+          );
           await call(
             checker,
             'setup/standard/activate',
@@ -107,6 +145,14 @@ describe('FIN-01 first company through first live journals', () => {
             [book.bookId],
           );
           expect(count).toBe(0);
+          const [category] = await db.query(
+            "INSERT INTO insurance_categories(company_id,code,name) VALUES($1,'PROPERTY','Property') RETURNING id",
+            [company],
+          );
+          await db.query(
+            "INSERT INTO insurance_products(company_id,category_id,product_code,product_name,lifecycle_status) VALUES($1,$2,'PROP','Property','ACTIVE')",
+            [company, category.id],
+          );
           const active = await call(checker, 'setup/standard/activate', {
             scope,
             input,
@@ -129,6 +175,18 @@ describe('FIN-01 first company through first live journals', () => {
           const { readiness } = await call(checker, 'foundation/gl?' + query);
           expect(readiness.blockers).toEqual([]);
           expect(readiness.deployment.action).toBe('ENABLE');
+          expect(readiness.manualOnly).toBe(true);
+          expect(readiness.missingNative).toContain('INVOICE');
+          expect(
+            (await call(checker, 'setup?' + query)).operating.readiness,
+          ).toMatchObject({
+            journals: { state: 'READY' },
+            invoicing: { state: 'ACTION_REQUIRED' },
+          });
+          expect(await call(checker, 'manual-invoice/options')).toMatchObject({
+            ready: false,
+            message: expect.stringContaining('invoice posting rules'),
+          });
           const reason = 'Approved manual voucher acceptance';
           const voucher = await call(checker, 'foundation/gl/vouchers', {
             scope,
@@ -171,6 +229,203 @@ describe('FIN-01 first company through first live journals', () => {
             [posted.journalId, book.bookId],
           );
           expect(mode).toBe('LIVE');
+          const reader = db.createQueryRunner();
+          try {
+            const { inventory } = jest.requireActual(
+              '../../../../scripts/finance-gl-inventory.cjs',
+            );
+            const report = await inventory(
+              {
+                query: async (sql: string, params?: unknown[]) => ({
+                  rows: await reader.query(sql, params),
+                }),
+              },
+              company,
+            );
+            expect(report.companies).toEqual([
+              expect.objectContaining({
+                id: company,
+                historicalJournalTotals: [],
+                reviewedOpening: expect.objectContaining({
+                  date: today,
+                  currency: 'TZS',
+                }),
+                ledgerControlTotals: expect.arrayContaining([
+                  expect.objectContaining({
+                    currency: 'TZS',
+                    branch: branch.id,
+                    journals: '1',
+                    debit: '100.000000000000',
+                    credit: '0.000000000000',
+                  }),
+                  expect.objectContaining({
+                    currency: 'TZS',
+                    branch: branch.id,
+                    journals: '1',
+                    debit: '0.000000000000',
+                    credit: '100.000000000000',
+                  }),
+                ]),
+              }),
+            ]);
+          } finally {
+            await reader.release();
+          }
+          const [source] = await db.query(
+            'SELECT source_type,source_id,source_event_id FROM finance_operating_postings WHERE book_id=$1 AND candidate_id=$2',
+            [book.bookId, voucher.id],
+          );
+          await expect(
+            db.query(
+              `INSERT INTO finance_journal_entries(company_id,journal_no,journal_date,source_type,source_id,source_event_id,description,currency_code,entry_hash)
+             VALUES($1,'DUPLICATE',$2,$3,$4,$5,'Duplicate posting','TZS',$6)`,
+              [
+                company,
+                today,
+                source.source_type,
+                source.source_id,
+                source.source_event_id,
+                'a'.repeat(64),
+              ],
+            ),
+          ).rejects.toMatchObject({
+            code: '23505',
+            constraint: 'finance_journal_source_ownership_pkey',
+          });
+          await expect(
+            db.query(
+              `INSERT INTO finance_journal_entries(company_id,journal_no,journal_date,source_type,source_id,source_event_id,description,currency_code,entry_hash)
+               VALUES($1,'OUTDATED-WRITER',$2,'INVOICE',$3,$4,'Entry attempted through the previous writer','TZS',$5)`,
+              [company, today, randomUUID(), randomUUID(), 'a'.repeat(64)],
+            ),
+          ).rejects.toMatchObject({ code: '23514' });
+          const historical = await db.transaction(async (m) => {
+            // Simulate a journal already present before the current posting period.
+            await m.query(
+              'ALTER TABLE finance_journal_entries DISABLE TRIGGER fin01_operating_guard',
+            );
+            const [entry] = await m.query(
+              `INSERT INTO finance_journal_entries(company_id,journal_no,journal_date,source_type,source_id,source_event_id,description,currency_code,entry_hash)
+               VALUES($1,'HISTORICAL',$2::date-1,'INVOICE',$3,$4,'Historical journal kept for audit','TZS',$5) RETURNING id`,
+              [company, today, randomUUID(), randomUUID(), 'b'.repeat(64)],
+            );
+            const accounts = await m.query(
+              `INSERT INTO finance_accounts(company_id,account_code,account_name,account_type)
+               VALUES($1,'OLD-BANK','Historical bank','ASSET'),($1,'OLD-EQUITY','Historical equity','EQUITY') RETURNING id`,
+              [company],
+            );
+            await m.query(
+              `INSERT INTO finance_journal_lines(journal_entry_id,account_id,debit,credit,dimensions)
+               VALUES($1,$2,'20.1250','0',$4),($1,$3,'0','20.1250',$4)`,
+              [entry.id, accounts[0].id, accounts[1].id, { BRANCH: branch.id }],
+            );
+            await m.query('SET CONSTRAINTS ALL IMMEDIATE');
+            await m.query(
+              'ALTER TABLE finance_journal_entries ENABLE TRIGGER fin01_operating_guard',
+            );
+            return entry.id;
+          });
+          const archivePath = 'setup/operating/historical-journals';
+          const archive = await call(checker, archivePath + '?' + query);
+          expect(archive).toMatchObject({
+            remaining: 1,
+            archived: 0,
+            requiresReview: 0,
+            opening: { date: today },
+          });
+          const request = {
+            scope,
+            openingId: archive.opening.id,
+            openingHash: archive.opening.hash,
+            reason:
+              'Preserve the historical journal with the reviewed opening balance.',
+          };
+          await call(
+            checker,
+            archivePath,
+            { ...request, openingHash: 'f'.repeat(64) },
+            409,
+          );
+          expect(await call(checker, archivePath, request)).toEqual({
+            archivedThisBatch: 1,
+            remaining: 0,
+          });
+          expect(await call(checker, archivePath, request)).toEqual({
+            archivedThisBatch: 0,
+            remaining: 0,
+          });
+          const [saved] = await db.query(
+            'SELECT original_id,book_id,opening_id,journal FROM finance_historical_journal_archive WHERE original_id=$1',
+            [historical],
+          );
+          expect(saved).toMatchObject({
+            original_id: historical,
+            book_id: book.bookId,
+            opening_id: archive.opening.id,
+            journal: {
+              id: historical,
+              lines: expect.arrayContaining([
+                expect.objectContaining({ debit: '20.1250', credit: '0.0000' }),
+                expect.objectContaining({ debit: '0.0000', credit: '20.1250' }),
+              ]),
+            },
+          });
+          const journalPath = 'journals/' + historical;
+          const outsideBranch = randomUUID();
+          expect(await branchRead(branch.id, journalPath)).toMatchObject({
+            id: historical,
+          });
+          await branchRead(outsideBranch, journalPath, 404);
+          expect(await branchRead(branch.id, 'journals?page=1')).toMatchObject({
+            data: [expect.objectContaining({ id: historical })],
+            meta: { totalItems: 1 },
+          });
+          expect(
+            await branchRead(outsideBranch, 'journals?page=1'),
+          ).toMatchObject({
+            data: [],
+            meta: { totalItems: 0 },
+          });
+          await branchRead(branch.id, 'reconciliation-batches?page=1', 403);
+          expect(await releasePreflight(db, company)).toMatchObject({
+            status: 'BLOCKED',
+            bookId: book.bookId,
+            fiscal: { accepted: 0, failed: 0 },
+            blockers: expect.arrayContaining([
+              'Approve the operating release for automated insurance, receivables and cash posting.',
+              'Record a verified fiscal provider acknowledgement for this book after opening.',
+            ]),
+          });
+          const [balance] = await db.query(
+            "SELECT count(*)::int AS journals FROM finance_foundation_journals WHERE book_id=$1 AND mode='LIVE'",
+            [book.bookId],
+          );
+          expect(balance.journals).toBe(1);
+          await db.transaction(async (m) => {
+            const migration = new PreserveJournalSourceOwnership1801600000000();
+            await migration.down(m.queryRunner!);
+            await migration.up(m.queryRunner!);
+            expect(
+              await m.query(
+                `SELECT writer,historical_journal_id,candidate_id,posted_journal_id
+               FROM finance_journal_source_trace WHERE company_id=$1 ORDER BY writer`,
+                [company],
+              ),
+            ).toEqual([
+              {
+                writer: 'HISTORICAL',
+                historical_journal_id: historical,
+                candidate_id: null,
+                posted_journal_id: null,
+              },
+              {
+                writer: 'LEDGER',
+                historical_journal_id: null,
+                candidate_id: voucher.id,
+                posted_journal_id: posted.journalId,
+              },
+            ]);
+          });
         },
         true,
         false,
@@ -181,7 +436,7 @@ describe('FIN-01 first company through first live journals', () => {
   );
 
   it(
-    'allows one appointed insurer administrator to release a book and approve premium journals',
+    'prepares an insurer premium posting draft and posts approved premium cash',
     () =>
       withNewCompany(
         async (session) => {
@@ -200,6 +455,7 @@ describe('FIN-01 first company through first live journals', () => {
           const book = await approveTestBook(session, {
             profile: 'INSURER',
             singleUserReview: true,
+            usePremiumPostingTemplate: true,
           });
           expect(
             (await call(checker, 'setup?' + book.query)).viewerIdentity,
@@ -223,6 +479,13 @@ describe('FIN-01 first company through first live journals', () => {
               ),
             },
           });
+          expect(
+            (await call(checker, 'setup?' + book.query)).operating.readiness,
+          ).toMatchObject({
+            premiumBilling: { state: 'READY' },
+            collections: { state: 'READY' },
+            collectionFunding: { state: 'ACTION_REQUIRED' },
+          });
           await exerciseInsurerPremium({
             ...session,
             ...book,
@@ -243,6 +506,15 @@ describe('FIN-01 first company through first live journals', () => {
               payer_name: 'Customer One',
             },
             receiptInput: { allocation_amount: 100 },
+          });
+          expect(await releasePreflight(db, company)).toMatchObject({
+            status: 'BLOCKED',
+            bookId: book.scope.bookId,
+            fiscal: { accepted: 0, failed: 0 },
+            measurement: { posted: expect.any(Number) },
+            blockers: expect.arrayContaining([
+              'Record a verified fiscal provider acknowledgement for this book after opening.',
+            ]),
           });
         },
         true,
@@ -485,8 +757,29 @@ describe('FIN-01 first company through first live journals', () => {
             payer_name: 'Customer One',
             idempotency_key: 'first-payment',
           };
+          const { invoice_id, ...paymentDetails } = paymentInput;
+          await branchPost(
+            branches[1].id,
+            'invoices/' + invoice_id + '/payments/manual',
+            paymentDetails,
+            404,
+            maker,
+          );
+          await branchPost(
+            branches[1].id,
+            'payment-transactions/manual',
+            paymentInput,
+            404,
+            maker,
+          );
           const [payment, paymentRetry] = await Promise.all([
-            call(maker, 'payment-transactions/manual', paymentInput),
+            branchPost(
+              branches[0].id,
+              'payment-transactions/manual',
+              paymentInput,
+              undefined,
+              maker,
+            ),
             call(maker, 'payment-transactions/manual', paymentInput),
           ]);
           expect(paymentRetry.id).toBe(payment.id);
@@ -496,12 +789,47 @@ describe('FIN-01 first company through first live journals', () => {
             allocation_amount: 100,
             idempotency_key: 'first-receipt',
           };
+          await branchPost(
+            branches[1].id,
+            'receipts/post',
+            receiptInput,
+            404,
+            maker,
+          );
           const receipts = await Promise.all([
-            call(maker, 'receipts/post', receiptInput),
+            branchPost(
+              branches[0].id,
+              'receipts/post',
+              receiptInput,
+              undefined,
+              maker,
+            ),
             call(maker, 'receipts/post', receiptInput),
           ]);
           expect(receipts[0].id).toBe(receipts[1].id);
           expect(receipts[0].accounting_status).toBe('AWAITING_APPROVAL');
+          for (const [route, id] of [
+            ['invoices', invoice],
+            ['payment-transactions', payment.id],
+            ['receipts', receipts[0].id],
+          ]) {
+            expect(
+              await branchRead(branches[0].id, route + '/' + id),
+            ).toMatchObject({ id });
+            await branchRead(branches[1].id, route + '/' + id, 404);
+            expect(
+              await branchRead(branches[0].id, route + '?page=1'),
+            ).toMatchObject({
+              data: [expect.objectContaining({ id })],
+              meta: { totalItems: 1 },
+            });
+            expect(
+              await branchRead(branches[1].id, route + '?page=1'),
+            ).toMatchObject({
+              data: [],
+              meta: { totalItems: 0 },
+            });
+          }
           expect(
             await db.query(
               'SELECT 1 FROM receipt_allocations WHERE receipt_id=$1 AND invoice_id=$2',
@@ -678,6 +1006,14 @@ describe('FIN-01 first company through first live journals', () => {
                 contextHash: contextPin.contextHash,
                 feeInput,
               });
+              if (insurer) {
+                expect(await releasePreflight(db, company)).toMatchObject({
+                  fiscal: { accepted: 0, failed: 0 },
+                  blockers: expect.arrayContaining([
+                    'Record a verified fiscal provider acknowledgement for this book after opening.',
+                  ]),
+                });
+              }
               if (!insurer) await rehearseFinanceRestore(db);
               return;
             }
@@ -727,6 +1063,12 @@ describe('FIN-01 first company through first live journals', () => {
                 document,
                 branches,
                 company,
+              });
+              expect(await releasePreflight(db, company)).toMatchObject({
+                statementMapping: {
+                  id: expect.any(String),
+                  hash: expect.any(String),
+                },
               });
               return;
             }

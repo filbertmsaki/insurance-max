@@ -23,6 +23,32 @@ interface Ack {
 const sign = (secret: Buffer | string, raw: string) =>
   createHmac('sha256', secret).update(raw).digest('hex');
 
+export async function approvedFiscalConnection(
+  m: EntityManager,
+  book: string,
+  company: string,
+) {
+  const [configured] = await m.query(
+    "SELECT alias,state FROM finance_exchange_channels WHERE book_id=$1 AND purpose='FISCAL' AND state IN ('ACTIVE','SUSPENDED') ORDER BY (state='ACTIVE') DESC, id LIMIT 1",
+    [book],
+  );
+  const connection = configured
+    ? configured.state === 'ACTIVE' && connector(configured.alias, company)
+    : {
+        url: process.env.FINANCE_FISCAL_PROVIDER_URL,
+        secret: process.env.FINANCE_FISCAL_PROVIDER_SECRET,
+      };
+  if (
+    !connection ||
+    !connection.url ||
+    !connection.secret ||
+    !URL.canParse(connection.url)
+  )
+    return null;
+  if (new URL(connection.url).protocol !== 'https:') return null;
+  return { url: connection.url, secret: connection.secret };
+}
+
 export class FiscalSandbox {
   private readonly credential = randomBytes(32);
   issue(d: Envelope): Ack {
@@ -68,24 +94,16 @@ export class FiscalDeliveryService {
           );
         ack = this.sandbox.issue(d);
       } else {
-        const [configured] = await m.query(
-          "SELECT alias,state FROM finance_exchange_channels WHERE book_id=$1 AND purpose='FISCAL' AND state IN ('ACTIVE','SUSPENDED') ORDER BY (state='ACTIVE') DESC, id LIMIT 1",
-          [book],
+        const connection = await approvedFiscalConnection(
+          m,
+          book,
+          d.company_id,
         );
-        const connection =
-          configured?.state === 'ACTIVE'
-            ? connector(configured.alias, d.company_id)
-            : null;
-        const url = configured
-          ? connection?.url
-          : process.env.FINANCE_FISCAL_PROVIDER_URL;
-        const secret = configured
-          ? connection?.secret
-          : process.env.FINANCE_FISCAL_PROVIDER_SECRET;
-        if (!url || !secret || new URL(url).protocol !== 'https:')
+        if (!connection)
           throw Error(
             'Configure the approved fiscal gateway HTTPS address and secret-store credential.',
           );
+        const { url, secret } = connection;
         const body = canonicalFinanceJson({
           id: d.id,
           companyId: d.company_id,

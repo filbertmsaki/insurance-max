@@ -112,6 +112,20 @@ type GuidedKind = Extract<
   'OPENING' | 'B45_ACCEPTANCE' | 'RELEASE'
 >;
 const signedBalance = /^-?(?:0|[1-9]\d{0,25})(?:\.\d{1,12})?$/;
+const rehearsalOpening = z.object({
+  mode: z.literal('VALIDATION'),
+  contextHash: z.string(),
+  date: z.string(),
+  balances: z.array(
+    z.object({
+      accountCode: z.string(),
+      signedBalance: z.string().regex(signedBalance),
+    }),
+  ),
+  sourceReference: z.string().min(1),
+  sourceEvidenceHash: z.string(),
+  explicitZeroReason: z.string().nullable(),
+});
 
 function openingTotal(amounts: string[], scale: number) {
   let total = 0n;
@@ -207,9 +221,10 @@ export function GuidedLedgerDraft({
         (await setupApi.configuration(scope, chart!, signal)).payload,
       ),
   });
+  const copyingRehearsal = kind === 'OPENING' && mode === 'LIVE';
   const openingList = useQuery({
     queryKey: [...key, 'OPENING'],
-    enabled: kind !== 'OPENING' && !!context,
+    enabled: (kind !== 'OPENING' || copyingRehearsal) && !!context,
     queryFn: ({ signal }) =>
       foundationReadApi.documents(scope, 'OPENING', signal),
   });
@@ -217,14 +232,15 @@ export function GuidedLedgerDraft({
     (doc) =>
       doc.state === 'REVIEWED' &&
       doc.parent_id === context?.id &&
-      doc.mode === (kind === 'RELEASE' ? 'LIVE' : 'VALIDATION'),
+      doc.mode === (kind === 'RELEASE' ? 'LIVE' : 'VALIDATION') &&
+      (!copyingRehearsal || doc.document_key === from),
   );
   const opening =
     openings.find((doc) => doc.id === openingId) ??
     (openings.length === 1 ? openings[0] : undefined);
   const openingDetail = useQuery({
     queryKey: [...key, 'detail', opening?.id, opening?.subject_hash],
-    enabled: kind === 'RELEASE' && !!opening,
+    enabled: (kind === 'RELEASE' || copyingRehearsal) && !!opening,
     queryFn: ({ signal }) =>
       foundationReadApi.document(scope, opening!, signal),
   });
@@ -247,6 +263,48 @@ export function GuidedLedgerDraft({
       foundationReadApi.document(scope, acceptance!, signal),
   });
   const chartKey = chart?.id ?? '';
+  const rehearsal = rehearsalOpening.safeParse(openingDetail.data?.payload);
+  const rehearsalEvidence = documents.find(
+    (doc) =>
+      rehearsal.success &&
+      doc.sha256_hash === rehearsal.data.sourceEvidenceHash,
+  );
+  const canCopy = !!(
+    copyingRehearsal &&
+    rehearsalEvidence &&
+    rehearsal.success &&
+    rehearsal.data.contextHash === context?.subject_hash &&
+    rehearsal.data.date === from &&
+    accounts.data?.length === rehearsal.data.balances.length &&
+    accounts.data.every((account) =>
+      rehearsal.data.balances.some(
+        (balance) => balance.accountCode === account.code,
+      ),
+    )
+  );
+  function copyRehearsal() {
+    if (!canCopy || !rehearsal.success || !rehearsalEvidence) return;
+    const { balances, explicitZeroReason, sourceReference } = rehearsal.data;
+    const zero = balances.every(
+      ({ signedBalance }) => !/[1-9]/.test(signedBalance),
+    );
+    setBalanceSource(zero ? 'ZERO' : 'EXISTING');
+    setAmounts((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        balances.map(({ accountCode, signedBalance }) => [
+          chartKey + '/' + accountCode,
+          signedBalance,
+        ]),
+      ),
+    }));
+    setEvidence(rehearsalEvidence.version_id);
+    setReference(sourceReference);
+    setZeroReason(explicitZeroReason ?? '');
+    setImportMessage(
+      'Copied the reviewed rehearsal balances and evidence for your review.',
+    );
+  }
   const balanceRows = (accounts.data ?? []).map((account) => ({
     accountCode: account.code,
     signedBalance:
@@ -506,6 +564,29 @@ export function GuidedLedgerDraft({
               <option value="LIVE">Live opening</option>
             </NativeSelect>
           </label>
+          {copyingRehearsal && openings.length > 0 && (
+            <div className="space-y-2">
+              <DocumentPicker
+                label="Reviewed rehearsal opening for this date"
+                rows={openings}
+                value={opening?.id ?? ''}
+                onChange={setOpening}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canCopy}
+                onClick={copyRehearsal}
+              >
+                Copy reviewed balances and evidence
+              </Button>
+              {rehearsal.success && !rehearsalEvidence && (
+                <p role="status">
+                  The supporting reconciliation document is unavailable.
+                </p>
+              )}
+            </div>
+          )}
           <label className="finance-field">
             Opening balances
             <NativeSelect
@@ -536,21 +617,39 @@ export function GuidedLedgerDraft({
           ) : (
             <>
               {accounts.data?.length ? (
-                <label className="finance-field">
-                  Import opening balances (CSV)
-                  <Input
-                    type="file"
-                    accept=".csv,text/csv"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (file) void importBalances(file);
-                      event.target.value = '';
-                    }}
-                  />
-                  <span>Use the columns account_code and signed_balance.</span>
-                </label>
+                <div className="space-y-2">
+                  <a
+                    className="underline"
+                    download="opening-balances.csv"
+                    href={
+                      'data:text/csv;charset=utf-8,' +
+                      encodeURIComponent(
+                        [
+                          'account_code,signed_balance',
+                          ...accounts.data.map(({ code }) => code + ','),
+                        ].join('\r\n'),
+                      )
+                    }
+                  >
+                    Download a CSV with the posting accounts
+                  </a>
+                  <label className="finance-field">
+                    Import opening balances (CSV)
+                    <Input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void importBalances(file);
+                        event.target.value = '';
+                      }}
+                    />
+                    <span>
+                      Use the columns account_code and signed_balance.
+                    </span>
+                  </label>
+                </div>
               ) : null}
-              {importMessage && <p role="status">{importMessage}</p>}
               <fieldset className="max-h-80 overflow-auto rounded border p-3">
                 <legend>
                   Enter debits as positive and credits as negative. Enter 0 for
@@ -577,6 +676,7 @@ export function GuidedLedgerDraft({
               </fieldset>
             </>
           )}
+          {importMessage && <p role="status">{importMessage}</p>}
           {balanceIssue && balanceRows.every((row) => row.signedBalance) && (
             <p role="status" className="finance-form-error">
               {balanceIssue}

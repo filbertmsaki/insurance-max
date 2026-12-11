@@ -85,7 +85,7 @@ export interface ManualInvoiceCustomer {
   label: string;
 }
 type ManualInvoiceOptions =
-  | { ready: false }
+  | { ready: false; message?: string }
   | {
       ready: true;
       currency: string;
@@ -194,24 +194,26 @@ export const financeApi = {
         `/tenant/finance/payment-transactions/${id}`,
       )
       .then((r) => r.data),
-  recordManualPayment: (data: {
-    invoice_id?: string;
-    customer_id?: string;
-    payment_method: string;
-    provider_code: string;
-    provider_transaction_id?: string;
-    payment_reference: string;
-    amount: number;
-    currency_code: string;
-    exchange_rate?: number;
-    payer_name: string;
-    payer_phone?: string;
-    payer_email?: string;
-    idempotency_key: string;
-  }) =>
+  recordInvoicePayment: (
+    invoiceId: string,
+    data: {
+      customer_id?: string;
+      payment_method: string;
+      provider_code: string;
+      provider_transaction_id?: string;
+      payment_reference: string;
+      amount: string;
+      currency_code: string;
+      exchange_rate?: number;
+      payer_name: string;
+      payer_phone?: string;
+      payer_email?: string;
+      idempotency_key: string;
+    },
+  ) =>
     apiClient
-      .post<FinancePaymentTransaction>(
-        '/tenant/finance/payment-transactions/manual',
+      .post<FinanceReceipt>(
+        `/tenant/finance/invoices/${invoiceId}/payments/manual`,
         data,
       )
       .then((r) => r.data),

@@ -143,11 +143,15 @@ function ManualInvoiceForm() {
       ) : options.isPending ? (
         <p role="status">Loading invoice settings…</p>
       ) : options.error ? (
-        <p role="alert" className="finance-form-error">{getApiErrorMessage(options.error)}</p>
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(options.error)}
+        </p>
       ) : !book ? (
         <div role="status">
           <p>
-            Activate the primary accounting book before creating an invoice.
+            {options.data?.ready === false && options.data.message
+              ? options.data.message
+              : 'Activate the primary accounting book before creating an invoice.'}
           </p>
           {user?.permissions.includes('finance-foundation:read') && (
             <Link to="/apps/finance/setup" className="text-primary underline">
@@ -196,7 +200,9 @@ function ManualInvoiceForm() {
                   />
                 </label>
                 {customers.error && (
-                  <p role="alert" className="finance-form-error">{getApiErrorMessage(customers.error)}</p>
+                  <p role="alert" className="finance-form-error">
+                    {getApiErrorMessage(customers.error)}
+                  </p>
                 )}
                 {term === search.trim() &&
                   term.length >= 2 &&
@@ -319,7 +325,11 @@ function ManualInvoiceForm() {
             <p className="finance-form-section font-semibold tabular-nums">
               Total {currency} {amountLabel(total.toFixed(scale))}
             </p>
-            {save.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(save.error)}</p>}
+            {save.error && (
+              <p role="alert" className="finance-form-error">
+                {getApiErrorMessage(save.error)}
+              </p>
+            )}
             <Button type="submit" disabled={!valid || save.isPending}>
               {save.isPending ? 'Saving…' : 'Save draft invoice'}
             </Button>

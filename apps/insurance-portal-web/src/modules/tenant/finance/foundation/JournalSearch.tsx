@@ -13,13 +13,15 @@ import { NativeSelect } from '@/components/ui/native-select';
 export function JournalSearchPanel({
   scope,
   identity,
+  initialMode = 'VALIDATION',
 }: {
   scope: FoundationScope;
   identity: string[];
+  initialMode?: 'VALIDATION' | 'LIVE';
 }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [mode, setMode] = useState<'VALIDATION' | 'LIVE'>('VALIDATION');
+  const [mode, setMode] = useState(initialMode);
   const [search, setSearch] = useState<JournalSearch | null>(null);
   const [exportError, setExportError] = useState(false);
   const exportRequest = useRef<AbortController | null>(null);

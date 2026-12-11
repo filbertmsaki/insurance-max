@@ -35,18 +35,45 @@ const types: AccountType[] = [
 ];
 const generalInsurerAccounts = [
   ['111001', 'Bank operating account', 'ASSET', 'CASH'],
+  ['111002', 'Cash on hand', 'ASSET', 'TILL'],
+  ['111003', 'Mobile money wallet', 'ASSET', 'WALLET'],
+  ['111004', 'Cash in transit', 'ASSET', 'TRANSIT'],
   ['112001', 'Receivables control', 'ASSET', 'AR'],
+  ['113001', 'Claims recoveries receivable', 'ASSET', 'CLAIMS_RECOVERY'],
   ['113003', 'Reinsurance receivables', 'ASSET', 'CEDED_RECEIVABLE'],
   ['114001', 'Prepaid expenses', 'ASSET', 'PREPAID'],
+  ['121001', 'Property and equipment at cost', 'ASSET', 'FIXED_ASSET_COST'],
+  [
+    '121002',
+    'Accumulated depreciation',
+    'ASSET',
+    'ACCUMULATED_DEPRECIATION',
+    'CR',
+  ],
   ['211001', 'Trade payables', 'LIABILITY', 'TRADE_AP'],
   ['212001', 'Accrued expenses', 'LIABILITY', 'ACCRUED'],
+  ['212002', 'Commissions payable', 'LIABILITY', 'COMMISSION_PAYABLE'],
+  ['213001', 'Taxes payable', 'LIABILITY', 'TAX_PAYABLE'],
+  ['213002', 'Withholding tax payable', 'LIABILITY', 'WITHHOLDING_PAYABLE'],
+  ['213003', 'Insurance levy payable', 'LIABILITY', 'LEVY_PAYABLE'],
   ['221001', 'Liability for remaining coverage', 'LIABILITY', 'LRC'],
   ['221002', 'Liability for incurred claims', 'LIABILITY', 'LIC'],
+  ['222001', 'Reinsurance payables', 'LIABILITY', 'CEDED_PAYABLE'],
   ['311001', 'Share capital', 'EQUITY', 'SHARE_CAPITAL'],
   ['312001', 'Retained earnings', 'EQUITY', 'RETAINED'],
   ['411001', 'Insurance revenue', 'INCOME', 'INSURANCE_REVENUE'],
+  ['421001', 'Insurance finance income', 'INCOME', 'INSURANCE_FINANCE_INCOME'],
   ['511001', 'Insurance service expenses', 'EXPENSE', 'SERVICE_COST'],
   ['511002', 'Reinsurance service expenses', 'EXPENSE', 'REINS_COST'],
+  ['521001', 'Commission expenses', 'EXPENSE', 'COMMISSION_EXPENSE'],
+  [
+    '521002',
+    'Insurance finance expenses',
+    'EXPENSE',
+    'INSURANCE_FINANCE_EXPENSE',
+  ],
+  ['531001', 'Depreciation expenses', 'EXPENSE', 'DEPRECIATION_EXPENSE'],
+  ['531002', 'Bank charges', 'EXPENSE', 'BANK_FEES'],
 ] as const;
 const reviewedChart = z.object({
   schema: z.literal('FINANCE_CHART_SNAPSHOT_V1'),
@@ -137,11 +164,13 @@ export function ChartDraftEditor({
     setKey('GENERAL_INSURER_CHART');
     setChartCode('TZ_GENERAL_INSURER');
     setAccounts(
-      generalInsurerAccounts.map(([code, name, type, role]) => ({
+      generalInsurerAccounts.map(([code, name, type, role, normalBalance]) => ({
         code,
         name,
         type,
-        normalBalance: type === 'ASSET' || type === 'EXPENSE' ? 'DR' : 'CR',
+        normalBalance:
+          normalBalance ??
+          (type === 'ASSET' || type === 'EXPENSE' ? 'DR' : 'CR'),
         posting: true,
         control: role === 'AR' || role === 'TRADE_AP',
         parentCode: null,

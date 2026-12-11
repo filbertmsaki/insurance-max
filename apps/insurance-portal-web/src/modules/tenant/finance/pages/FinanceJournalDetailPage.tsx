@@ -78,6 +78,14 @@ export function FinanceJournalDetailPage() {
               key={line.id}
               className="rounded-lg border border-slate-200 p-4"
             >
+              {line.account_code && (
+                <DetailRow
+                  label="Account"
+                  value={[line.account_code, line.account_name]
+                    .filter(Boolean)
+                    .join(' ')}
+                />
+              )}
               <DetailRow
                 label="Description"
                 value={line.description ?? ' - '}

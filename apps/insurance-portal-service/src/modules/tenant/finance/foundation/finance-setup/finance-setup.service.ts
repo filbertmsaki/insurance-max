@@ -27,6 +27,10 @@ import { FINANCE_SETUP_CATALOG } from './finance-setup.catalog';
 import { validateSetupConfiguration } from './finance-setup-configuration';
 import { operatingSettingsIssues } from './finance-operating-settings';
 import {
+  archiveHistoricalJournalBatch,
+  historicalJournalArchiveStatus,
+} from './finance-historical-journal-archive';
+import {
   operatingInventory,
   releaseBook,
   withdrawBook,
@@ -56,12 +60,15 @@ import {
   isDemonstrationIdentifier,
 } from './finance-setup-legal';
 import {
+  DEFERRED_INSURANCE_PRODUCT_SCOPE,
   FINANCE_SETUP_STEPS,
   FinanceSetupAction,
   FinanceSetupInput,
   FinanceSetupState,
+  FinanceSetupStep,
   SetupEvidence,
   completeSetupDefaults,
+  defersInsuranceProductScope,
   setupAnswerIssues,
   setupHash,
   setupInput,
@@ -296,7 +303,9 @@ export class FinanceSetupService {
       case 'G04-01':
         return {
           company: inventory.company,
-          products: inventory.products,
+          products: defersInsuranceProductScope(input.answers)
+            ? []
+            : inventory.products,
           ...(input.purpose === 'COMPANY_SETUP' && inventory.tanzaniaSource
             ? { tanzaniaSource: inventory.tanzaniaSource }
             : {}),
@@ -346,6 +355,43 @@ export class FinanceSetupService {
       `SELECT DISTINCT ON(v.step) v.*,e.to_state AS state FROM finance_setup_versions v JOIN LATERAL(SELECT to_state FROM finance_setup_events WHERE version_id=v.id ORDER BY sequence DESC LIMIT 1)e ON true WHERE v.tenant_id=$1 AND v.legal_entity_id=$2 AND v.book_id=$3 ORDER BY v.step,v.version DESC`,
       this.ids(actor, scope),
     );
+  }
+
+  async reviewedInputs(
+    m: EntityManager,
+    actor: FoundationActor,
+    scope: FinanceBookSelection,
+    steps: readonly FinanceSetupStep[],
+  ) {
+    const inventory = await this.inventory(m, actor, scope);
+    const latest = await this.latest(m, actor, scope);
+    const inputs: FinanceSetupInput[] = [];
+    for (const step of steps) {
+      const row = latest.find((item) => item.step === step);
+      if (row?.state !== 'REVIEWED_INACTIVE')
+        throw new ConflictException(
+          'Complete the company, accounting basis, and chart reviews before preparing premium posting.',
+        );
+      const reviewed = await this.exact(
+        m,
+        actor,
+        scope,
+        row.id,
+        row.subject_hash,
+      );
+      const input = setupInput(reviewed.subject.input);
+      if (
+        input.purpose !== 'COMPANY_SETUP' ||
+        financeConfigurationHash(this.sourceSnapshot(input, inventory)) !==
+          reviewed.subject.sourceHash ||
+        (await this.issues(m, actor, scope, input, inventory)).length
+      )
+        throw new ConflictException(
+          'Refresh the company, accounting basis, and chart reviews before preparing premium posting.',
+        );
+      inputs.push(input);
+    }
+    return { inventory, inputs };
   }
 
   private async issues(
@@ -519,6 +565,14 @@ export class FinanceSetupService {
             Array.isArray(a.productIds) &&
             a.productIds.length === 0,
           'An insurer or reinsurer must select its licensed products.',
+        );
+      if (a.productScope === DEFERRED_INSURANCE_PRODUCT_SCOPE)
+        need(
+          defersInsuranceProductScope(a) &&
+            localProfile &&
+            inventory.book.business_profile === 'GENERAL_INSURER' &&
+            inventory.company.company_type === 'INSURANCE_COMPANY',
+          'Product mapping can be deferred only for the standard general insurer manual ledger.',
         );
       need(
         a.jurisdictionCode === inventory.book.jurisdiction_code,
@@ -704,6 +758,18 @@ export class FinanceSetupService {
       }
     }
     if (input.step === 'G04-07' && Array.isArray(a.configurationPins)) {
+      const legalScope = latest.find((step) => step.step === 'G04-01');
+      const legalAnswers = legalScope?.subject?.input?.answers ?? {};
+      const chart = latest.find((step) => step.step === 'G04-06')?.subject.input
+        .answers;
+      const basis = latest.find((step) => step.step === 'G04-03')?.subject.input
+        .answers;
+      const deferProducts = defersInsuranceProductScope(legalAnswers);
+      if (deferProducts)
+        need(
+          a.standardPackage === STANDARD_MANUAL_LEDGER,
+          'Select and review insurance products before setting up source posting.',
+        );
       const selected = a.configurationPins.map((p: any) =>
         setupObject(p)
           ? inventory.configurations.find(
@@ -715,8 +781,6 @@ export class FinanceSetupService {
           : undefined,
       );
       if (input.purpose === 'COMPANY_SETUP') {
-        const chart = latest.find((r) => r.step === 'G04-06')?.subject.input
-          .answers;
         need(
           selected.some((r: any) => r?.id === chart?.chartReleaseId) &&
             selected.some((r: any) => r?.id === chart?.dimensionReleaseId),
@@ -753,6 +817,7 @@ export class FinanceSetupService {
         if (
           r.kind === 'POSTING_RULES' &&
           input.purpose === 'COMPANY_SETUP' &&
+          !deferProducts &&
           !full.payload?.productMapping
         ) {
           issues.push(
@@ -769,12 +834,9 @@ export class FinanceSetupService {
               r.effective_to,
               false,
             );
-            const legalScope = latest.find((step) => step.step === 'G04-01');
-            const selectedProducts =
-              legalScope?.subject?.input?.answers?.productIds;
             need(
               productMapMatchesLegalScope(
-                selectedProducts,
+                legalAnswers.productIds,
                 full.payload.productMapping.entries,
               ),
               'In-scope product mappings must match the independently reviewed legal perimeter.',
@@ -784,6 +846,17 @@ export class FinanceSetupService {
               'Product mapping source or version changed; prepare and review a new configuration.',
             );
           }
+        }
+        if (r.kind === 'POSTING_RULES' && full.payload?.premiumTemplate) {
+          const template = full.payload.premiumTemplate;
+          need(
+            input.purpose === 'COMPANY_SETUP' &&
+              basis?.accountingBasis === 'IFRS' &&
+              chart &&
+              chart.chartReleaseId === template.chartReleaseId &&
+              chart.chartReleaseHash === template.chartReleaseHash,
+            'Select the reviewed insurer chart used to prepare the premium posting template.',
+          );
         }
         if (
           r.kind === 'POSTING_RULES' &&
@@ -802,11 +875,15 @@ export class FinanceSetupService {
         }
         if (r.kind === 'TAX_RULES') {
           const taxIds = full.payload.sourceTaxRuleIds;
+          if (deferProducts)
+            need(
+              full.payload.sourceTaxCatalogue ===
+                MANUAL_BOOKKEEPING_TAX_CATALOGUE,
+              'Review insurance products before configuring source transaction taxes.',
+            );
           if (
             full.payload.sourceTaxCatalogue === MANUAL_BOOKKEEPING_TAX_CATALOGUE
           ) {
-            const basis = latest.find((v) => v.step === 'G04-03')?.subject.input
-              .answers;
             need(
               input.purpose === 'COMPANY_SETUP' &&
                 a.standardPackage === STANDARD_MANUAL_LEDGER &&
@@ -1082,6 +1159,7 @@ export class FinanceSetupService {
           appointments,
           bookRole: assessment?.bookRole ?? null,
           functionalCurrency: assessment?.functionalCurrency ?? null,
+          accountingBasis: assessment?.accountingBasis ?? null,
           operating: await operatingInventory(
             m,
             this.ids(actor, scope),
@@ -1208,6 +1286,70 @@ export class FinanceSetupService {
       FinancePermissions.FOUNDATION_RELEASE,
       (m) => withdrawBook(m, actor, this.ids(actor, scope), id, reason),
     );
+  }
+
+  historicalJournalStatus(actor: FoundationActor, scope: FinanceBookSelection) {
+    return this.withAccess(
+      actor,
+      scope,
+      'RELEASE',
+      FinancePermissions.FOUNDATION_RELEASE,
+      (m) =>
+        historicalJournalArchiveStatus(m, {
+          ...scope,
+          companyId: actor.sourceCompanyId!,
+          tenantId: actor.tenantId,
+        }),
+    );
+  }
+
+  archiveHistoricalJournals(
+    actor: FoundationActor,
+    scope: FinanceBookSelection,
+    request: Record<string, unknown>,
+  ) {
+    const { openingId, openingHash, reason } = request;
+    if (
+      !setupUuid(openingId) ||
+      !setupHash(openingHash) ||
+      !setupText(reason, 2000)
+    )
+      throw new BadRequestException(
+        'Select the reviewed opening balances and record a reason for archiving the historical journals.',
+      );
+    return this.withAccess(
+      actor,
+      scope,
+      'RELEASE',
+      FinancePermissions.FOUNDATION_RELEASE,
+      (m, authorityId) =>
+        archiveHistoricalJournalBatch(
+          m,
+          {
+            ...scope,
+            companyId: actor.sourceCompanyId!,
+            tenantId: actor.tenantId,
+          },
+          {
+            openingId,
+            openingHash,
+            reason,
+            authorityId,
+            actorId: actor.subjectId,
+          },
+        ),
+    ).catch((error: unknown) => {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        ['40001', '40P01'].includes(String(error.code))
+      )
+        throw new ConflictException(
+          'Another operator updated the journal archive. Refresh the book before retrying.',
+        );
+      throw error;
+    });
   }
 
   async evidenceAvailable(

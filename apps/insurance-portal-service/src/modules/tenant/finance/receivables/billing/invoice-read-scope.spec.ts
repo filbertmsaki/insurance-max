@@ -21,7 +21,7 @@ describe.each([
 ] as const)(
   '%s invoice read scope',
   (_label, Controller, permission, listMethod, detailMethod) => {
-    const user = { companyId: 'company-a' } as AuthenticatedUser;
+    const user = { id: 'user-a', companyId: 'company-a' } as AuthenticatedUser;
     const resolve = jest.fn();
     const findInvoices = jest.fn();
     const findInvoice = jest.fn();
@@ -32,20 +32,33 @@ describe.each([
     beforeEach(() => jest.clearAllMocks());
 
     it.each([
-      { canViewAllBranches: false, ownRecordsOnly: false },
-      { canViewAllBranches: true, ownRecordsOnly: true },
-    ])('denies restricted scopes before accessing invoices', (scope) => {
-      resolve.mockReturnValue(scope);
-      expect(() => controller[listMethod](user, {})).toThrow(
-        'company-wide data access',
-      );
-      expect(() => controller[detailMethod](user, 'invoice-id')).toThrow(
-        'company-wide data access',
-      );
-      expect(findInvoices).not.toHaveBeenCalled();
-      expect(findInvoice).not.toHaveBeenCalled();
-      expect(resolve).toHaveBeenCalledWith(user, permission);
-    });
+      [
+        {
+          canViewAllBranches: false,
+          ownRecordsOnly: false,
+          allowedBranchIds: ['branch-a'],
+        },
+        { kind: 'DIMENSION', name: 'BRANCH', ids: ['branch-a'] },
+      ],
+      [
+        { canViewAllBranches: true, ownRecordsOnly: true, userId: user.id },
+        { kind: 'OWNER', userId: user.id },
+      ],
+    ])(
+      'passes the resolved record boundary to invoice reads',
+      (scope, access) => {
+        resolve.mockReturnValue(scope);
+        controller[listMethod](user, {});
+        controller[detailMethod](user, 'invoice-id');
+        expect(findInvoices).toHaveBeenCalledWith('company-a', {}, access);
+        expect(findInvoice).toHaveBeenCalledWith(
+          'company-a',
+          'invoice-id',
+          access,
+        );
+        expect(resolve).toHaveBeenCalledWith(user, permission);
+      },
+    );
 
     it('preserves the company filter for permitted reads', () => {
       resolve.mockReturnValue({
@@ -54,8 +67,14 @@ describe.each([
       });
       controller[listMethod](user, {});
       controller[detailMethod](user, 'invoice-id');
-      expect(findInvoices).toHaveBeenCalledWith('company-a', {});
-      expect(findInvoice).toHaveBeenCalledWith('company-a', 'invoice-id');
+      expect(findInvoices).toHaveBeenCalledWith(
+        'company-a',
+        {},
+        { kind: 'COMPANY' },
+      );
+      expect(findInvoice).toHaveBeenCalledWith('company-a', 'invoice-id', {
+        kind: 'COMPANY',
+      });
     });
   },
 );

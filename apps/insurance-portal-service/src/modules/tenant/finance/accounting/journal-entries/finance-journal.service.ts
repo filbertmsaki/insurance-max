@@ -671,13 +671,23 @@ export class FinanceJournalService {
         [`${companyId}:${params.sourceType}:${params.sourceEventId}`],
       );
     }
-    const request = await this.operating?.prepare(
-      manager,
-      companyId,
-      userId,
-      params,
-    );
-    if (request) return request;
+    const existing = await manager.getRepository(FinanceJournalEntry).findOne({
+      where: {
+        company_id: companyId,
+        source_type: params.sourceType,
+        source_event_id: params.sourceEventId,
+      },
+    });
+    // A retry stays with the journal that already owns the source event.
+    if (!existing) {
+      const request = await this.operating?.prepare(
+        manager,
+        companyId,
+        userId,
+        params,
+      );
+      if (request) return request;
+    }
     for (const line of params.lines) {
       const debit = DecimalUtil.value(line.debit ?? 0);
       const credit = DecimalUtil.value(line.credit ?? 0);
@@ -698,14 +708,6 @@ export class FinanceJournalService {
             'Journal amounts must be finite, nonnegative, one-sided and exactly representable in the existing numeric(20,4) ledger. No posting-time rounding is inferred.',
         });
     }
-    const existing = await manager.getRepository(FinanceJournalEntry).findOne({
-      where: {
-        company_id: companyId,
-        source_type: params.sourceType,
-        source_event_id: params.sourceEventId,
-      },
-    });
-
     if (existing) {
       const fingerprint = params.lines.map((line) => ({
         accountCode: line.accountCode,
@@ -730,6 +732,12 @@ export class FinanceJournalService {
           message:
             'A journal source-event identity was reused with a different source, currency or accounting vector. Reconciliation is required.',
         });
+      await this.operating?.assertHistoricalReplay(
+        manager,
+        companyId,
+        params.sourceType,
+        params.sourceEventId,
+      );
       return existing;
     }
 

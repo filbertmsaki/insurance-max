@@ -164,7 +164,13 @@ export async function overviewAttention(
       AND ($6::text[] IS NULL OR branch_id::text=ANY($6)) AND ($7::text[] IS NULL OR department_id::text=ANY($7))
     UNION ALL SELECT id,obligation_reference,'Regulatory obligation',(due_at AT TIME ZONE $3)::date::text,status,'/apps/regulatory',coalesce(assigned_user_id,assigned_role_id) FROM regulatory_obligation_instances WHERE company_id=$2 AND completed_at IS NULL AND waived_at IS NULL AND $4 AND $8
     UNION ALL SELECT id,coalesce(error,'Import requires review'),'Failed import',updated_at::date::text,state,'integrations?view=monitor',maker FROM finance_exchange_batches WHERE book_id=$1 AND state='FAILED' AND $8
-    UNION ALL SELECT id,event_type,'Finance event',created_at::date::text,status,'events',NULL::uuid FROM finance_outbox_events WHERE company_id=$2 AND status IN ('BLOCKED','DEAD_LETTER') AND $5 AND $8 ORDER BY day,label`,
+    UNION ALL SELECT id,event_type,'Finance event',created_at::date::text,status,'events',NULL::uuid FROM finance_outbox_events WHERE company_id=$2 AND status IN ('BLOCKED','DEAD_LETTER') AND $5 AND $8
+    UNION ALL SELECT p.id,p.period_code,'Period close',(p.ends_before-1)::text,'OPEN','period-closing?period='||p.id::text,NULL::uuid
+      FROM finance_foundation_periods p
+      WHERE p.book_id=$1 AND p.mode='LIVE' AND p.period_kind='REGULAR' AND p.state='OPEN'
+        AND p.ends_before<=(statement_timestamp() AT TIME ZONE $3)::date AND $8
+        AND finance_cycle_manages_periods(p.book_id)
+    ORDER BY day,label`,
     [
       b.book_id,
       b.company_id,

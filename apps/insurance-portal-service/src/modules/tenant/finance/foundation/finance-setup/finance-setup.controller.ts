@@ -198,6 +198,33 @@ export class FinanceSetupController {
       b.reason,
     );
   }
+
+  @Get('operating/historical-journals')
+  @Permissions(FinancePermissions.FOUNDATION_RELEASE)
+  async historicalJournals(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: FinanceBookSelection,
+  ) {
+    const scope = this.scope(query);
+    return this.setup.historicalJournalStatus(
+      await this.actor(user, scope),
+      scope,
+    );
+  }
+
+  @Post('operating/historical-journals')
+  @Permissions(FinancePermissions.FOUNDATION_RELEASE)
+  async archiveHistoricalJournals(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() value: unknown,
+  ) {
+    const body = this.body(value, ['openingId', 'openingHash', 'reason']);
+    return this.setup.archiveHistoricalJournals(
+      await this.actor(user, body.scope),
+      body.scope,
+      body,
+    );
+  }
   @Get('independent-identity')
   @Permissions(FinancePermissions.FOUNDATION_READ)
   async independentIdentity(
@@ -331,6 +358,19 @@ export class FinanceSetupController {
       b.scope,
       b.input,
       b.reason,
+    );
+  }
+  @Post('configurations/insurer-premium-template')
+  @Permissions(FinancePermissions.CONFIG_PREPARE)
+  async prepareInsurerPremiumPosting(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() value: unknown,
+  ) {
+    const b = this.body(value, ['previous']);
+    return this.configuration.prepareInsurerPremiumPosting(
+      await this.actor(user, b.scope),
+      b.scope,
+      b.previous,
     );
   }
   @Post('configurations/:id/submit')

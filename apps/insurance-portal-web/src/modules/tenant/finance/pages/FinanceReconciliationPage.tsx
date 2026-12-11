@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/shared/PageHeader';
 import {
   DataTable,
@@ -14,19 +14,63 @@ import { Label } from '@/components/ui/label';
 import { financeApi, financeTableApi } from '../api';
 import type { FinanceReconciliationBatch } from '../types';
 import { FinanceStatusBadge, formatMoney } from '../components';
+import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
+import { getApiErrorMessage, parseApiError } from '@/lib/api-error';
 
 export function FinanceReconciliationPage() {
+  const permissions = useAuthStore(
+    (store) => store.authorizationContext?.permissions,
+  );
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Payment reconciliation"
+        description="Import, match, approve, and post provider settlement batches."
+      />
+      {permissions?.includes('finance-foundation:read') && (
+        <Link
+          className="underline"
+          to="/apps/finance/cash-bank?view=payment-batches"
+        >
+          Open in Cash and bank
+        </Link>
+      )}
+      <PaymentBatchReconciliation />
+    </div>
+  );
+}
+
+export function PaymentBatchReconciliation({
+  cashBook,
+}: {
+  cashBook?: string;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const identity = useAuthStore((store) => store.authorizationContext);
+  const canCreate = identity?.permissions.includes('reconciliation:create');
+  const queryKey = [
+    'finance',
+    'reconciliation',
+    'batches',
+    identity?.sessionId,
+    identity?.companyId,
+    identity?.authorizationVersion,
+  ];
+  const openBatch = (id: string) =>
+    navigate(`/apps/finance/reconciliation/${id}`, {
+      state: cashBook === undefined ? undefined : { cashBook },
+    });
   const [providerCode, setProviderCode] = useState('BANK');
   const [statementDate, setStatementDate] = useState('');
   const [currencyCode, setCurrencyCode] = useState('TZS');
-  const { tableProps } = useServerTable<FinanceReconciliationBatch>({
-    queryKey: ['finance', 'reconciliation', 'batches'],
+  const { tableProps, query } = useServerTable<FinanceReconciliationBatch>({
+    queryKey,
     fetcher: (params, signal) =>
       financeTableApi.reconciliationBatches(params, signal),
     defaultSortBy: 'created_at',
   });
+  const loadError = query.error ? parseApiError(query.error) : null;
 
   const columns: Column<FinanceReconciliationBatch>[] = [
     {
@@ -65,11 +109,7 @@ export function FinanceReconciliationPage() {
       key: 'actions',
       header: 'Action',
       cell: (row) => (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => navigate(`/apps/finance/reconciliation/${row.id}`)}
-        >
+        <Button size="sm" variant="outline" onClick={() => openBatch(row.id)}>
           Open
         </Button>
       ),
@@ -85,70 +125,71 @@ export function FinanceReconciliationPage() {
       }),
     onSuccess: (batch) => {
       queryClient.invalidateQueries({
-        queryKey: ['finance', 'reconciliation'],
+        queryKey,
       });
-      navigate(`/apps/finance/reconciliation/${batch.id}`);
+      openBatch(batch.id);
     },
   });
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Reconciliation"
-        description="Import, match, approve, and post bank or provider statement batches."
-      />
-
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Create Batch</CardTitle>
-        </CardHeader>
-        <CardContent className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="grid min-w-0 gap-1">
-            <Label htmlFor="provider-code">Provider code</Label>
-            <Input
-              id="provider-code"
-              value={providerCode}
-              onChange={(event) =>
-                setProviderCode(event.target.value.toUpperCase())
-              }
-            />
-          </div>
-          <div className="grid min-w-0 gap-1">
-            <Label htmlFor="statement-date">Statement date</Label>
-            <Input
-              id="statement-date"
-              type="date"
-              value={statementDate}
-              onChange={(event) => setStatementDate(event.target.value)}
-            />
-          </div>
-          <div className="grid min-w-0 gap-1">
-            <Label htmlFor="currency-code">Currency</Label>
-            <Input
-              id="currency-code"
-              value={currencyCode}
-              onChange={(event) =>
-                setCurrencyCode(event.target.value.toUpperCase())
-              }
-            />
-          </div>
-          <div className="finance-form-actions col-span-full border-t border-slate-100 pt-3">
-            <Button
-              onClick={() => createMutation.mutate()}
-              disabled={createMutation.isPending || !statementDate}
-            >
-              {createMutation.isPending ? 'Creating...' : 'Create Batch'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+    <section aria-label="Payment batch reconciliation" className="space-y-6">
+      {canCreate && loadError?.status !== 403 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Create payment batch</CardTitle>
+          </CardHeader>
+          <CardContent className="grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid min-w-0 gap-1">
+              <Label htmlFor="provider-code">Provider code</Label>
+              <Input
+                id="provider-code"
+                value={providerCode}
+                onChange={(event) =>
+                  setProviderCode(event.target.value.toUpperCase())
+                }
+              />
+            </div>
+            <div className="grid min-w-0 gap-1">
+              <Label htmlFor="statement-date">Statement date</Label>
+              <Input
+                id="statement-date"
+                type="date"
+                value={statementDate}
+                onChange={(event) => setStatementDate(event.target.value)}
+              />
+            </div>
+            <div className="grid min-w-0 gap-1">
+              <Label htmlFor="currency-code">Currency</Label>
+              <Input
+                id="currency-code"
+                value={currencyCode}
+                onChange={(event) =>
+                  setCurrencyCode(event.target.value.toUpperCase())
+                }
+              />
+            </div>
+            <div className="finance-form-actions col-span-full border-t border-slate-100 pt-3">
+              <Button
+                onClick={() => createMutation.mutate()}
+                disabled={createMutation.isPending || !statementDate}
+              >
+                {createMutation.isPending ? 'Creating...' : 'Create Batch'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+      {createMutation.isError && (
+        <p role="alert">{getApiErrorMessage(createMutation.error)}</p>
+      )}
 
       <DataTable
         {...tableProps}
+        error={loadError?.message}
         columns={columns}
         searchPlaceholder="Search batches"
         showColumnVisibility={false}
       />
-    </div>
+    </section>
   );
 }

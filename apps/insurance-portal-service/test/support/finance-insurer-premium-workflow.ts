@@ -157,21 +157,54 @@ export async function exerciseInsurerPremium(f: Fixture) {
     expect(
       (await call(checker, 'invoices/' + invoice.id)).accounting_status,
     ).toBe('POSTED');
-    const payment = await call(maker, 'payment-transactions/manual', {
+    const paymentInput = {
       ...f.paymentInput,
-      invoice_id: invoice.id,
       payment_reference: 'PREMIUMCOLLECTION',
       idempotency_key: randomUUID(),
-    });
-    const receiptInput = {
-      ...f.receiptInput,
-      payment_transaction_id: payment.id,
-      invoice_id: invoice.id,
-      idempotency_key: randomUUID(),
     };
-    const [r1, r2] = await Promise.all(
-      [1, 2].map(() => call(maker, 'receipts/post', receiptInput)),
-    );
+    const collect = f.singleUserReview
+      ? async () => {
+          const path = 'invoices/' + invoice.id + '/payments/manual';
+          const failedKey = randomUUID();
+          await call(
+            maker,
+            path,
+            {
+              ...paymentInput,
+              amount: '101.00',
+              idempotency_key: failedKey,
+            },
+            400,
+          );
+          expect(
+            await db.query(
+              'SELECT id FROM payment_transactions WHERE company_id=$1 AND idempotency_key=$2',
+              [company, failedKey],
+            ),
+          ).toHaveLength(0);
+          expect(
+            await db.query(
+              'SELECT id FROM receipts WHERE company_id=$1 AND invoice_id=$2',
+              [company, invoice.id],
+            ),
+          ).toHaveLength(0);
+          return () => call(maker, path, paymentInput);
+        }
+      : async () => {
+          const payment = await call(maker, 'payment-transactions/manual', {
+            ...paymentInput,
+            invoice_id: invoice.id,
+          });
+          const receiptInput = {
+            ...f.receiptInput,
+            payment_transaction_id: payment.id,
+            invoice_id: invoice.id,
+            idempotency_key: randomUUID(),
+          };
+          return () => call(maker, 'receipts/post', receiptInput);
+        };
+    const postReceipt = await collect();
+    const [r1, r2] = await Promise.all([postReceipt(), postReceipt()]);
     expect(r1.id).toBe(r2.id);
     const pending = (
       await call(checker, 'foundation/operating-postings?' + f.query)
@@ -196,9 +229,7 @@ export async function exerciseInsurerPremium(f: Fixture) {
       );
     }
     await approve(pending.candidateId, pending.hash);
-    expect(
-      (await call(maker, 'receipts/post', receiptInput)).accounting_status,
-    ).toBe('POSTED');
+    expect((await postReceipt()).accounting_status).toBe('POSTED');
     if (f.singleUserReview) {
       const decisions = await db.query(
         `SELECT r.maker_subject_id, d.actor_subject_id

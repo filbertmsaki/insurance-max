@@ -4,6 +4,7 @@ import type { AuthenticatedUser } from '@insurance-max/portal-shared/interfaces/
 import { Customer } from '../../../customers/entities/customer.entity';
 import { DataAccessScopeService } from '../../../../shared/authorization/data-access-scope.service';
 import { FinancePermissions } from '../../governance/finance-permissions/finance.permissions';
+import { reviewedNativeComponent } from '../../accounting/general-ledger/finance-native-sources';
 
 @Injectable()
 export class ManualInvoiceOptionsService {
@@ -15,12 +16,31 @@ export class ManualInvoiceOptionsService {
   async options(companyId: string) {
     const [book] = await this.db.query(
       `SELECT controls->>'functionalCurrency' AS currency, controls->'currencyScales' AS scales,
-              controls->'paymentTerms' AS terms
-         FROM finance_operating_setups
-        WHERE company_id=$1 AND book_role='PRIMARY' AND withdrawn_at IS NULL AND finance_fin01_current(id)`,
+              controls->'paymentTerms' AS terms, context, source_posting_paused AS "postingPaused"
+         FROM finance_effective_book_settings
+        WHERE company_id=$1 AND book_role='PRIMARY' AND ledger_enabled AND finance_fin01_current(id)`,
       [companyId],
     );
     if (!book) return { ready: false };
+    if (book.postingPaused)
+      return {
+        ready: false,
+        message:
+          'Resume posting on the primary accounting book before creating an invoice.',
+      };
+    if (
+      !reviewedNativeComponent(
+        book.context,
+        'INVOICE_ISSUED',
+        'INVOICE',
+        'ORDINARY',
+      )
+    )
+      return {
+        ready: false,
+        message:
+          'Approve the invoice posting rules for the primary accounting book before creating an invoice.',
+      };
     return {
       ready: true,
       currency: book.currency,

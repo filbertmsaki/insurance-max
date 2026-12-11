@@ -19,7 +19,12 @@ import { createIntegrationFixture } from './finance-integration-fixture';
 import { withFinanceTestDatabase } from './finance-test-database';
 import { readAiclFin01Demonstration } from '../../src/database/seeds/data/aicl-fin-01-reader';
 import { AICL_UAT_CHART } from './aicl-uat-baseline';
+import type { FinanceChartProposal } from '../../src/modules/tenant/finance/foundation/chart-of-accounts/finance-chart.types';
 export const FOUNDATION_TEST_HASH = 'a'.repeat(64);
+type SuppliedOpening = Pick<FinanceChartProposal, 'accounts' | 'roles'> & {
+  balances: { accountCode: string; signedBalance: string }[];
+  reference: string;
+};
 export async function withFoundationDatabase<T>(
   work: (f: Awaited<ReturnType<typeof createFoundationFixture>>) => Promise<T>,
   options: {
@@ -33,6 +38,7 @@ export async function withFoundationDatabase<T>(
     chartEffectiveTo?: string;
     contextEffectiveTo?: string;
     guideUat?: boolean;
+    suppliedOpening?: SuppliedOpening;
   } = {},
 ) {
   return withFinanceTestDatabase(
@@ -63,6 +69,7 @@ async function createFoundationFixture(
     chartEffectiveTo?: string;
     contextEffectiveTo?: string;
     guideUat?: boolean;
+    suppliedOpening?: SuppliedOpening;
   },
 ) {
   const calendar = await financeTestCalendar(s, options.businessDate);
@@ -88,6 +95,10 @@ async function createFoundationFixture(
       chartEffectiveTo: chartEnd,
       calendar,
       guideUat: options.guideUat,
+      chart: options.suppliedOpening && {
+        accounts: options.suppliedOpening.accounts,
+        roles: options.suppliedOpening.roles,
+      },
     }),
     ledger = new FinanceLedgerFoundationService(s),
     policy = new FinancePolicyService(s);
@@ -315,34 +326,37 @@ async function createFoundationFixture(
     FOUNDATION_TEST_HASH,
     'Synthetic validation period',
   );
-  const balances = options.guideUat
-    ? AICL_UAT_CHART.map(([accountCode, , , signedBalance]) => ({
-        accountCode,
-        signedBalance,
-      }))
-    : options.aiclBookCode
-      ? (() => {
-          const proposal = readAiclFin01Demonstration();
-          return proposal.chartProposal
-            .filter(
-              ([, , type]) => type !== 'HEADER' && type !== 'REPORTING_MAPPING',
-            )
-            .map(([accountCode]) => {
-              const line = proposal.openingProposal.lines.find(
-                (value) => value.account === accountCode,
-              );
-              return {
-                accountCode,
-                signedBalance: line
-                  ? (BigInt(line.debit) - BigInt(line.credit)).toString()
-                  : '0',
-              };
-            });
-        })()
-      : [
-          { accountCode: '110110', signedBalance: '0' },
-          { accountCode: '210110', signedBalance: '0' },
-        ];
+  const balances =
+    options.suppliedOpening?.balances ??
+    (options.guideUat
+      ? AICL_UAT_CHART.map(([accountCode, , , signedBalance]) => ({
+          accountCode,
+          signedBalance,
+        }))
+      : options.aiclBookCode
+        ? (() => {
+            const proposal = readAiclFin01Demonstration();
+            return proposal.chartProposal
+              .filter(
+                ([, , type]) =>
+                  type !== 'HEADER' && type !== 'REPORTING_MAPPING',
+              )
+              .map(([accountCode]) => {
+                const line = proposal.openingProposal.lines.find(
+                  (value) => value.account === accountCode,
+                );
+                return {
+                  accountCode,
+                  signedBalance: line
+                    ? (BigInt(line.debit) - BigInt(line.credit)).toString()
+                    : '0',
+                };
+              });
+          })()
+        : [
+            { accountCode: '110110', signedBalance: '0' },
+            { accountCode: '210110', signedBalance: '0' },
+          ]);
   const opening = await ledger.prepareOpening(
     f.maker,
     f.scope,
@@ -352,13 +366,16 @@ async function createFoundationFixture(
       mode: 'VALIDATION',
       date: start,
       balances,
-      sourceReference: options.guideUat
-        ? 'Synthetic guide opening; not company financial records'
-        : 'Explicit complete synthetic zero opening',
+      sourceReference:
+        options.suppliedOpening?.reference ??
+        (options.guideUat
+          ? 'Synthetic guide opening; not company financial records'
+          : 'Explicit complete synthetic zero opening'),
       sourceEvidenceHash: FOUNDATION_TEST_HASH,
-      explicitZeroReason: options.guideUat
-        ? null
-        : 'Owned empty test population; not a company opening balance',
+      explicitZeroReason:
+        options.guideUat || options.suppliedOpening
+          ? null
+          : 'Owned empty test population; not a company opening balance',
     },
     1,
     'Synthetic opening preparation',

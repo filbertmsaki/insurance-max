@@ -17,6 +17,18 @@ export const FINANCE_SETUP_STEPS = [
   ['G04-09', 'Inactive acceptance and rehearsal'],
   ['G04-10', 'Company setup review completion'],
 ] as const;
+export const DEFERRED_INSURANCE_PRODUCT_SCOPE = 'DEFERRED_TO_SOURCE_POSTING';
+
+export function defersInsuranceProductScope(
+  answers: Record<string, unknown> | null | undefined,
+) {
+  return (
+    answers?.productScope === DEFERRED_INSURANCE_PRODUCT_SCOPE &&
+    Array.isArray(answers.productIds) &&
+    answers.productIds.length === 0
+  );
+}
+
 export type FinanceSetupStep = (typeof FINANCE_SETUP_STEPS)[number][0];
 export type FinanceSetupState =
   | 'DRAFT'
@@ -162,6 +174,8 @@ export function setupAnswerIssues(
       need(setupText(a.jurisdictionCode, 8), 'Specify the legal jurisdiction.');
       need(
         (strings(a.productIds) && a.productIds.every(setupUuid)) ||
+          (input.purpose === 'COMPANY_SETUP' &&
+            defersInsuranceProductScope(a)) ||
           (a.noOwnProducts === true &&
             Array.isArray(a.productIds) &&
             a.productIds.length === 0),

@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { FINANCE_DOCUMENT_TYPES } from '@insurance-max/contracts';
+import {
+  FINANCE_DOCUMENT_TYPES,
+  INSURER_PREMIUM_POSTING_TEMPLATE,
+  insurerPremiumPostingComponents,
+} from '@insurance-max/contracts';
 import type { DataSource } from 'typeorm';
 import { isDisposableTestDatabase } from './test-database';
 import type { FinanceCompanySession } from './finance-new-company-session';
@@ -21,6 +25,7 @@ export async function approveTestBook(
     operatingJourneys?: boolean;
     additionalPreparers?: string[];
     singleUserReview?: boolean;
+    usePremiumPostingTemplate?: boolean;
   },
 ) {
   const {
@@ -45,6 +50,7 @@ export async function approveTestBook(
     reportingOnly,
     operatingJourneys,
     singleUserReview,
+    usePremiumPostingTemplate,
   } = options;
   const insurer = profile === 'INSURER',
     basis = insurer ? 'IFRS' : 'STATUTORY';
@@ -631,7 +637,7 @@ export async function approveTestBook(
     'ALLOCATION',
     'REVALUATION',
   ];
-  await config('POSTING_RULES', {
+  const posting = await config('POSTING_RULES', {
     schema: 'FINANCE_POSTING_RULES_V1',
     activationAuthorized: false,
     productMapping: {
@@ -647,7 +653,7 @@ export async function approveTestBook(
         riskIds: p.included ? p.risks : [],
         ruleKeys: p.included
           ? [
-              'PREMIUM_MEMO',
+              ...(usePremiumPostingTemplate ? [] : ['PREMIUM_MEMO']),
               'PAA_RELEASE',
               ...signedComponents.map(([component]) => component),
             ]
@@ -657,31 +663,35 @@ export async function approveTestBook(
     rules: [
       ...(insurer
         ? [
-            {
-              sourceEvent: 'INVOICE_ISSUED',
-              economicEffectKey: 'PREMIUM_MEMO',
-              layer: 'BILLING_MEMORANDUM',
-              postingAuthority: 'FINANCE',
-              enabled: false,
-              financialPosting: false,
-              policyReferences: ['AP-07.01'],
-              unresolvedDecisions: [],
-            },
-            {
-              sourceEvent: 'PREMIUM_RECEIPT_POSTED',
-              economicEffectKey: 'PREMIUM_COLLECTION',
-              layer: 'OPERATIONAL',
-              postingAuthority: 'FINANCE',
-              enabled: false,
-              financialPosting: true,
-              policyReferences: ['AP-08.01'],
-              unresolvedDecisions: [],
-              debitRoles: [
-                'CASH',
-                ...(cyclesOnly || operatingJourneys ? ['CRDB'] : []),
-              ],
-              creditRoles: ['LRC'],
-            },
+            ...(!usePremiumPostingTemplate
+              ? [
+                  {
+                    sourceEvent: 'INVOICE_ISSUED',
+                    economicEffectKey: 'PREMIUM_MEMO',
+                    layer: 'BILLING_MEMORANDUM',
+                    postingAuthority: 'FINANCE',
+                    enabled: false,
+                    financialPosting: false,
+                    policyReferences: ['AP-07.01'],
+                    unresolvedDecisions: [],
+                  },
+                  {
+                    sourceEvent: 'PREMIUM_RECEIPT_POSTED',
+                    economicEffectKey: 'PREMIUM_COLLECTION',
+                    layer: 'OPERATIONAL',
+                    postingAuthority: 'FINANCE',
+                    enabled: false,
+                    financialPosting: true,
+                    policyReferences: ['AP-08.01'],
+                    unresolvedDecisions: [],
+                    debitRoles: [
+                      'CASH',
+                      ...(cyclesOnly || operatingJourneys ? ['CRDB'] : []),
+                    ],
+                    creditRoles: ['LRC'],
+                  },
+                ]
+              : []),
             {
               sourceEvent: 'IFRS17_MEASUREMENT_APPROVED',
               economicEffectKey: 'PAA_RELEASE',
@@ -749,6 +759,65 @@ export async function approveTestBook(
       })),
     ],
   });
+  if (usePremiumPostingTemplate) {
+    const path = 'setup/configurations/insurer-premium-template';
+    const request = { scope, previous: posting };
+    const draft = await call(maker, path, request);
+    expect(await call(maker, path, request)).toEqual(draft);
+    const draftPath = 'setup/configurations/' + draft.id;
+    const prepared = await call(
+      maker,
+      draftPath + '?' + query + '&subjectHash=' + draft.release_hash,
+    );
+    expect(prepared).toMatchObject({
+      state: 'DRAFT',
+      payload: {
+        activationAuthorized: false,
+        premiumTemplate: {
+          version: INSURER_PREMIUM_POSTING_TEMPLATE,
+          chartReleaseId: chart.id,
+          chartReleaseHash: chart.hash,
+          copiedFrom: posting,
+        },
+        rules: expect.arrayContaining([
+          expect.objectContaining({
+            economicEffectKey: 'PREMIUM_MEMO',
+            enabled: false,
+            financialPosting: false,
+          }),
+          expect.objectContaining({
+            economicEffectKey: 'PREMIUM_COLLECTION',
+            enabled: false,
+            financialPosting: true,
+          }),
+          expect.objectContaining({ economicEffectKey: 'PAA_RELEASE' }),
+        ]),
+      },
+    });
+    await post(maker, draftPath + '/submit', {
+      subjectHash: draft.release_hash,
+    });
+    await post(checker, draftPath + '/review', {
+      subjectHash: draft.release_hash,
+      decision: 'REVIEW_INACTIVE',
+    });
+    expect(await call(maker, path, request)).toEqual(draft);
+    expect(
+      await call(
+        maker,
+        'setup/configurations/' +
+          posting.id +
+          '?' +
+          query +
+          '&subjectHash=' +
+          posting.hash,
+      ),
+    ).toMatchObject({ state: 'REVIEWED_INACTIVE' });
+    configs[configs.indexOf(posting)] = {
+      id: draft.id,
+      hash: draft.release_hash,
+    };
+  }
   await config('CURRENCY_RULES', {
     schema: 'FINANCE_CURRENCY_RULES_V1',
     activationAuthorized: false,
@@ -996,26 +1065,16 @@ export async function approveTestBook(
   };
   if (insurer)
     ctx.allowedComponents.push(
-      {
-        ...ctx.allowedComponents[0],
-        component: 'PREMIUM_MEMO',
-        effect: 'BILLING_MEMORANDUM',
-        policyCode: 'AP-07.01',
-        debitRoles: [],
-        creditRoles: [],
-      },
-      {
-        ...ctx.allowedComponents[0],
-        component: 'PREMIUM_COLLECTION',
-        effect: 'CASH',
-        sourceEventType: 'PREMIUM_RECEIPT_POSTED',
-        factKind: 'RECEIPT',
+      ...insurerPremiumPostingComponents.map((component) => ({
+        ...component,
         debitRoles: [
-          'CASH',
-          ...(cyclesOnly || operatingJourneys ? ['CRDB'] : []),
+          ...component.debitRoles,
+          ...(component.effect === 'CASH' && (cyclesOnly || operatingJourneys)
+            ? ['CRDB']
+            : []),
         ],
-        creditRoles: ['LRC'],
-      },
+        creditRoles: [...component.creditRoles],
+      })),
       {
         ...ctx.allowedComponents[0],
         origin: 'IFRS17_ENGINE',

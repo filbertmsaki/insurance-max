@@ -13,6 +13,8 @@ import {
   isStandardManualLedger,
   STANDARD_MANUAL_LEDGER,
 } from './finance-standard-ledger';
+import { defersInsuranceProductScope } from './finance-setup.types';
+import { operatingBookReadiness } from './finance-book-readiness';
 
 type Review = {
   id: string;
@@ -84,6 +86,13 @@ export async function operatingInventory(
     activation: activation ?? null,
     approvedReleases,
     deployment: deployment ?? null,
+    readiness: await operatingBookReadiness(
+      m,
+      activation?.id,
+      ids[2],
+      company,
+      issues['FIN-01.16'] ?? [],
+    ),
   };
 }
 
@@ -279,13 +288,15 @@ export async function releaseBook(
     `SELECT kind,payload FROM finance_configuration_releases WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND id=ANY($4::uuid[])`,
     [...ids, pins.map((p: any) => p.id)],
   );
-  if (
-    configs.some(
-      (config: any) =>
-        config.kind === 'TAX_RULES' &&
-        config.payload.sourceTaxCatalogue === MANUAL_BOOKKEEPING_TAX_CATALOGUE,
-    )
-  ) {
+  const hasDeferredSourceTax = configs.some(
+    (config: any) =>
+      config.kind === 'TAX_RULES' &&
+      config.payload.sourceTaxCatalogue === MANUAL_BOOKKEEPING_TAX_CATALOGUE,
+  );
+  const hasDeferredProducts = defersInsuranceProductScope(
+    byStep['G04-01']?.subject.input.answers ?? {},
+  );
+  if (hasDeferredSourceTax || hasDeferredProducts) {
     const rehearsal = answers('G04-09');
     const [entity] = await m.query(
       `SELECT e.business_profile,e.jurisdiction_code,c.company_type FROM finance_legal_entities e
@@ -293,6 +304,7 @@ export async function releaseBook(
       [...ids.slice(0, 2), actor.sourceCompanyId],
     );
     if (
+      !hasDeferredSourceTax ||
       entity?.business_profile !== 'GENERAL_INSURER' ||
       entity.jurisdiction_code !== 'TZ' ||
       entity.company_type !== 'INSURANCE_COMPANY' ||

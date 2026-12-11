@@ -25,6 +25,7 @@ import { workflowBook } from '../accounting/general-ledger/finance-gl-voucher.se
 import {
   activePostingBook,
   bookChart,
+  usesInsuranceMeasurement,
 } from '../accounting/general-ledger/finance-book-request';
 import { documentDimensionFields } from '../foundation/finance-setup/finance-operating-dimensions';
 import type { FinanceBookSelection } from '../foundation/finance-configuration/finance-scope.service';
@@ -225,6 +226,26 @@ export class FinancialReportingService {
           "SELECT sh.id,sh.payload->>'sourceReport' report,sh.payload->>'label' label,p.starts::text,p.ends::text,p.payload#>>'{pack,currency}' currency FROM finance_fr_documents sh JOIN finance_fr_documents p ON p.id::text=sh.payload->>'sourceReport' WHERE sh.kind='SHARE' AND sh.state='APPROVED' AND sh.payload->>'targetBook'=$1 AND $2::boolean AND p.state='APPROVED' ORDER BY p.ends DESC",
           [s.bookId, !visibility],
         );
+        const chart = b && !visibility ? await bookChart(m, b) : null;
+        const roles = new Map<string, string[]>();
+        for (const role of chart?.roles ?? []) {
+          if (!role.accountCode) continue;
+          const existing = roles.get(role.accountCode);
+          if (existing) existing.push(role.code);
+          else roles.set(role.accountCode, [role.code]);
+        }
+        const insuranceMeasurement = !!b && usesInsuranceMeasurement(b);
+        const [settings] =
+          b &&
+          !visibility &&
+          !docs.some(
+            (doc) => doc.kind === 'MAPPING' && doc.state === 'APPROVED',
+          )
+            ? await m.query(
+                'SELECT opening_date::text AS date FROM finance_effective_book_settings WHERE book_id=$1 AND company_id=$2',
+                [b.book_id, b.company_id],
+              )
+            : [];
         return {
           documents: docs,
           available,
@@ -233,16 +254,24 @@ export class FinancialReportingService {
           currency: b?.context.functionalCurrency,
           presentationCurrencies: b?.context.presentationCurrencies ?? [],
           timezone: b?.timezone,
-          accounts:
-            b && !visibility
-              ? (await bookChart(m, b)).accounts
-                  .filter((r) => r.posting)
-                  .map((r) => ({
-                    ...suggestMapping(r, cash),
-                    name: r.name,
-                    type: r.type,
-                  }))
-              : [],
+          mappingDefaults:
+            settings?.date && b
+              ? { basis: b.context.basis, effective: settings.date }
+              : undefined,
+          accounts: chart
+            ? chart.accounts
+                .filter((r) => r.posting)
+                .map((r) => ({
+                  ...suggestMapping(
+                    r,
+                    cash,
+                    roles.get(r.code),
+                    insuranceMeasurement,
+                  ),
+                  name: r.name,
+                  type: r.type,
+                }))
+            : [],
           dimensions: b
             ? (await documentDimensionFields(m, b.company_id, b.book_id)).map(
                 (d) => ({

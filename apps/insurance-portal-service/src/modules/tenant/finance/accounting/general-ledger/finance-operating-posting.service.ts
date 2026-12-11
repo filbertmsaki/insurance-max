@@ -34,7 +34,11 @@ import {
   type ActivePostingBook,
   type PostingRequest,
 } from './finance-book-request';
-import { readNativeMovement, reversalSources } from './finance-native-sources';
+import {
+  readNativeMovement,
+  reviewedNativeComponent,
+  reversalSources,
+} from './finance-native-sources';
 import { recordPremiumMemo } from './finance-ifrs-premiums';
 import type { Evidence } from './finance-gl-program';
 import type { ChartRoleProposal } from '../../foundation/chart-of-accounts/finance-chart.types';
@@ -69,6 +73,26 @@ export class FinanceOperatingPostingService {
     private readonly ledger: FinanceLedgerFoundationService,
   ) {}
 
+  async assertHistoricalReplay(
+    m: EntityManager,
+    company: string,
+    sourceType: string,
+    sourceEventId: string,
+  ) {
+    const [schema] = await m.query(
+      "SELECT to_regclass('public.finance_operating_postings') IS NOT NULL AS present",
+    );
+    if (!schema.present) return;
+    const [overlap] = await m.query(
+      'SELECT 1 FROM finance_operating_postings WHERE company_id=$1 AND source_type=$2 AND source_event_id=$3',
+      [company, sourceType, sourceEventId],
+    );
+    if (overlap)
+      throw new ConflictException(
+        'Reconcile the existing historical journal and current ledger request for this source event before retrying.',
+      );
+  }
+
   async prepare(
     m: EntityManager,
     company: string,
@@ -79,7 +103,6 @@ export class FinanceOperatingPostingService {
       "SELECT to_regclass('public.finance_operating_postings') IS NOT NULL AS present,to_regclass('public.finance_gl_premium_memos') IS NOT NULL AS premiums",
     );
     if (!schema.present) return null;
-    const book = await activePostingBook(m, company);
     const fingerprint = hash({
       currency: source.currencyCode,
       sourceId: source.sourceId,
@@ -105,6 +128,7 @@ export class FinanceOperatingPostingService {
         accountingStatus: existing.journal_id ? 'POSTED' : 'AWAITING_APPROVAL',
       };
     }
+    const book = await activePostingBook(m, company);
     if (
       schema.premiums &&
       ['WRITE_OFF', 'INVOICE'].includes(source.sourceType)
@@ -141,7 +165,7 @@ export class FinanceOperatingPostingService {
         deployment.release_id !== book.release_id)
     )
       throw new ConflictException(
-        'FIN-02 posting is paused for this company and book.',
+        'Posting is paused for this company and accounting book.',
       );
     if (isStandardManualLedger(book.context))
       throw new ConflictException({
@@ -156,7 +180,7 @@ export class FinanceOperatingPostingService {
       );
       if (canonical)
         throw new ConflictException(
-          'Enable FIN-02 to reverse the canonical original.',
+          'Enable posting on the accounting book that holds the original entry before reversing it.',
         );
       return null;
     }
@@ -274,23 +298,20 @@ export class FinanceOperatingPostingService {
         );
       premiumMemoId = memo.id;
     }
-    const matches = config.allowedComponents.filter(
-      (x) =>
-        x.origin === 'INSURANCE_PORTAL_FINANCE' &&
-        x.sourceEventType === postingEvent &&
-        x.factKind === kind &&
-        x.owner === 'FINANCE' &&
-        x.effect === effect,
+    const component = reviewedNativeComponent(
+      config,
+      postingEvent,
+      kind,
+      effect,
     );
     if (
-      matches.length !== 1 ||
+      !component ||
       (kind === 'INVOICE' && isPremiumBilling(doc) && config.basis === 'IFRS')
     )
       throw new ConflictException(
         'An exact reviewed accounting component for this document and accounting basis is required.',
       );
-    const component = matches[0],
-      scale = config.currencyScales[doc.currency];
+    const scale = config.currencyScales[doc.currency];
     if (doc.currency !== source.currencyCode)
       throw new ConflictException(
         'The source currency differs from its accounting request.',

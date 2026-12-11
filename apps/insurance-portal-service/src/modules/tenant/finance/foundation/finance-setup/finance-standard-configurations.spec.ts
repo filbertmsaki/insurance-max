@@ -16,7 +16,9 @@ import {
 
 const pin = () => ({ id: randomUUID(), hash: 'a'.repeat(64) });
 
-function fixture(): StandardFinanceConfigurationInput {
+function fixture(): StandardFinanceConfigurationInput & {
+  products: NonNullable<StandardFinanceConfigurationInput['products']>;
+} {
   return {
     companyId: randomUUID(),
     effectiveFrom: '2027-01-01',
@@ -61,6 +63,28 @@ function fixture(): StandardFinanceConfigurationInput {
 }
 
 describe('Standard bookkeeping configuration drafts', () => {
+  it('defers product mappings for manual bookkeeping while holding source posting', () => {
+    const input = { ...fixture(), products: undefined };
+    expect(() => buildStandardFinanceConfigurations(input)).toThrow(
+      /active company products/,
+    );
+    const configs = buildStandardFinanceConfigurations({
+      ...input,
+      tax: undefined,
+    });
+    expect(
+      configs.find((config) => config.kind === 'POSTING_RULES')?.payload,
+    ).toMatchObject({
+      rules: [{ sourceEvent: 'MANUAL', enabled: false }],
+    });
+    expect(
+      configs.find((config) => config.kind === 'POSTING_RULES')?.payload,
+    ).not.toHaveProperty('productMapping');
+    expect(
+      configs.find((config) => config.kind === 'DIMENSIONS')?.payload,
+    ).toMatchObject({ companyMaster: { productIds: [] } });
+  });
+
   it('prepares held controls and exactly one disabled manual posting rule without a source cash account', () => {
     const input = fixture();
     const configs = buildStandardFinanceConfigurations({

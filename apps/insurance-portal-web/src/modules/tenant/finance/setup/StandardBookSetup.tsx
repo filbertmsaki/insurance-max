@@ -96,7 +96,7 @@ export function StandardBookSetup({
   onEditingChange: (editing: boolean) => void;
   refresh: () => Promise<unknown>;
 }) {
-  const [yearEndMonth, setYearEndMonth] = useState(12);
+  const [yearEndChoice, setYearEndChoice] = useState<number>();
   const [branchChoice, setBranchChoice] = useState('');
   const [legalDocuments, setLegalDocuments] = useState<Record<string, string>>(
     {},
@@ -117,8 +117,13 @@ export function StandardBookSetup({
   );
   const hasDocument = (id: string) =>
     documents.some((document) => document.version_id === id);
+  const defaultBranch =
+    settings.branches.length === 1 ? settings.branches[0] : undefined;
   const branchId =
-    settings.branches.length === 1 ? settings.branches[0].id : branchChoice;
+    defaultBranch?.id ??
+    settings.branches.find(({ id }) => id === branchChoice)?.id ??
+    '';
+  const yearEndMonth = settings.defaultYearEndMonth ?? yearEndChoice;
   const balances = settings.accounts.map(({ code }) => ({
     accountCode: code,
     signedBalance: amounts[code]?.trim() ?? '',
@@ -128,7 +133,7 @@ export function StandardBookSetup({
       ? { mode: 'ZERO' as const, reason: zeroReason.trim() }
       : { mode: 'BALANCES' as const, balances };
   const input: StandardBookInput | null =
-    branchId && openingMode
+    branchId && yearEndMonth && openingMode
       ? {
           yearEndMonth,
           branchId,
@@ -345,36 +350,61 @@ export function StandardBookSetup({
       >
         <fieldset disabled={busy} className="min-w-0 space-y-5">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="finance-field">
-              Financial year ends in
-              <NativeSelect
-                value={yearEndMonth}
-                onChange={(event) =>
-                  setYearEndMonth(Number(event.target.value))
-                }
-              >
-                {months.map((month, index) => (
-                  <option key={month} value={index + 1}>
-                    {month}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-            <label className="finance-field">
-              Branch
-              <NativeSelect
-                value={branchId}
-                required
-                onChange={(event) => setBranchChoice(event.target.value)}
-              >
-                <option value="">Select a branch</option>
-                {settings.branches.map(({ id, name, code }) => (
-                  <option key={id} value={id}>
-                    {name} ({code})
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
+            {settings.defaultYearEndMonth ? (
+              <div>
+                <p className="text-sm font-medium">Financial year-end</p>
+                <p>{months[settings.defaultYearEndMonth - 1]}</p>
+                <p className="text-sm text-muted-foreground">
+                  From the company’s regulatory settings.
+                </p>
+              </div>
+            ) : (
+              <label className="finance-field">
+                Financial year ends in
+                <NativeSelect
+                  value={yearEndChoice ?? ''}
+                  required
+                  onChange={(event) =>
+                    setYearEndChoice(
+                      event.target.value
+                        ? Number(event.target.value)
+                        : undefined,
+                    )
+                  }
+                >
+                  <option value="">Select a month</option>
+                  {months.map((month, index) => (
+                    <option key={month} value={index + 1}>
+                      {month}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+            )}
+            {defaultBranch ? (
+              <div>
+                <p className="text-sm font-medium">Branch</p>
+                <p>
+                  {defaultBranch.name} ({defaultBranch.code})
+                </p>
+              </div>
+            ) : settings.branches.length ? (
+              <label className="finance-field">
+                Branch
+                <NativeSelect
+                  value={branchId}
+                  required
+                  onChange={(event) => setBranchChoice(event.target.value)}
+                >
+                  <option value="">Select a branch</option>
+                  {settings.branches.map(({ id, name, code }) => (
+                    <option key={id} value={id}>
+                      {name} ({code})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+            ) : null}
           </div>
           {!settings.branches.length && (
             <p className="text-sm">

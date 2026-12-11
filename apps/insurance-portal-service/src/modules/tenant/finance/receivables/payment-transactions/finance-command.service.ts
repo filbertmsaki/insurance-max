@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -65,6 +66,10 @@ import {
 import { withPostingStatus } from '../../accounting/general-ledger/finance-document-posting-status';
 import { verifyBankSettlement } from '../../accounting/general-ledger/finance-bank-observation';
 import { documentDimensionFields } from '../../foundation/finance-setup/finance-operating-dimensions';
+import {
+  canAccessFinanceDocument,
+  type FinanceRecordAccess,
+} from '../../common/finance-record-access';
 
 @Injectable()
 export class FinanceCommandService {
@@ -82,8 +87,6 @@ export class FinanceCommandService {
     private readonly paymentReferenceService: PaymentReferenceService,
     @InjectRepository(Invoice)
     private readonly invoiceRepository: Repository<Invoice>,
-    @InjectRepository(PaymentTransaction)
-    private readonly paymentRepository: Repository<PaymentTransaction>,
     @InjectRepository(Receipt)
     private readonly receiptRepository: Repository<Receipt>,
     @InjectRepository(ReceiptAllocation)
@@ -296,11 +299,51 @@ export class FinanceCommandService {
       : this.dataSource.transaction(run);
   }
 
+  private async checkPaymentInvoiceAccess(
+    manager: EntityManager,
+    companyId: string,
+    invoiceId: string | null | undefined,
+    access: FinanceRecordAccess,
+    dimensions?: Record<string, string>,
+  ) {
+    if (access.kind === 'COMPANY') return;
+    if (!invoiceId) {
+      throw new ForbiddenException(
+        'A linked invoice within your finance access is required for this payment.',
+      );
+    }
+    const invoice = await manager.getRepository(Invoice).findOne({
+      where: { id: invoiceId, company_id: companyId },
+      select: {
+        id: true,
+        created_by: true,
+        branch_id: true,
+        finance_dimensions: true,
+      },
+    });
+    if (
+      !invoice ||
+      !canAccessFinanceDocument(access, invoice.created_by, invoice, dimensions)
+    ) {
+      throw new NotFoundException('Finance invoice not found.');
+    }
+  }
+
   async recordManualPayment(
     user: AuthenticatedUser,
     dto: RecordPaymentTransactionDto,
+    transactionManager?: EntityManager,
+    access?: FinanceRecordAccess,
   ) {
-    return this.dataSource.transaction(async (manager) => {
+    const run = async (manager: EntityManager) => {
+      if (access) {
+        await this.checkPaymentInvoiceAccess(
+          manager,
+          user.companyId!,
+          dto.invoice_id,
+          access,
+        );
+      }
       const requestHash = this.hashService.hashDefinition(
         dto as unknown as Record<string, unknown>,
       );
@@ -413,6 +456,48 @@ export class FinanceCommandService {
       );
 
       return payment;
+    };
+    return transactionManager
+      ? run(transactionManager)
+      : this.dataSource.transaction(run);
+  }
+
+  recordInvoicePayment(
+    user: AuthenticatedUser,
+    invoiceId: string,
+    dto: Omit<RecordPaymentTransactionDto, 'invoice_id'>,
+    access: { payment: FinanceRecordAccess; receipt: FinanceRecordAccess },
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      await this.checkPaymentInvoiceAccess(
+        manager,
+        user.companyId!,
+        invoiceId,
+        access.receipt,
+      );
+      const payment = await this.recordManualPayment(
+        user,
+        { ...dto, invoice_id: invoiceId },
+        manager,
+        access.payment,
+      );
+      if (payment.receipt_id) {
+        const receipt = await manager.getRepository(Receipt).findOneByOrFail({
+          id: payment.receipt_id,
+          company_id: payment.company_id,
+          payment_transaction_id: payment.id,
+        });
+        return withPostingStatus(manager, 'RECEIPT', receipt);
+      }
+      return this.postReceipt(
+        user,
+        {
+          payment_transaction_id: payment.id,
+          invoice_id: invoiceId,
+          idempotency_key: `invoice-payment:${payment.id}`,
+        },
+        manager,
+      );
     });
   }
 
@@ -426,43 +511,61 @@ export class FinanceCommandService {
     user: AuthenticatedUser,
     paymentId: string,
     note?: string,
+    access?: FinanceRecordAccess,
   ) {
-    const payment = await this.paymentRepository.findOne({
-      where: { id: paymentId, company_id: user.companyId! },
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(PaymentTransaction);
+      const payment = await repository.findOne({
+        where: { id: paymentId, company_id: user.companyId! },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!payment) {
+        throw new NotFoundException('Payment transaction not found');
+      }
+      if (access) {
+        await this.checkPaymentInvoiceAccess(
+          manager,
+          user.companyId!,
+          payment.invoice_id,
+          access,
+        );
+      }
+      const payload = payment.request_payload ?? {};
+      const verification = payload.cash_verification as
+        | Record<string, unknown>
+        | undefined;
+      if (!verification) {
+        throw new BadRequestException(
+          'This payment does not need cash verification.',
+        );
+      }
+      if (verification.status !== 'PENDING') {
+        throw new ConflictException('This cash payment is already verified.');
+      }
+      payment.request_payload = {
+        ...payload,
+        cash_verification: {
+          ...verification,
+          status: 'VERIFIED',
+          verified_by: user.id,
+          verified_at: new Date().toISOString(),
+          // Recorded so reviewers can see when the recorder verified it too.
+          self_verified: payment.created_by === user.id,
+          note: note?.trim() || null,
+        },
+      };
+      payment.updated_by = user.id;
+      return repository.save(payment);
     });
-    if (!payment) {
-      throw new NotFoundException('Payment transaction not found');
-    }
-    const payload = payment.request_payload ?? {};
-    const verification = payload.cash_verification as
-      | Record<string, unknown>
-      | undefined;
-    if (!verification) {
-      throw new BadRequestException(
-        'This payment does not need cash verification.',
-      );
-    }
-    if (verification.status !== 'PENDING') {
-      throw new ConflictException('This cash payment is already verified.');
-    }
-    payment.request_payload = {
-      ...payload,
-      cash_verification: {
-        ...verification,
-        status: 'VERIFIED',
-        verified_by: user.id,
-        verified_at: new Date().toISOString(),
-        // Recorded so reviewers can see when the recorder verified it too.
-        self_verified: payment.created_by === user.id,
-        note: note?.trim() || null,
-      },
-    };
-    payment.updated_by = user.id;
-    return this.paymentRepository.save(payment);
   }
 
-  async postReceipt(user: AuthenticatedUser, dto: PostReceiptDto) {
-    return this.dataSource.transaction(async (manager) => {
+  async postReceipt(
+    user: AuthenticatedUser,
+    dto: PostReceiptDto,
+    transactionManager?: EntityManager,
+    access?: FinanceRecordAccess,
+  ) {
+    const run = async (manager: EntityManager) => {
       const payment = await manager
         .getRepository(PaymentTransaction)
         .createQueryBuilder('payment')
@@ -475,6 +578,15 @@ export class FinanceCommandService {
         })
         .getOne();
 
+      if (payment && access) {
+        await this.checkPaymentInvoiceAccess(
+          manager,
+          user.companyId!,
+          payment.invoice_id,
+          access,
+          dto.finance_dimensions,
+        );
+      }
       if (!payment || payment.status !== PaymentTransactionStatus.SUCCESSFUL) {
         throw new BadRequestException(
           'Only a successful payment transaction can produce a receipt.',
@@ -638,7 +750,10 @@ export class FinanceCommandService {
           where: { id: receipt.id },
         }),
       );
-    });
+    };
+    return transactionManager
+      ? run(transactionManager)
+      : this.dataSource.transaction(run);
   }
 
   async allocate(

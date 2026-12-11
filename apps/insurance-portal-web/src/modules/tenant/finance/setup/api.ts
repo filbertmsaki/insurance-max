@@ -233,9 +233,26 @@ const overview = z.object({
     .optional(),
   bookRole: z.unknown().optional(),
   functionalCurrency: z.unknown().optional(),
+  accountingBasis: z.unknown().optional(),
   operating: z
     .object({
       issues: z.record(z.string(), z.array(z.string())).optional(),
+      readiness: z
+        .record(
+          z.string(),
+          z.discriminatedUnion('state', [
+            z.object({ state: z.literal('READY') }),
+            z.object({
+              state: z.literal('ACTION_REQUIRED'),
+              instruction: z.string(),
+            }),
+            z.object({
+              state: z.literal('NOT_APPLICABLE'),
+              instruction: z.string(),
+            }),
+          ]),
+        )
+        .optional(),
       deployment: z
         .object({
           action: z.enum(['ENABLE', 'DISABLE']),
@@ -307,6 +324,7 @@ const standardSetup = z.object({
   available: z.boolean(),
   reason: z.string().optional(),
   today: z.string().optional(),
+  defaultYearEndMonth: z.number().int().min(1).max(12).optional(),
   legalPurposes: z.array(z.string()).default([]),
   companyIssues: z.array(z.string()).default([]),
   branches: z
@@ -428,6 +446,45 @@ export const setupApi = {
       scope: scopeParams(scope),
       reason,
     });
+  },
+  async historicalJournalArchive(scope: FoundationScope, signal?: AbortSignal) {
+    const { data } = await apiClient.get(
+      base + '/operating/historical-journals',
+      {
+        params: scopeParams(scope),
+        signal,
+      },
+    );
+    return z
+      .object({
+        opening: z.object({ id: z.string().uuid(), hash, date: z.iso.date() }),
+        archived: z.number().int().nonnegative(),
+        remaining: z.number().int().nonnegative(),
+        requiresReview: z.number().int().nonnegative(),
+      })
+      .nullable()
+      .parse(data);
+  },
+  async archiveHistoricalJournals(
+    scope: FoundationScope,
+    opening: { id: string; hash: string },
+    reason: string,
+  ) {
+    const { data } = await apiClient.post(
+      base + '/operating/historical-journals',
+      {
+        scope: scopeParams(scope),
+        openingId: opening.id,
+        openingHash: opening.hash,
+        reason,
+      },
+    );
+    return z
+      .object({
+        archivedThisBatch: z.number().int().nonnegative(),
+        remaining: z.number().int().nonnegative(),
+      })
+      .parse(data);
   },
   async allocationPreviews(s: FoundationScope, signal?: AbortSignal) {
     const { data } = await apiClient.get(`${base}/allocation-previews`, {
@@ -597,6 +654,21 @@ export const setupApi = {
         reason,
       })
     ).data;
+  },
+  async prepareInsurerPremiumPosting(
+    scope: FoundationScope,
+    previous?: SetupOverview['inventory']['configurations'][number],
+  ) {
+    const { data } = await apiClient.post(
+      `${base}/configurations/insurer-premium-template`,
+      {
+        scope: scopeParams(scope),
+        ...(previous && {
+          previous: { id: previous.id, hash: previous.release_hash },
+        }),
+      },
+    );
+    return z.object({ id: z.string().uuid(), release_hash: hash }).parse(data);
   },
   async configuration(
     s: FoundationScope,

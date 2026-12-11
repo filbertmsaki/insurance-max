@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import type { CurrencyContextInput } from './finance-ledger-foundation.types';
 import type { OperatingSource } from './finance-operating-posting.service';
 
 const specs = {
@@ -84,6 +85,23 @@ export const nativeLedgerEvents = new Set<string>([
   ...Object.values(specs).map((x) => x[0]),
   'PREMIUM_RECEIPT_POSTED',
 ]);
+
+export function reviewedNativeComponent(
+  context: CurrencyContextInput,
+  event: string,
+  kind: string,
+  effect: CurrencyContextInput['allowedComponents'][number]['effect'],
+) {
+  const matches = context.allowedComponents.filter(
+    (component) =>
+      component.origin === 'INSURANCE_PORTAL_FINANCE' &&
+      component.owner === 'FINANCE' &&
+      component.sourceEventType === event &&
+      component.factKind === kind &&
+      component.effect === effect,
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 export async function readNativeMovement(
   m: EntityManager,

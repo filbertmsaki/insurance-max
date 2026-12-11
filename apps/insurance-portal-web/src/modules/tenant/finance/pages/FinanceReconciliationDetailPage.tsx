@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -20,6 +20,13 @@ import { usePageTitle } from '@/modules/shared/meta/page-title';
 export function FinanceReconciliationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const cashBook = location.state?.cashBook;
+  const returnTo =
+    typeof cashBook === 'string'
+      ? '/apps/finance/cash-bank?view=payment-batches' +
+        (cashBook ? '&book=' + encodeURIComponent(cashBook) : '')
+      : '/apps/finance/reconciliation';
   const queryClient = useQueryClient();
   const [payload, setPayload] = useState('[]');
   const query = useQuery({
@@ -95,10 +102,7 @@ export function FinanceReconciliationDetailPage() {
     return (
       <div className="py-24 text-center text-sm text-slate-500">
         <p className="font-medium">Reconciliation batch not found</p>
-        <Button
-          variant="link"
-          onClick={() => navigate('/apps/finance/reconciliation')}
-        >
+        <Button variant="link" onClick={() => navigate(returnTo)}>
           Back to reconciliation
         </Button>
       </div>
@@ -108,11 +112,7 @@ export function FinanceReconciliationDetailPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/finance/reconciliation')}
-        >
+        <Button variant="ghost" size="icon" onClick={() => navigate(returnTo)}>
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <PageHeader

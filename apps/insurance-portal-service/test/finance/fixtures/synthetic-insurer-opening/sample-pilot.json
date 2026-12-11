@@ -1,0 +1,244 @@
+{
+  "dataset": "Synthetic insurer opening balances for automated testing",
+  "openingDate": "2027-01-01",
+  "evidenceReference": "SAMPLE-INSURER-OPEN-2027",
+  "openingControlTotals": {
+    "debit": "250000000.00",
+    "credit": "250000000.00",
+    "net": "0.00"
+  },
+  "opening": [
+    {
+      "accountCode": "111001",
+      "accountName": "Bank operating account",
+      "accountType": "ASSET",
+      "role": "CASH",
+      "normalBalance": "DR",
+      "signedBalance": "140000000.00"
+    },
+    {
+      "accountCode": "111002",
+      "accountName": "Cash on hand",
+      "accountType": "ASSET",
+      "role": "TILL",
+      "normalBalance": "DR",
+      "signedBalance": "2000000.00"
+    },
+    {
+      "accountCode": "111003",
+      "accountName": "Mobile money wallet",
+      "accountType": "ASSET",
+      "role": "WALLET",
+      "normalBalance": "DR",
+      "signedBalance": "3000000.00"
+    },
+    {
+      "accountCode": "111004",
+      "accountName": "Cash in transit",
+      "accountType": "ASSET",
+      "role": "TRANSIT",
+      "normalBalance": "DR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "112001",
+      "accountName": "Receivables control",
+      "accountType": "ASSET",
+      "role": "AR",
+      "normalBalance": "DR",
+      "signedBalance": "24000000.00"
+    },
+    {
+      "accountCode": "113001",
+      "accountName": "Claims recoveries receivable",
+      "accountType": "ASSET",
+      "role": "CLAIMS_RECOVERY",
+      "normalBalance": "DR",
+      "signedBalance": "7000000.00"
+    },
+    {
+      "accountCode": "113003",
+      "accountName": "Reinsurance receivables",
+      "accountType": "ASSET",
+      "role": "CEDED_RECEIVABLE",
+      "normalBalance": "DR",
+      "signedBalance": "28000000.00"
+    },
+    {
+      "accountCode": "114001",
+      "accountName": "Prepaid expenses",
+      "accountType": "ASSET",
+      "role": "PREPAID",
+      "normalBalance": "DR",
+      "signedBalance": "6000000.00"
+    },
+    {
+      "accountCode": "121001",
+      "accountName": "Property and equipment at cost",
+      "accountType": "ASSET",
+      "role": "FIXED_ASSET_COST",
+      "normalBalance": "DR",
+      "signedBalance": "40000000.00"
+    },
+    {
+      "accountCode": "121002",
+      "accountName": "Accumulated depreciation",
+      "accountType": "ASSET",
+      "role": "ACCUMULATED_DEPRECIATION",
+      "normalBalance": "CR",
+      "signedBalance": "-8000000.00"
+    },
+    {
+      "accountCode": "211001",
+      "accountName": "Trade payables",
+      "accountType": "LIABILITY",
+      "role": "TRADE_AP",
+      "normalBalance": "CR",
+      "signedBalance": "-9000000.00"
+    },
+    {
+      "accountCode": "212001",
+      "accountName": "Accrued expenses",
+      "accountType": "LIABILITY",
+      "role": "ACCRUED",
+      "normalBalance": "CR",
+      "signedBalance": "-4000000.00"
+    },
+    {
+      "accountCode": "212002",
+      "accountName": "Commissions payable",
+      "accountType": "LIABILITY",
+      "role": "COMMISSION_PAYABLE",
+      "normalBalance": "CR",
+      "signedBalance": "-3000000.00"
+    },
+    {
+      "accountCode": "213001",
+      "accountName": "Taxes payable",
+      "accountType": "LIABILITY",
+      "role": "TAX_PAYABLE",
+      "normalBalance": "CR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "213002",
+      "accountName": "Withholding tax payable",
+      "accountType": "LIABILITY",
+      "role": "WITHHOLDING_PAYABLE",
+      "normalBalance": "CR",
+      "signedBalance": "-1000000.00"
+    },
+    {
+      "accountCode": "213003",
+      "accountName": "Insurance levy payable",
+      "accountType": "LIABILITY",
+      "role": "LEVY_PAYABLE",
+      "normalBalance": "CR",
+      "signedBalance": "-2000000.00"
+    },
+    {
+      "accountCode": "221001",
+      "accountName": "Liability for remaining coverage",
+      "accountType": "LIABILITY",
+      "role": "LRC",
+      "normalBalance": "CR",
+      "signedBalance": "-37000000.00"
+    },
+    {
+      "accountCode": "221002",
+      "accountName": "Liability for incurred claims",
+      "accountType": "LIABILITY",
+      "role": "LIC",
+      "normalBalance": "CR",
+      "signedBalance": "-36000000.00"
+    },
+    {
+      "accountCode": "222001",
+      "accountName": "Reinsurance payables",
+      "accountType": "LIABILITY",
+      "role": "CEDED_PAYABLE",
+      "normalBalance": "CR",
+      "signedBalance": "-8000000.00"
+    },
+    {
+      "accountCode": "311001",
+      "accountName": "Share capital",
+      "accountType": "EQUITY",
+      "role": "SHARE_CAPITAL",
+      "normalBalance": "CR",
+      "signedBalance": "-120000000.00"
+    },
+    {
+      "accountCode": "312001",
+      "accountName": "Retained earnings",
+      "accountType": "EQUITY",
+      "role": "RETAINED",
+      "normalBalance": "CR",
+      "signedBalance": "-22000000.00"
+    },
+    {
+      "accountCode": "411001",
+      "accountName": "Insurance revenue",
+      "accountType": "INCOME",
+      "role": "INSURANCE_REVENUE",
+      "normalBalance": "CR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "421001",
+      "accountName": "Insurance finance income",
+      "accountType": "INCOME",
+      "role": "INSURANCE_FINANCE_INCOME",
+      "normalBalance": "CR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "511001",
+      "accountName": "Insurance service expenses",
+      "accountType": "EXPENSE",
+      "role": "SERVICE_COST",
+      "normalBalance": "DR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "511002",
+      "accountName": "Reinsurance service expenses",
+      "accountType": "EXPENSE",
+      "role": "REINS_COST",
+      "normalBalance": "DR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "521001",
+      "accountName": "Commission expenses",
+      "accountType": "EXPENSE",
+      "role": "COMMISSION_EXPENSE",
+      "normalBalance": "DR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "521002",
+      "accountName": "Insurance finance expenses",
+      "accountType": "EXPENSE",
+      "role": "INSURANCE_FINANCE_EXPENSE",
+      "normalBalance": "DR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "531001",
+      "accountName": "Depreciation expenses",
+      "accountType": "EXPENSE",
+      "role": "DEPRECIATION_EXPENSE",
+      "normalBalance": "DR",
+      "signedBalance": "0.00"
+    },
+    {
+      "accountCode": "531002",
+      "accountName": "Bank charges",
+      "accountType": "EXPENSE",
+      "role": "BANK_FEES",
+      "normalBalance": "DR",
+      "signedBalance": "0.00"
+    }
+  ]
+}

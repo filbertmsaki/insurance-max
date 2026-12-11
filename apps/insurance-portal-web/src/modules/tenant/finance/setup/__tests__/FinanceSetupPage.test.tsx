@@ -8,11 +8,14 @@ import {
   within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { INSURER_PREMIUM_POSTING_TEMPLATE } from '@insurance-max/contracts';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { foundationReadApi } from '../../foundation/api';
 import { FinanceSetupPage } from '../FinanceSetupPage';
-import { setupApi, SETUP_PREPARE, SETUP_REVIEW } from '../api';
+import { GuidedLedgerDraft } from '../GuidedLedgerDraft';
+import { LedgerSetupDocuments } from '../LedgerSetupDocuments';
+import { CONFIG_PREPARE, setupApi, SETUP_PREPARE, SETUP_REVIEW } from '../api';
 import {
   makeOverview,
   scope,
@@ -24,7 +27,7 @@ import {
 } from './fixtures';
 vi.mock('../../foundation/api', async (original) => ({
   ...(await original<typeof import('../../foundation/api')>()),
-  foundationReadApi: { scopes: vi.fn() },
+  foundationReadApi: { scopes: vi.fn(), documents: vi.fn(), document: vi.fn() },
 }));
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
@@ -39,6 +42,7 @@ vi.mock('../api', async (original) => ({
     decide: vi.fn(),
     configuration: vi.fn(),
     createConfiguration: vi.fn(),
+    prepareInsurerPremiumPosting: vi.fn(),
     decideConfiguration: vi.fn(),
     createSource: vi.fn(),
     sourceRead: vi.fn(),
@@ -107,6 +111,143 @@ afterEach(() => {
   });
 });
 
+it('copies reviewed balances for the same cutover day into a live opening draft', async () => {
+  const overview = makeOverview();
+  const date = '2026-12-11';
+  const hash = 'a'.repeat(64);
+  const document = {
+    id: uuid(152),
+    version_id: uuid(153),
+    document_id: uuid(151),
+    title: 'Reconciled trial balance',
+    sha256_hash: hash,
+    version_number: 1,
+    status: 'AVAILABLE',
+    version_status: 'AVAILABLE',
+  };
+  overview.inventory.documents.push(document);
+  const chart = {
+    id: uuid(154),
+    kind: 'ACCOUNT_ROLES',
+    configuration_key: 'INSURER',
+    version: 1,
+    state: 'REVIEWED_INACTIVE',
+    release_hash: hash,
+    effective_from: date,
+    effective_to: '2027-12-11',
+  };
+  overview.inventory.configurations.push(chart);
+  const context = {
+    id: uuid(155),
+    kind: 'CURRENCY_CONTEXT' as const,
+    mode: 'VALIDATION' as const,
+    parent_id: null,
+    document_key: 'TZS',
+    subject_hash: hash,
+    version: 1,
+    state: 'REVIEWED' as const,
+    created_at: date,
+  };
+  const rehearsal = {
+    ...context,
+    id: uuid(156),
+    kind: 'OPENING' as const,
+    parent_id: context.id,
+    document_key: date,
+  };
+  const balances = [
+    { accountCode: '111001', signedBalance: '100.00' },
+    { accountCode: '311001', signedBalance: '-100.00' },
+  ];
+  vi.mocked(foundationReadApi.documents).mockImplementation(
+    async (_scope, kind) =>
+      kind === 'CURRENCY_CONTEXT' ? [context] : [rehearsal],
+  );
+  vi.mocked(foundationReadApi.document).mockImplementation(
+    async (_scope, row) => ({
+      ...row,
+      parent_id: row.parent_id ?? null,
+      tenant_id: scope.tenantId,
+      legal_entity_id: scope.legalEntityId,
+      book_id: scope.bookId,
+      maker_subject_id: uuid(157),
+      maker_natural_person_id: uuid(158),
+      payload:
+        row.id === context.id
+          ? {
+              chartReleaseId: chart.id,
+              chartReleaseHash: hash,
+              functionalCurrency: 'TZS',
+              currencyScales: { TZS: 2 },
+            }
+          : {
+              contextHash: hash,
+              mode: 'VALIDATION',
+              date,
+              balances,
+              sourceReference: 'Signed trial balance for the cutover',
+              sourceEvidenceHash: hash,
+              explicitZeroReason: null,
+            },
+    }),
+  );
+  api.configuration.mockResolvedValue({
+    id: chart.id,
+    tenant_id: scope.tenantId,
+    legal_entity_id: scope.legalEntityId,
+    book_id: scope.bookId,
+    release_hash: hash,
+    events: [],
+    payload: {
+      proposal: {
+        accounts: balances.map(({ accountCode }) => ({
+          code: accountCode,
+          name: accountCode === '111001' ? 'Bank' : 'Share capital',
+          posting: true,
+        })),
+      },
+    },
+  });
+  const submit = vi.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <GuidedLedgerDraft
+        kind="OPENING"
+        scope={scope}
+        overview={overview}
+        ready
+        suggestedStart={date}
+        submit={submit}
+      />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole('link', {
+    name: 'Download a CSV with the posting accounts',
+  });
+  fireEvent.change(screen.getByLabelText('Balance purpose'), {
+    target: { value: 'LIVE' },
+  });
+  const copy = await screen.findByRole('button', {
+    name: 'Copy reviewed balances and evidence',
+  });
+  await waitFor(() => expect(copy).toBeEnabled());
+  fireEvent.click(copy);
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Save opening balances for review' }),
+  );
+  expect(submit).toHaveBeenCalledWith({
+    contextId: context.id,
+    contextHash: hash,
+    mode: 'LIVE',
+    date,
+    balances,
+    sourceReference: 'Signed trial balance for the cutover',
+    sourceEvidenceHash: hash,
+    explicitZeroReason: null,
+  });
+});
+
 it('shows book management for a company session with release permission', async () => {
   useAuthStore.setState({
     authorizationContext: {
@@ -147,7 +288,20 @@ it('shows book management for a company session with release permission', async 
   ).not.toBeInTheDocument();
 });
 describe('Scoped company setup workspace', () => {
-  it('opens the standard setup by default and activates only the reviewed answers', async () => {
+  const setupCases = [
+    {
+      setup: 'with company defaults',
+      defaultYearEndMonth: 6,
+      extraBranch: false,
+    },
+    {
+      setup: 'with company choices',
+      defaultYearEndMonth: undefined,
+      extraBranch: true,
+    },
+  ];
+  it.each(setupCases)('reviews the standard book $setup', async (scenario) => {
+    const { defaultYearEndMonth, extraBranch } = scenario;
     const overview = makeOverview();
     const insurerScope = { ...scope, business_profile: 'GENERAL_INSURER' };
     overview.inventory.book.business_profile = insurerScope.business_profile;
@@ -170,9 +324,13 @@ describe('Scoped company setup workspace', () => {
     api.standard.mockResolvedValue({
       available: true,
       today: '2026-12-04',
+      defaultYearEndMonth,
       legalPurposes: ['REGISTRATION', 'TIN'],
       companyIssues: [],
-      branches: [{ id: uuid(150), code: 'HQ', name: 'Head office' }],
+      branches: [
+        { id: uuid(150), code: 'HQ', name: 'Head office' },
+        ...(extraBranch ? [{ id: uuid(151), code: 'AR', name: 'Arusha' }] : []),
+      ],
       accounts: [{ code: '1100', name: 'Bank', type: 'ASSET', role: 'CASH' }],
       authorization: {
         reference: 'Board resolution 12',
@@ -203,8 +361,12 @@ describe('Scoped company setup workspace', () => {
     expect(
       await screen.findByRole('tab', { name: 'Standard setup' }),
     ).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByLabelText('Financial year ends in')).toHaveValue('12');
-    expect(screen.getByLabelText('Branch')).toHaveValue(uuid(150));
+    if (defaultYearEndMonth) {
+      expect(screen.getByText('June')).toBeInTheDocument();
+      expect(screen.getByText('Head office (HQ)')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Financial year ends in')).toBeNull();
+      expect(screen.queryByLabelText('Branch')).toBeNull();
+    }
 
     const fill = (name: string, value: string) =>
       fireEvent.change(screen.getByLabelText(name), { target: { value } });
@@ -216,6 +378,14 @@ describe('Scoped company setup workspace', () => {
     );
     fill('Why are all opening balances zero?', 'New company operations');
     const check = screen.getByRole('button', { name: 'Check and review' });
+    if (!defaultYearEndMonth) {
+      expect(screen.getByLabelText('Financial year ends in')).toHaveValue('');
+      expect(check).toBeDisabled();
+      fill('Financial year ends in', '6');
+      expect(screen.getByLabelText('Branch')).toHaveValue('');
+      expect(check).toBeDisabled();
+      fill('Branch', uuid(150));
+    }
     fireEvent.click(check);
     const activationName = 'Activate book for manual posting';
     expect(
@@ -239,7 +409,7 @@ describe('Scoped company setup workspace', () => {
     expect(api.activateStandard).toHaveBeenCalledWith(
       insurerScope,
       {
-        yearEndMonth: 12,
+        yearEndMonth: 6,
         branchId: uuid(150),
         legalDocuments: { REGISTRATION: uuid(140), TIN: uuid(140) },
         approvalDocument: uuid(141),
@@ -431,6 +601,152 @@ describe('Scoped company setup workspace', () => {
       screen.getByText('Configuration and policy review'),
     ).toBeInTheDocument();
     expect(stepButton(6)).toHaveAttribute('aria-current', 'step');
+  });
+  it('prepares a premium posting draft with the selected reviewed rules', async () => {
+    const overview = makeOverview();
+    overview.accountingBasis = 'IFRS';
+    for (const index of [0, 2, 5]) overview.steps[index].complete = true;
+    const previous = {
+      id: uuid(101),
+      kind: 'POSTING_RULES',
+      configuration_key: 'Ledger',
+      version: 1,
+      release_hash: 'b'.repeat(64),
+      state: 'REVIEWED_INACTIVE',
+      effective_from: '2026-01-01',
+      effective_to: '2027-01-01',
+    };
+    overview.inventory.configurations = [previous];
+    api.overview.mockResolvedValue(overview);
+    api.prepareInsurerPremiumPosting.mockResolvedValue({
+      id: uuid(102),
+      release_hash: 'c'.repeat(64),
+    });
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, CONFIG_PREPARE],
+      },
+    });
+    mount();
+    fireEvent.mouseDown(
+      await screen.findByRole('tab', { name: 'Configurations and policies' }),
+      { button: 0 },
+    );
+    fireEvent.change(
+      screen.getByLabelText('Reviewed posting rules to carry forward'),
+      {
+        target: { value: previous.id },
+      },
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Prepare premium posting draft' }),
+    );
+    await waitFor(() =>
+      expect(api.prepareInsurerPremiumPosting).toHaveBeenCalledWith(
+        scope,
+        previous,
+      ),
+    );
+    expect(api.decideConfiguration).not.toHaveBeenCalled();
+  });
+
+  it('loads reviewed premium ledger mappings alongside existing components', async () => {
+    const overview = makeOverview();
+    const chartId = uuid(103);
+    const chartHash = 'c'.repeat(64);
+    const posting = {
+      id: uuid(104),
+      kind: 'POSTING_RULES',
+      configuration_key: 'Premium',
+      version: 1,
+      release_hash: 'd'.repeat(64),
+      state: 'REVIEWED_INACTIVE',
+      effective_from: '2026-01-01',
+      effective_to: '2027-01-01',
+    };
+    overview.inventory.configurations = [posting];
+    for (const index of [2, 5, 6]) {
+      overview.steps[index].complete = true;
+      overview.steps[index].latest = {
+        ...summary,
+        id: uuid(110 + index),
+        step: overview.steps[index].id,
+        state: 'REVIEWED_INACTIVE',
+      };
+    }
+    const reviewedAnswers: Record<string, Record<string, unknown>> = {
+      'G04-03': { accountingBasis: 'IFRS' },
+      'G04-06': { chartReleaseId: chartId, chartReleaseHash: chartHash },
+      'G04-07': {
+        configurationPins: [{ id: posting.id, hash: posting.release_hash }],
+      },
+    };
+    api.detail.mockImplementation(async (_scope, step) => ({
+      ...detail,
+      subject: {
+        ...detail.subject,
+        input: { ...detail.subject.input, answers: reviewedAnswers[step.step] },
+      },
+    }));
+    api.configuration.mockResolvedValue({
+      id: posting.id,
+      tenant_id: scope.tenantId,
+      legal_entity_id: scope.legalEntityId,
+      book_id: scope.bookId,
+      release_hash: posting.release_hash,
+      events: [],
+      payload: {
+        premiumTemplate: {
+          version: INSURER_PREMIUM_POSTING_TEMPLATE,
+          chartReleaseId: chartId,
+          chartReleaseHash: chartHash,
+        },
+      },
+    });
+    vi.mocked(foundationReadApi.documents).mockResolvedValue([]);
+    render(
+      <QueryClientProvider client={client}>
+        <LedgerSetupDocuments
+          scope={scope}
+          permissions={['finance-foundation:prepare']}
+          overview={overview}
+          busy={false}
+          run={vi.fn()}
+          identity={[user.id]}
+          guided
+          kinds={['CURRENCY_CONTEXT']}
+        />
+      </QueryClientProvider>,
+    );
+    const json = screen.getByLabelText('Currency context data (JSON)');
+    const manual = { origin: 'FIN02_GL', component: 'MANUAL' };
+    fireEvent.change(json, {
+      target: { value: JSON.stringify({ allowedComponents: [manual] }) },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Load reviewed book settings' }),
+    );
+    await waitFor(() =>
+      expect(JSON.parse((json as HTMLTextAreaElement).value)).toMatchObject({
+        chartReleaseId: chartId,
+        allowedComponents: [
+          manual,
+          {
+            component: 'PREMIUM_MEMO',
+            effect: 'BILLING_MEMORANDUM',
+            debitRoles: [],
+            creditRoles: [],
+          },
+          {
+            component: 'PREMIUM_COLLECTION',
+            effect: 'CASH',
+            debitRoles: ['CASH'],
+            creditRoles: ['LRC'],
+          },
+        ],
+      }),
+    );
   });
   it('shows ten incomplete steps and real missing-data states to a reader without write controls', async () => {
     mount();

@@ -14,6 +14,7 @@ import type { ActivePostingBook } from './finance-book-request';
 import type { OperatingSource } from './finance-operating-posting.service';
 import type { VoucherLine } from './finance-gl-program';
 import { financialSnapshotValue } from './finance-ledger-foundation.types';
+import { reviewedNativeComponent } from './finance-native-sources';
 
 export interface MeasurementDelivery {
   payload: {
@@ -37,6 +38,29 @@ export interface MeasurementDelivery {
   signature: string;
 }
 
+function approvedMeasurementKeys(company: string, book: string, at: number) {
+  return JSON.parse(process.env.FINANCE_IFRS17_MEASUREMENT_KEYS ?? '[]').filter(
+    (key) =>
+      key.companyId === company &&
+      key.bookId === book &&
+      Date.parse(key.validFrom) <= at &&
+      Date.parse(key.validUntil) > at,
+  );
+}
+
+export function hasApprovedMeasurementIssuer(company: string, book: string) {
+  try {
+    return approvedMeasurementKeys(company, book, Date.now()).some(
+      (key) =>
+        candidateText(key.issuer) &&
+        candidateText(key.keyId) &&
+        createPublicKey(key.publicKeyPem).asymmetricKeyType === 'ed25519',
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function recordPremiumMemo(
   m: EntityManager,
   b: ActivePostingBook,
@@ -45,15 +69,13 @@ export async function recordPremiumMemo(
   voided: boolean,
   actor: string,
 ) {
-  const rules = b.context.allowedComponents.filter(
-    (c) =>
-      c.origin === 'INSURANCE_PORTAL_FINANCE' &&
-      c.owner === 'FINANCE' &&
-      c.effect === 'BILLING_MEMORANDUM' &&
-      c.sourceEventType === 'INVOICE_ISSUED' &&
-      c.factKind === 'INVOICE',
+  const rule = reviewedNativeComponent(
+    b.context,
+    'INVOICE_ISSUED',
+    'INVOICE',
+    'BILLING_MEMORANDUM',
   );
-  if (rules.length !== 1)
+  if (!rule)
     throw new ConflictException(
       'Approve one premium billing memorandum rule for this IFRS book.',
     );
@@ -95,8 +117,8 @@ export async function recordPremiumMemo(
     companyId: b.company_id,
     bookId: b.book_id,
     contextHash: b.context_hash,
-    component: rules[0].component,
-    policyCode: rules[0].policyCode,
+    component: rule.component,
+    policyCode: rule.policyCode,
     event,
     date,
     currency: invoice.currency,
@@ -109,7 +131,7 @@ export async function recordPremiumMemo(
     dimensions,
     originalMemoId: voided ? original.id : null,
   };
-  const mapping = rules[0].sourceMapping;
+  const mapping = rule.sourceMapping;
   if (
     !mapping ||
     financialSnapshotValue(payload, mapping.amountPath) !==
@@ -220,17 +242,11 @@ export function verifyMeasurement(
     );
   let valid = false;
   try {
-    const keys = JSON.parse(
-      process.env.FINANCE_IFRS17_MEASUREMENT_KEYS ?? '[]',
-    ).filter(
-      (k) =>
-        k.companyId === p.companyId &&
-        k.bookId === p.bookId &&
-        k.issuer === p.issuer &&
-        k.keyId === p.keyId &&
-        Date.parse(k.validFrom) <= Date.parse(p.approvedAt) &&
-        Date.parse(k.validUntil) > Date.parse(p.approvedAt),
-    );
+    const keys = approvedMeasurementKeys(
+      p.companyId,
+      p.bookId,
+      Date.parse(p.approvedAt),
+    ).filter((k) => k.issuer === p.issuer && k.keyId === p.keyId);
     if (keys.length === 1) {
       const key = createPublicKey(keys[0].publicKeyPem);
       valid =

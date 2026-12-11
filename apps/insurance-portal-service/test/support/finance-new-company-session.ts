@@ -543,6 +543,13 @@ async function provisionCompany(
               FinancePermissions.FOUNDATION_REVIEW,
               FinancePermissions.FOUNDATION_PREPARE,
               FinancePermissions.FOUNDATION_ACCEPT_JOURNAL,
+              FinancePermissions.FINANCE_JOURNALS_READ,
+              FinancePermissions.INVOICES_READ,
+              FinancePermissions.PAYMENTS_READ,
+              FinancePermissions.RECEIPTS_READ,
+              FinancePermissions.PAYMENTS_RECORD_MANUAL,
+              FinancePermissions.RECEIPTS_POST,
+              FinancePermissions.RECONCILIATION_READ,
               'reinsurance:read',
             ].map((permission) => ({
               permission,

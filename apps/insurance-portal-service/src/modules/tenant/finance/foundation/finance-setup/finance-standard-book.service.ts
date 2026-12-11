@@ -26,9 +26,9 @@ import type { FinanceBookSelection } from '../finance-configuration/finance-scop
 import { canSelfReviewBook } from './finance-book-review';
 import { FinanceSetupConfigurationService } from './finance-setup-configuration.service';
 import { FINANCE_SETUP_CATALOG } from './finance-setup.catalog';
-import { setupProductCoversInterval } from './finance-setup-legal';
 import { FinanceSetupService } from './finance-setup.service';
 import {
+  DEFERRED_INSURANCE_PRODUCT_SCOPE,
   setupHash,
   type FinanceSetupStep,
   type SetupEvidence,
@@ -93,6 +93,15 @@ export class FinanceStandardBookService {
         "SELECT id,code,name FROM branches WHERE company_id=$1 AND status='active' AND deleted_at IS NULL ORDER BY code FOR SHARE",
         [companyId],
       );
+    const [regulatoryProfile]: { yearEndMonth: number }[] = await m.query(
+      `SELECT CASE financial_year_start_month
+         WHEN 1 THEN 12 ELSE financial_year_start_month - 1 END AS "yearEndMonth"
+       FROM company_regulatory_profiles
+       WHERE company_id=$1 AND deleted_at IS NULL
+         AND financial_year_start_month BETWEEN 1 AND 12
+       FOR SHARE`,
+      [companyId],
+    );
     const appointments: {
       reference: string;
       role: string;
@@ -172,6 +181,7 @@ export class FinanceStandardBookService {
       inventory,
       today: today as string,
       branches,
+      defaultYearEndMonth: regulatoryProfile?.yearEndMonth,
       companyIssues,
       legalPurposes,
       authorization,
@@ -192,6 +202,7 @@ export class FinanceStandardBookService {
           standardActive,
           today,
           branches,
+          defaultYearEndMonth,
           authorization,
           companyIssues,
           legalPurposes,
@@ -201,6 +212,7 @@ export class FinanceStandardBookService {
           standardActive,
           today,
           branches,
+          defaultYearEndMonth,
           authorization,
           companyIssues,
           legalPurposes,
@@ -239,31 +251,21 @@ export class FinanceStandardBookService {
       authorization.until,
       ...expiryDates.filter(isFinanceDate).map(dayAfter),
     ];
-    const activeProducts = inventory.products.filter(
-      (p: any) => p.is_active && p.lifecycle_status === 'ACTIVE',
-    );
-    const inScope = activeProducts.filter((p: any) =>
-      setupProductCoversInterval(p, today, dayAfter(today)),
-    );
-    endDates.push(
-      ...inScope.map((p: any) => p.effective_to).filter(isFinanceDate),
-    );
     const effectiveTo = endDates.filter(isFinanceDate).sort()[0];
     const issues = [...source.companyIssues];
+    if (
+      source.defaultYearEndMonth !== undefined &&
+      input.yearEndMonth !== source.defaultYearEndMonth
+    )
+      issues.push(
+        'Use the financial year-end in the company’s regulatory settings. Refresh setup if those settings changed.',
+      );
     if (effectiveTo <= today)
       issues.push(
         'Renew the company licence or the Finance appointment before setting up the book.',
       );
     if (!source.branches.some((branch) => branch.id === input.branchId))
       issues.push('Choose an active company branch for manual journals.');
-    if (activeProducts.some((product: any) => !product.current_version_id))
-      issues.push(
-        'Add a current version to each active product in Insurance products.',
-      );
-    if (!inScope.length)
-      issues.push(
-        'At least one company insurance product needs an active version covering today.',
-      );
     const document = (
       id: string,
       purpose: string,
@@ -303,22 +305,7 @@ export class FinanceStandardBookService {
           evidence: legal,
         }),
       );
-    const risks: { id: string; product_id: string }[] = await m.query(
-      "SELECT id,product_id FROM insurance_risks WHERE company_id=$1 AND deleted_at IS NULL AND is_active AND lifecycle_status='ACTIVE' ORDER BY id FOR SHARE",
-      [actor.sourceCompanyId],
-    );
-    const productIds = inScope.map((p: any) => p.id);
-    const products = activeProducts.map((p: any) => ({
-      productId: p.id,
-      productVersionId: p.current_version_id,
-      inScope: productIds.includes(p.id),
-      riskIds: risks.filter((r) => r.product_id === p.id).map((r) => r.id),
-    }));
     const dates = { from: today, to: effectiveTo };
-    const summary = inScope.map((p: any) => ({
-      code: p.product_code,
-      name: p.product_name,
-    }));
     const confirmHash = issues.length
       ? undefined
       : financeConfigurationHash({
@@ -330,7 +317,7 @@ export class FinanceStandardBookService {
           legalMaster: inventory.tanzaniaSource,
           documents: [...legal, approval, opening],
           authorization,
-          products,
+          defaultYearEndMonth: source.defaultYearEndMonth ?? null,
           accounts: inventory.accounts,
           template: {
             package: STANDARD_MANUAL_LEDGER,
@@ -348,13 +335,10 @@ export class FinanceStandardBookService {
       issues: [...new Set(issues)],
       confirmHash,
       dates,
-      summary,
       legal,
       approval,
       opening,
       calendar,
-      productIds,
-      products,
       source,
     };
   }
@@ -376,7 +360,7 @@ export class FinanceStandardBookService {
           ...result.dates,
           issues: result.issues,
           confirmHash: result.confirmHash,
-          products: result.summary,
+          products: [],
           policies: result.confirmHash
             ? standardManualPolicySummary
             : undefined,
@@ -551,7 +535,11 @@ export class FinanceStandardBookService {
       return record;
     };
 
-    await step('G04-01', { productIds: plan.productIds }, plan.legal);
+    await step(
+      'G04-01',
+      { productIds: [], productScope: DEFERRED_INSURANCE_PRODUCT_SCOPE },
+      plan.legal,
+    );
     await step(
       'G04-02',
       {
@@ -615,7 +603,6 @@ export class FinanceStandardBookService {
       effectiveFrom,
       effectiveTo,
       sourceMap: { id: sourceMap.map.id, hash: sourceMap.hash },
-      products: plan.products,
       branchIds: [input.branchId],
       currencyAssessment: { ...assessment, answers: currency },
       approval: { roleCode: authorization.role, requiredCheckers: 1 as const },

@@ -15,6 +15,7 @@ import {
 import { foundationReadApi, type FoundationScope } from '../foundation/api';
 import { OperatingPostings } from '../setup/OperatingPostings';
 import { Field } from '../journals/GlFields';
+import { PaymentBatchReconciliation } from '../pages/FinanceReconciliationPage';
 import { downloadCsv, amountLabel } from '../payables/ap-export';
 import {
   CashForm,
@@ -139,6 +140,7 @@ function reviewField(w: CashData, key: string, raw: string) {
   );
 }
 export function CashBankPage() {
+  const [params, setParams] = useSearchParams();
   const { user, authorizationContext: a } = useAuthStore(),
     active =
       !!user &&
@@ -147,6 +149,18 @@ export function CashBankPage() {
       a.companyId === user.companyId &&
       a.userId === user.id &&
       a.companyMembershipId === user.companyMembershipId;
+  const canReadBatches =
+    active && a.permissions.includes('reconciliation:read');
+  const showBatches =
+    canReadBatches && params.get('view') === 'payment-batches';
+  function openCashView(batches: boolean) {
+    const next = new URLSearchParams(params);
+    if (batches) next.set('view', 'payment-batches');
+    else next.delete('view');
+    next.delete('action');
+    next.delete('record');
+    setParams(next);
+  }
   const identity = [
     a?.sessionId,
     a?.companyId,
@@ -155,7 +169,7 @@ export function CashBankPage() {
   ].join('/');
   const books = useQuery({
     queryKey: ['cash-bank-books', identity],
-    enabled: active,
+    enabled: active && !showBatches,
     queryFn: ({ signal }) => foundationReadApi.scopes(signal),
   });
   return (
@@ -164,8 +178,33 @@ export function CashBankPage() {
         title="Cash and bank"
         description="Company accounts, cashier shifts, statements and liquidity"
       />
-      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
-      {active && books.data?.length ? (
+      {canReadBatches && (
+        <nav
+          aria-label="Treasury reconciliation"
+          className="flex flex-wrap gap-2"
+        >
+          <Button
+            variant={showBatches ? 'outline' : 'default'}
+            onClick={() => openCashView(false)}
+          >
+            Cashbook and bank statements
+          </Button>
+          <Button
+            variant={showBatches ? 'default' : 'outline'}
+            onClick={() => openCashView(true)}
+          >
+            Payment batches
+          </Button>
+        </nav>
+      )}
+      {!showBatches && books.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(books.error)}
+        </p>
+      )}
+      {showBatches ? (
+        <PaymentBatchReconciliation cashBook={params.get('book') ?? ''} />
+      ) : active && books.data?.length ? (
         <FinanceBookWorkspace books={books.data}>
           {(s) => (
             <Workspace
@@ -318,8 +357,16 @@ function Workspace({
           </Button>
         ))}
       </nav>
-      {error && <p role="alert" className="finance-form-error">{getApiErrorMessage(error)}</p>}
-      {notice && <p role="status" className="finance-form-success">{notice}</p>}
+      {error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(error)}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="finance-form-success">
+          {notice}
+        </p>
+      )}
       {area && prepare && (
         <section className="space-y-3 rounded border p-4">
           <Field
@@ -1007,7 +1054,11 @@ function Treasury({
           change={(v) => filters.change('currency', v)}
         />
       </div>
-      {r.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(r.error)}</p>}
+      {r.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(r.error)}
+        </p>
+      )}
       {r.data && (
         <>
           <Table

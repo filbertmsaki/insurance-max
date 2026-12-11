@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  INSURER_PREMIUM_POSTING_TEMPLATE,
+  insurerPremiumPostingComponents,
+} from '@insurance-max/contracts';
 import { Button } from '@/components/ui/button';
 import { apiClient } from '@/modules/shared/api/client';
 import {
@@ -8,7 +12,7 @@ import {
   type FoundationDocumentKind,
   type FoundationScope,
 } from '../foundation/api';
-import { setupApi, type SetupOverview } from './api';
+import { setupApi, type SetupOverview, type SetupSummary } from './api';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -176,18 +180,61 @@ export function LedgerSetupDocuments({
   const canPrepare = permissions.includes('finance-foundation:prepare'),
     canReview = permissions.includes('finance-foundation:review'),
     canRelease = permissions.includes('finance-foundation:release');
-  const reviewedSettings = ['G04-03', 'G04-06', 'G04-08'].map(
+  const [basisReview, chartReview, postingReview, policyReview] = [
+    'G04-03',
+    'G04-06',
+    'G04-07',
+    'G04-08',
+  ].map(
     (step) =>
       overview.steps.find((item) => item.id === step && item.complete)?.latest,
   );
   const loadBookSettings = useMutation({
     mutationFn: async () => {
-      const [accounting, chart, policies] = await Promise.all(
-        reviewedSettings.map((step) =>
-          setupApi.detail(scope, step!).then((result) => result.subject.input),
-        ),
-      );
-      const decisions = policies.answers.policyDecisions;
+      if (!basisReview || !chartReview)
+        throw new Error('Review the accounting basis and chart first.');
+      const reviewed = (step: SetupSummary) =>
+        setupApi.detail(scope, step).then((result) => result.subject.input);
+      const [accounting, chart, posting, policies] = await Promise.all([
+        reviewed(basisReview),
+        reviewed(chartReview),
+        postingReview && reviewed(postingReview),
+        policyReview && reviewed(policyReview),
+      ]);
+      const pins = posting?.answers.configurationPins;
+      const postingConfiguration = Array.isArray(pins)
+        ? overview.inventory.configurations.find(
+            (configuration) =>
+              configuration.kind === 'POSTING_RULES' &&
+              configuration.state === 'REVIEWED_INACTIVE' &&
+              pins.some(
+                (pin) =>
+                  pin?.id === configuration.id &&
+                  pin?.hash === configuration.release_hash,
+              ),
+          )
+        : undefined;
+      let usePremiumTemplate = false;
+      if (
+        postingConfiguration &&
+        accounting.answers.accountingBasis === 'IFRS'
+      ) {
+        const { payload } = await setupApi.configuration(
+          scope,
+          postingConfiguration,
+        );
+        const preset = payload.premiumTemplate;
+        usePremiumTemplate =
+          typeof preset === 'object' &&
+          preset !== null &&
+          'version' in preset &&
+          preset.version === INSURER_PREMIUM_POSTING_TEMPLATE &&
+          'chartReleaseId' in preset &&
+          preset.chartReleaseId === chart.answers.chartReleaseId &&
+          'chartReleaseHash' in preset &&
+          preset.chartReleaseHash === chart.answers.chartReleaseHash;
+      }
+      const decisions = policies?.answers.policyDecisions;
       const policyPins = Array.isArray(decisions)
         ? overview.inventory.policies
             .filter(
@@ -213,15 +260,16 @@ export function LedgerSetupDocuments({
         roundingMode: accounting.answers.roundingMode,
         chartReleaseId: chart.answers.chartReleaseId,
         chartReleaseHash: chart.answers.chartReleaseHash,
-        policyPins,
+        ...(policies && { policyPins }),
         assessmentReference: accounting.answers.functionalCurrencyRationale,
         assessmentEvidenceHash:
           accounting.evidence.find(
             (evidence) => evidence.purpose === 'ACCOUNTING_ASSESSMENT',
           )?.hash ?? '',
+        usePremiumTemplate,
       };
     },
-    onSuccess: (settings) => {
+    onSuccess: ({ usePremiumTemplate, ...settings }) => {
       setBody((current) => {
         let base: Record<string, unknown>;
         try {
@@ -230,6 +278,24 @@ export function LedgerSetupDocuments({
           base = JSON.parse(
             template('CURRENCY_CONTEXT', overview.inventory.company.id),
           );
+        }
+        if (usePremiumTemplate) {
+          const otherComponents = Array.isArray(base.allowedComponents)
+            ? base.allowedComponents.filter(
+                (component) =>
+                  component?.origin &&
+                  component.component &&
+                  !insurerPremiumPostingComponents.some(
+                    (premium) =>
+                      premium.origin === component.origin &&
+                      premium.component === component.component,
+                  ),
+              )
+            : [];
+          base.allowedComponents = [
+            ...otherComponents,
+            ...insurerPremiumPostingComponents,
+          ];
         }
         return JSON.stringify({ ...base, ...settings }, null, 2);
       });
@@ -437,15 +503,17 @@ export function LedgerSetupDocuments({
                       disabled={
                         busy ||
                         loadBookSettings.isPending ||
-                        !reviewedSettings.every(Boolean)
+                        !basisReview ||
+                        !chartReview
                       }
                       onClick={() => loadBookSettings.mutate()}
                     >
                       Load reviewed book settings
                     </Button>
                     <p>
-                      Complete the posting rules for this book using the
-                      reviewed chart and policies.
+                      Use the reviewed book settings and premium mappings to
+                      prepare the ledger. Complete any other posting rules
+                      required for this book.
                     </p>
                     {loadBookSettings.isError && (
                       <p role="alert">

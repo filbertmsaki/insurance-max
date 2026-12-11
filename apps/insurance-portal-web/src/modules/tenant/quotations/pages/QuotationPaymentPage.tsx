@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { sharedUnderwritePaths } from '@/modules/tenant/underwrite/paths';
 import { financeApi } from '@/modules/tenant/finance/api';
+import { useRecordInvoicePayment } from '@/modules/tenant/finance/use-record-invoice-payment';
 import {
   FinanceStatusBadge,
   createIdempotencyKey,
@@ -77,44 +78,19 @@ export function QuotationPaymentPage() {
     },
   });
 
-  const recordPaymentMutation = useMutation({
-    mutationFn: async () => {
-      if (!invoice) throw new Error('Invoice not found');
-
-      const paymentAmount = Number(amount || invoice.balance_amount || 0);
-      const payment = await financeApi.recordManualPayment({
-        invoice_id: invoice.id,
-        customer_id: invoice.customer_id,
-        payment_method: paymentMethod,
-        provider_code: 'MANUAL',
-        payment_reference: reference || invoice.invoice_no,
-        amount: paymentAmount,
-        currency_code: invoice.currency ?? invoice.currency_code ?? 'TZS',
-        payer_name: payerName || partyName(invoice.customer),
-        idempotency_key: createIdempotencyKey('quotation-manual-payment'),
-      });
-
-      await financeApi.postReceipt({
-        payment_transaction_id: payment.id,
-        invoice_id: invoice.id,
-        allocation_amount: paymentAmount,
-        idempotency_key: createIdempotencyKey('quotation-receipt-post'),
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ['finance', 'quotation-payment', 'invoices', id],
-      });
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['finance', 'payments'] });
-      queryClient.invalidateQueries({ queryKey: ['finance', 'receipts'] });
-      queryClient.invalidateQueries({ queryKey: ['quotations', 'detail', id] });
-      queryClient.invalidateQueries({
-        queryKey: ['quotations', 'workflow', id],
-      });
-      setAmount('');
-      setReference('');
-    },
+  const recordPaymentMutation = useRecordInvoicePayment(() => {
+    queryClient.invalidateQueries({
+      queryKey: ['finance', 'quotation-payment', 'invoices', id],
+    });
+    queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
+    queryClient.invalidateQueries({ queryKey: ['finance', 'payments'] });
+    queryClient.invalidateQueries({ queryKey: ['finance', 'receipts'] });
+    queryClient.invalidateQueries({ queryKey: ['quotations', 'detail', id] });
+    queryClient.invalidateQueries({
+      queryKey: ['quotations', 'workflow', id],
+    });
+    setAmount('');
+    setReference('');
   });
 
   if (loadingQuotation || loadingWorkflow || invoicesQuery.isLoading) {
@@ -311,7 +287,15 @@ export function QuotationPaymentPage() {
             </div>
             <Button
               type="button"
-              onClick={() => recordPaymentMutation.mutate()}
+              onClick={() =>
+                recordPaymentMutation.mutate({
+                  invoice,
+                  method: paymentMethod,
+                  amount,
+                  reference: reference || invoice.invoice_no,
+                  payerName,
+                })
+              }
               disabled={recordPaymentMutation.isPending}
             >
               {recordPaymentMutation.isPending

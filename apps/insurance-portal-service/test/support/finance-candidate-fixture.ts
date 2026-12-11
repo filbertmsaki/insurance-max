@@ -14,6 +14,7 @@ import { type FinanceConfigurationActor } from '../../src/modules/tenant/finance
 import type { JournalCandidateInput } from '../../src/modules/tenant/finance/accounting/journal-entries/finance-journal-candidate.types';
 import { readAiclFin01Demonstration } from '../../src/database/seeds/data/aicl-fin-01-reader';
 import { AICL_UAT_CHART } from './aicl-uat-baseline';
+import type { FinanceChartProposal } from '../../src/modules/tenant/finance/foundation/chart-of-accounts/finance-chart.types';
 
 export async function createCandidateFixture(
   source: DataSource,
@@ -24,6 +25,7 @@ export async function createCandidateFixture(
     aiclBookCode?: string;
     chartEffectiveTo?: string;
     guideUat?: boolean;
+    chart?: Pick<FinanceChartProposal, 'accounts' | 'roles'>;
     base?: {
       tenantId: string;
       entity: FinanceLegalEntity;
@@ -196,6 +198,7 @@ export async function createCandidateFixture(
           mode: 'UNBOUND',
           reason: 'Synthetic tests; actual accounts and balances unavailable',
         },
+        ...options.chart,
       },
     },
     'synthetic chart',

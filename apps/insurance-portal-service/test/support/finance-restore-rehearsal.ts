@@ -19,6 +19,8 @@ const tables = [
   'finance_foundation_lines',
   'finance_foundation_journal_audits',
   'finance_operating_postings',
+  'finance_journal_source_ownership',
+  'finance_historical_journal_archive',
   'invoices',
   'receipts',
   'finance_ar_documents',
@@ -85,8 +87,7 @@ export async function rehearseFinanceRestore(source: DataSource) {
     expect(before.records.finance_cycle_documents.count).toBeGreaterThan(0);
     expect(before.records.invoices.count).toBeGreaterThan(0);
     expect(before.records.receipts.count).toBeGreaterThan(0);
-    for (const line of before.ledger)
-      expect(Number(line.debits)).toBe(Number(line.credits));
+    for (const line of before.ledger) expect(line.debits).toBe(line.credits);
     const started = Date.now();
     await run('pg_dump', [
       '--format=custom',

@@ -268,6 +268,8 @@ export interface FinanceCommissionPayment {
 }
 
 export interface FinanceJournalLine {
+  account_code?: string | null;
+  account_name?: string | null;
   id: string;
   description?: string | null;
   debit: string;

@@ -2,6 +2,7 @@ import { useFinanceView, useFinanceBook } from '../use-finance-view';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { INSURER_PREMIUM_POSTING_TEMPLATE } from '@insurance-max/contracts';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,8 @@ import { ChartDraftEditor } from './ChartDraftEditor';
 import { BookManagement } from './BookManagement';
 import { FirstFinanceBook } from './FirstFinanceBook';
 import { StandardBookSetup } from './StandardBookSetup';
+import { FinanceBookReadiness } from './FinanceBookReadiness';
+import { HistoricalJournalArchive } from './HistoricalJournalArchive';
 import { OperatingPostings } from './OperatingPostings';
 import { CompanyLegalRecords } from './CompanyLegalRecords';
 import { EvidenceUpload } from './EvidenceUpload';
@@ -922,6 +925,7 @@ function Configurations({
     [error, setError] = useState(''),
     [reason, setReason] = useState(''),
     [selected, setSelected] = useState(''),
+    [previousPosting, setPreviousPosting] = useState(''),
     [kind, setKind] = useState<'configuration' | 'policy'>(
       guidedTask === 'G04-08' ? 'policy' : 'configuration',
     );
@@ -969,6 +973,25 @@ function Configurations({
   const availableEvidence = overview.inventory.documents.filter(
     (d) => d.status === 'AVAILABLE' && d.version_status === 'AVAILABLE',
   );
+  const showPremiumTemplate =
+    canPrepare &&
+    (!guidedTask || guidedTask === 'G04-07') &&
+    overview.accountingBasis === 'IFRS' &&
+    overview.inventory.book.jurisdiction_code === 'TZ' &&
+    ['GENERAL_INSURER', 'INSURER'].includes(
+      overview.inventory.book.business_profile,
+    );
+  const reviewedPosting = overview.inventory.configurations.filter(
+    (configuration) =>
+      configuration.kind === 'POSTING_RULES' &&
+      configuration.state === 'REVIEWED_INACTIVE' &&
+      !configuration.configuration_key.startsWith(
+        INSURER_PREMIUM_POSTING_TEMPLATE + '_',
+      ),
+  );
+  const canPreparePremium = ['G04-01', 'G04-03', 'G04-06'].every((step) =>
+    overview.steps.some((item) => item.id === step && item.complete),
+  );
   return (
     <div className="space-y-5">
       <Card hidden={guidedTask === 'G04-05'}>
@@ -996,6 +1019,60 @@ function Configurations({
                 )
               }
             />
+          )}
+          {showPremiumTemplate && (
+            <section
+              className="finance-form-section space-y-3"
+              aria-label="Premium posting template"
+            >
+              <h3 className="font-semibold">Premium billing and collections</h3>
+              <p className="text-sm">
+                Prepare invoice memorandum and premium cash collection rules
+                from the reviewed chart and products. Submit the draft for
+                review before releasing it.
+              </p>
+              {reviewedPosting.length > 0 && (
+                <label className="finance-field">
+                  Reviewed posting rules to carry forward
+                  <NativeSelect
+                    value={previousPosting}
+                    onChange={(event) => setPreviousPosting(event.target.value)}
+                  >
+                    <option value="">Start a new draft</option>
+                    {reviewedPosting.map((configuration) => (
+                      <option key={configuration.id} value={configuration.id}>
+                        {configuration.configuration_key} v
+                        {configuration.version}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+              )}
+              {!canPreparePremium && (
+                <p className="text-sm">
+                  Complete the company, accounting basis, and chart reviews
+                  first.
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canPreparePremium}
+                onClick={() =>
+                  run(async () => {
+                    const draft = await setupApi.prepareInsurerPremiumPosting(
+                      scope,
+                      reviewedPosting.find(
+                        (configuration) => configuration.id === previousPosting,
+                      ),
+                    );
+                    setSelected(draft.id);
+                  })
+                }
+              >
+                Prepare premium posting draft
+              </Button>
+            </section>
           )}
           {(canPrepare || permissions.includes(POLICY_PREPARE)) && (
             <>
@@ -1105,8 +1182,11 @@ function Configurations({
                 <option value="">Select an exact version…</option>
                 {overview.inventory.configurations.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {label(c.kind)} / {c.configuration_key} / v{c.version} /{' '}
-                    {c.state}
+                    {c.configuration_key.startsWith(
+                      INSURER_PREMIUM_POSTING_TEMPLATE + '_',
+                    )
+                      ? `Premium billing and collections · ${c.effective_from} · ${label(c.state)}`
+                      : `${label(c.kind)} / ${c.configuration_key} / v${c.version} / ${c.state}`}
                   </option>
                 ))}
               </NativeSelect>
@@ -1543,6 +1623,12 @@ function BookSetup({
   };
   return (
     <div className="space-y-5">
+      <FinanceBookReadiness operating={overview.operating} />
+      {tab === 'operating' &&
+        overview.operating?.activation &&
+        permissions.includes('finance-foundation:release') && (
+          <HistoricalJournalArchive scope={scope} identity={identity} />
+        )}
       {tab !== 'standard' &&
         (permissions.includes('finance-foundation:accept-journal') ||
           permissions.includes('finance-foundation:prepare')) && (

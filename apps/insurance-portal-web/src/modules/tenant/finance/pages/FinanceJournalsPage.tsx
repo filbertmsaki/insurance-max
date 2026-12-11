@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/shared/PageHeader';
 import {
   DataTable,
@@ -8,11 +8,16 @@ import {
 import { Button } from '@/components/ui/button';
 import { financeTableApi } from '../api';
 import type { FinanceJournalEntry } from '../types';
-import { GeneralLedgerWorkspace } from '../journals/GeneralLedgerWorkspace';
 import { FinanceStatusBadge } from '../components';
+import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
+import { financeHref } from '../finance-navigation';
 
 export function FinanceJournalsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const canReadBook = useAuthStore((store) =>
+    store.authorizationContext?.permissions.includes('finance-foundation:read'),
+  );
   const { tableProps } = useServerTable<FinanceJournalEntry>({
     queryKey: ['finance', 'journals'],
     fetcher: (params, signal) => financeTableApi.journals(params, signal),
@@ -62,11 +67,21 @@ export function FinanceJournalsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Journals"
-        description="Balanced finance journals are immutable; corrections use reversing entries."
+        title="Historical journals"
+        description="Find accounting entries recorded before the move to the reviewed ledger."
       />
-      <GeneralLedgerWorkspace />
-      <h2 className="font-semibold">Legacy journals</h2>
+      {canReadBook && (
+        <Link
+          className="underline"
+          to={financeHref(
+            '/apps/finance/general-ledger?view=ledger-activity',
+            location.pathname,
+            location.search,
+          )}
+        >
+          Open current ledger activity
+        </Link>
+      )}
       <DataTable
         {...tableProps}
         columns={columns}

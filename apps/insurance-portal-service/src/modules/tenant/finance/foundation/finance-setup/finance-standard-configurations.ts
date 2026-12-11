@@ -23,7 +23,7 @@ export interface StandardFinanceConfigurationInput {
   effectiveFrom: string;
   effectiveTo: string;
   sourceMap: SetupPin;
-  products: readonly {
+  products?: readonly {
     productId: string;
     productVersionId: string;
     inScope: boolean;
@@ -94,18 +94,23 @@ export function buildStandardFinanceConfigurations(
     );
   }
   if (
-    !products.some((product) => product.inScope) ||
-    new Set(products.map((product) => product.productId)).size !==
-      products.length ||
-    products.some(
-      (product) =>
-        !setupUuid(product.productId) ||
-        !setupUuid(product.productVersionId) ||
-        !product.riskIds.every(setupUuid) ||
-        new Set(product.riskIds).size !== product.riskIds.length,
-    ) ||
     !branchIds.every(setupUuid) ||
     new Set(branchIds).size !== branchIds.length
+  )
+    throw new BadRequestException('Select distinct company branches.');
+  if (
+    products
+      ? !products.some((product) => product.inScope) ||
+        new Set(products.map((product) => product.productId)).size !==
+          products.length ||
+        products.some(
+          (product) =>
+            !setupUuid(product.productId) ||
+            !setupUuid(product.productVersionId) ||
+            !product.riskIds.every(setupUuid) ||
+            new Set(product.riskIds).size !== product.riskIds.length,
+        )
+      : tax || cashAccountId
   ) {
     throw new BadRequestException(
       'Select the active company products and include every current product and risk reference.',
@@ -192,7 +197,7 @@ export function buildStandardFinanceConfigurations(
     companyMaster: {
       schema: 'FINANCE_COMPANY_DIMENSION_MASTER_V1',
       branchIds: [...branchIds],
-      productIds: products
+      productIds: (products ?? [])
         .filter((product) => product.inScope)
         .map((product) => product.productId),
     },
@@ -225,20 +230,22 @@ export function buildStandardFinanceConfigurations(
         creditRoles: [...manualPosting.creditRoles],
       },
     ],
-    productMapping: {
-      schema: 'FINANCE_PRODUCT_MAPPING_V1',
-      activationAuthorized: false,
-      entries: products.map((product) => ({
-        productId: product.productId,
-        productVersionId: product.productVersionId,
-        disposition: product.inScope ? 'IN_SCOPE' : 'EXCLUDED',
-        reason: product.inScope
-          ? 'Included in the manual bookkeeping scope.'
-          : 'Outside the selected scope of this book.',
-        riskIds: product.inScope ? [...product.riskIds] : [],
-        ruleKeys: product.inScope ? [manualPosting.component] : [],
-      })),
-    },
+    ...(products && {
+      productMapping: {
+        schema: 'FINANCE_PRODUCT_MAPPING_V1',
+        activationAuthorized: false,
+        entries: products.map((product) => ({
+          productId: product.productId,
+          productVersionId: product.productVersionId,
+          disposition: product.inScope ? 'IN_SCOPE' : 'EXCLUDED',
+          reason: product.inScope
+            ? 'Included in the manual bookkeeping scope.'
+            : 'Outside the selected scope of this book.',
+          riskIds: product.inScope ? [...product.riskIds] : [],
+          ruleKeys: product.inScope ? [manualPosting.component] : [],
+        })),
+      },
+    }),
   });
   const taxRules = record('TAX_RULES', ['DEC-05', 'DEC-12'], {
     schema: 'FINANCE_TAX_RULES_V1',

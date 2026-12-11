@@ -8,7 +8,9 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { foundationReadApi } from '../foundation/api';
+import { financeTableApi } from '../api';
 import { context, scope, user, uuid } from '../foundation/__tests__/fixtures';
 import { apiClient } from '@/modules/shared/api/client';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
@@ -61,6 +63,7 @@ function mount(
   view: string,
   prepare: boolean,
   changes: Partial<CashData> = {},
+  extraPermissions: string[] = [],
 ) {
   useAuthStore.setState({
     user,
@@ -69,34 +72,57 @@ function mount(
       permissions: [
         'finance-foundation:read',
         ...(prepare ? ['finance-foundation:prepare'] : []),
+        ...extraPermissions,
       ],
     },
   });
   vi.spyOn(foundationReadApi, 'scopes').mockResolvedValue([scope]);
   vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
-    data: path.endsWith('cutover')
-      ? { opening: '155000000', pendingReceipts: 0 }
-      : path.endsWith('forecast')
-        ? {
-            totals: [
-              {
-                currency: 'TZS',
-                opening: '100',
-                inflow: '380000000',
-                outflow: '310000000',
-                net: '70000000',
-                accountOpenings: '155000000',
-                currencyExchange: '-2500',
-                closing: '224997600',
-                actualInflow: '0',
-                actualOutflow: '0',
-              },
-            ],
-            items: [],
-            actual: [],
-            periods: [],
-          }
-        : { ...data, ...changes },
+    data: path.endsWith('reconciliation-batches')
+      ? {
+          data: [
+            {
+              id: uuid(61),
+              batch_no: 'PROVIDER-1',
+              provider_code: 'BANK',
+              statement_date: data.today,
+              statement_total: '250',
+              currency_code: 'TZS',
+              status: 'IMPORTED',
+            },
+          ],
+          pagination: {
+            page: 1,
+            limit: 10,
+            total: 1,
+            totalPages: 1,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          },
+        }
+      : path.endsWith('cutover')
+        ? { opening: '155000000', pendingReceipts: 0 }
+        : path.endsWith('forecast')
+          ? {
+              totals: [
+                {
+                  currency: 'TZS',
+                  opening: '100',
+                  inflow: '380000000',
+                  outflow: '310000000',
+                  net: '70000000',
+                  accountOpenings: '155000000',
+                  currencyExchange: '-2500',
+                  closing: '224997600',
+                  actualInflow: '0',
+                  actualOutflow: '0',
+                },
+              ],
+              items: [],
+              actual: [],
+              periods: [],
+            }
+          : { ...data, ...changes },
   }));
   const send = vi
     .spyOn(apiClient, 'post')
@@ -114,6 +140,38 @@ function mount(
   );
   return send;
 }
+it('shows provider reconciliation in Treasury to a read-only batch operator', async () => {
+  mount('payment-batches', false, {}, ['reconciliation:read']);
+  expect(await screen.findByText('PROVIDER-1')).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Create payment batch' }),
+  ).toBeNull();
+  expect(foundationReadApi.scopes).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Cashbook and bank statements' }),
+  );
+  expect(
+    await screen.findByRole('navigation', { name: 'Cash and bank workspace' }),
+  ).toBeVisible();
+});
+it('shows why a restricted operator cannot open company-wide batches', async () => {
+  const message =
+    'Payment reconciliation batches require company-wide finance access.';
+  const error = new AxiosError('Request failed with status code 403');
+  error.response = {
+    status: 403,
+    data: { message },
+    headers: {},
+  } as AxiosResponse;
+  vi.spyOn(financeTableApi, 'reconciliationBatches').mockRejectedValue(error);
+  mount('payment-batches', false, {}, [
+    'reconciliation:read',
+    'reconciliation:create',
+  ]);
+
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.queryByText('Create payment batch')).toBeNull();
+});
 it('opens a specific setup task and sends the selected book and office details for review', async () => {
   const send = mount('bank-and-till-setup&action=BANK', true);
   fireEvent.change(await screen.findByLabelText('Code'), {

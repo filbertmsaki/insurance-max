@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { apiClient } from '@/modules/shared/api/client';
 import { foundationReadApi, type FoundationScope } from '../foundation/api';
+import { JournalSearchPanel } from '../foundation/JournalSearch';
 import { OperatingPostings } from '../setup/OperatingPostings';
 import { Dimensions, DocumentField, Field, Lines } from './GlFields';
 import {
@@ -50,7 +51,11 @@ export function GeneralLedgerWorkspace() {
   });
   if (!ready) return null;
   if (scopes.isError)
-    return <p role="alert" className="finance-form-error">The accounting books could not be loaded.</p>;
+    return (
+      <p role="alert" className="finance-form-error">
+        The accounting books could not be loaded.
+      </p>
+    );
   if (!scopes.data?.length)
     return scopes.isLoading ? (
       <p role="status">Loading books…</p>
@@ -415,6 +420,22 @@ function BookWorkspace({
       )}
       {tab === 'Ledger activity' && (
         <>
+          <JournalSearchPanel
+            scope={scope}
+            identity={[identity]}
+            initialMode="LIVE"
+          />
+          {perms.includes('finance-journals:read') && (
+            <Link
+              className="underline"
+              to={
+                '/apps/finance/journals?book=' +
+                encodeURIComponent(scope.bookId)
+              }
+            >
+              Search historical journals
+            </Link>
+          )}
           <table className="w-full text-left text-sm">
             <caption>Latest 200 accounting requests</caption>
             <thead>
@@ -628,8 +649,16 @@ function BookWorkspace({
           )}
         </section>
       )}
-      {notice && <p role="status" className="finance-form-success">{notice}</p>}
-      {update.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(update.error)}</p>}
+      {notice && (
+        <p role="status" className="finance-form-success">
+          {notice}
+        </p>
+      )}
+      {update.isError && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(update.error)}
+        </p>
+      )}
     </div>
   );
 }

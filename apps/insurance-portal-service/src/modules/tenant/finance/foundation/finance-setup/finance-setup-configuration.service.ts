@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { INSURER_PREMIUM_POSTING_TEMPLATE } from '@insurance-max/contracts';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../../../../shared/audit/audit.service';
 import { FinancePermissions } from '../../governance/finance-permissions/finance.permissions';
@@ -51,6 +52,8 @@ import { verifyReviewedDimensionMaster } from '../accounting-dimensions/finance-
 import { preparePortalSourceAttestation } from '../../integrations/source-evidence/finance-portal-source-producer';
 import { reconcileSourceReceipt } from '../../integrations/source-evidence/finance-source-receipt';
 import { sourceByteHash } from '../../accounting/accounting-events/finance-event.types';
+import { validateFinanceChart } from '../chart-of-accounts/finance-chart.types';
+import { insurerPremiumPostingDraft } from './finance-insurer-premium-template';
 
 @Injectable()
 export class FinanceSetupConfigurationService {
@@ -210,6 +213,207 @@ export class FinanceSetupConfigurationService {
           value,
           reason,
         );
+      },
+    );
+  }
+
+  async prepareInsurerPremiumPosting(
+    a: FoundationActor,
+    s: FinanceBookSelection,
+    previous?: unknown,
+  ) {
+    if (
+      previous != null &&
+      (!setupObject(previous) ||
+        !setupUuid(previous.id) ||
+        !setupHash(previous.hash))
+    )
+      throw new BadRequestException(
+        'Select an exact reviewed posting configuration.',
+      );
+
+    return this.setup.withAccess(
+      a,
+      s,
+      'PREPARE_CONFIG',
+      FinancePermissions.CONFIG_PREPARE,
+      async (m) => {
+        const { inventory, inputs } = await this.setup.reviewedInputs(m, a, s, [
+          'G04-01',
+          'G04-03',
+          'G04-06',
+        ]);
+        const [company, accounting, chart] = inputs;
+        const profile: string = inventory.book.business_profile;
+        if (
+          !['GENERAL_INSURER', 'INSURER'].includes(profile) ||
+          inventory.book.jurisdiction_code !== 'TZ' ||
+          inventory.company.company_type !== 'INSURANCE_COMPANY' ||
+          accounting.answers.accountingBasis !== 'IFRS'
+        )
+          throw new ConflictException(
+            'This template requires a reviewed Tanzanian insurer book using an IFRS accounting basis.',
+          );
+        const effectiveFrom = chart.effectiveFrom;
+        const effectiveTo = chart.effectiveTo;
+        if (
+          !effectiveFrom ||
+          !effectiveTo ||
+          inputs.some(
+            (input) =>
+              !input.effectiveFrom ||
+              input.effectiveFrom > effectiveFrom ||
+              !input.effectiveTo ||
+              input.effectiveTo < effectiveTo,
+          )
+        )
+          throw new ConflictException(
+            'Align the reviewed company, accounting basis and chart dates before preparing premium posting.',
+          );
+        const chartId = chart.answers.chartReleaseId;
+        const chartHash = chart.answers.chartReleaseHash;
+        if (!setupUuid(chartId) || !setupHash(chartHash))
+          throw new ConflictException('Select the exact reviewed chart.');
+        const reviewedChart = await this.exactConfiguration(
+          m,
+          a,
+          s,
+          chartId,
+          chartHash,
+        );
+        const selectedProducts = company.answers.productIds;
+        if (!Array.isArray(selectedProducts) || !selectedProducts.length)
+          throw new ConflictException(
+            'Review the insurer products in scope before preparing premium posting.',
+          );
+        const products: {
+          id: string;
+          current_version_id: string | null;
+          is_active: boolean;
+          lifecycle_status: string;
+        }[] = inventory.products;
+        const active = products.filter(
+          (product) =>
+            product.is_active && product.lifecycle_status === 'ACTIVE',
+        );
+        const risks: { id: string; product_id: string }[] = await m.query(
+          `SELECT id,product_id FROM insurance_risks
+           WHERE company_id=$1 AND product_id=ANY($2::uuid[]) AND
+             deleted_at IS NULL AND is_active AND lifecycle_status='ACTIVE'
+           ORDER BY id FOR SHARE`,
+          [a.sourceCompanyId, selectedProducts],
+        );
+        const mapped = active.map((product) => {
+          if (!product.current_version_id)
+            throw new ConflictException(
+              'Publish or withdraw unversioned active products before preparing premium posting.',
+            );
+          return {
+            id: product.id,
+            current_version_id: product.current_version_id,
+            included: selectedProducts.includes(product.id),
+            riskIds: risks
+              .filter((risk) => risk.product_id === product.id)
+              .map(({ id }) => id),
+          };
+        });
+        const base =
+          setupObject(previous) &&
+          setupUuid(previous.id) &&
+          setupHash(previous.hash)
+            ? await this.exactConfiguration(m, a, s, previous.id, previous.hash)
+            : undefined;
+        if (
+          base &&
+          (base.kind !== 'POSTING_RULES' ||
+            base.state !== 'REVIEWED_INACTIVE' ||
+            base.effective_from > effectiveFrom ||
+            (base.effective_to && base.effective_to < effectiveTo))
+        )
+          throw new ConflictException(
+            'Select a reviewed posting configuration covering the same dates.',
+          );
+        const draft = insurerPremiumPostingDraft(
+          validateFinanceChart(
+            reviewedChart.payload.proposal,
+            profile,
+            reviewedChart.dependency_refs,
+          ),
+          { id: chartId, hash: chartHash },
+          mapped,
+          base?.payload,
+        );
+        const payload = await prepareProductMap(
+          m,
+          a.sourceCompanyId!,
+          {
+            ...draft,
+            premiumTemplate: {
+              ...draft.premiumTemplate,
+              ...(base && {
+                copiedFrom: { id: base.id, hash: base.release_hash },
+              }),
+            },
+          },
+          effectiveFrom,
+          effectiveTo,
+          true,
+        );
+        // A reviewed copy must leave any configuration used by the live book intact.
+        const key =
+          INSURER_PREMIUM_POSTING_TEMPLATE +
+          '_' +
+          financeConfigurationHash({
+            effectiveFrom,
+            effectiveTo,
+            payload,
+          }).slice(0, 24);
+        const [latest] = await m.query(
+          `SELECT id,release_hash,effective_from::text,effective_to::text,payload,version,state
+           FROM finance_configuration_releases
+           WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND kind='POSTING_RULES'
+             AND configuration_key=$4 ORDER BY version DESC LIMIT 1 FOR SHARE`,
+          [...this.ids(a, s), key],
+        );
+        if (
+          latest &&
+          latest.state !== 'REJECTED' &&
+          latest.effective_from === effectiveFrom &&
+          latest.effective_to === effectiveTo &&
+          financeConfigurationHash(latest.payload) ===
+            financeConfigurationHash(payload)
+        )
+          return {
+            id: latest.id as string,
+            release_hash: latest.release_hash as string,
+          };
+        if (latest && latest.state !== 'REJECTED')
+          throw new ConflictException(
+            'A different premium posting draft already uses this reference. Refresh setup before retrying.',
+          );
+        const input: FinanceConfigurationInput = {
+          kind: 'POSTING_RULES',
+          key,
+          version: (latest?.version ?? 0) + 1,
+          effectiveFrom,
+          effectiveTo,
+          payload,
+          dependencyRefs: [
+            ...new Set<string>([
+              ...(base?.dependency_refs ?? []),
+              'DEC-01',
+              'DEC-12',
+            ]),
+          ],
+        };
+        validateSetupConfiguration(input);
+        const saved = await new FinanceConfigurationService(m).createDraft(
+          a,
+          s,
+          input,
+          'Prepare reviewed-product premium billing and collection rules.',
+        );
+        return { id: saved.id, release_hash: saved.release_hash };
       },
     );
   }

@@ -38,7 +38,9 @@ export async function activePostingBook(
   );
   return book;
 }
-export function usesInsuranceMeasurement(book: ActivePostingBook) {
+export function usesInsuranceMeasurement(
+  book: Pick<ActivePostingBook, 'context' | 'company_type'>,
+) {
   return (
     book.context.basis === 'IFRS' &&
     (['INSURANCE_COMPANY', 'REINSURANCE_COMPANY'].includes(book.company_type) ||
