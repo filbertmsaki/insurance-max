@@ -172,7 +172,7 @@ export class FinanceStandardBookService {
       maximum: string;
       until: string;
     }[] = await m.query(
-      `SELECT authority_reference AS reference,role_code AS role,trim_scale(max_amount)::text AS maximum,
+      `SELECT authority_reference AS reference,role_code AS role,max_amount::text AS maximum,
         (valid_to AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS until
         FROM finance_approval_mandates a WHERE a.tenant_id=$1 AND a.legal_entity_id=$2 AND a.book_id=$3 AND a.subject_id=$4 AND a.natural_person_id=$5
         AND a.currency='TZS' AND a.state='ENABLED' AND a.revoked_at IS NULL AND a.valid_from<=statement_timestamp() AND a.valid_to>statement_timestamp()
@@ -205,6 +205,10 @@ export class FinanceStandardBookService {
     );
     const authorization =
       appointments.length === 1 ? appointments[0] : undefined;
+    if (authorization?.maximum.includes('.'))
+      authorization.maximum = authorization.maximum
+        .replace(/0+$/, '')
+        .replace(/\.$/, '');
     const available =
       inventory.book.jurisdiction_code === 'TZ' &&
       inventory.book.business_profile === 'GENERAL_INSURER' &&

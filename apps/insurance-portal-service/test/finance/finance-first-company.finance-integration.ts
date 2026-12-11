@@ -74,7 +74,7 @@ describe('FIN-01 first company through first live journals', () => {
             authorityReference: 'Company appointment',
             validUntil: until,
             approvalRole: 'INSURANCE_ADMIN',
-            limits: { TZS: '25000000' },
+            limits: { TZS: '25000000.5000' },
           });
           const scope = {
             legalEntityId: book.legalEntityId,
@@ -87,6 +87,7 @@ describe('FIN-01 first company through first live journals', () => {
             available: true,
             canPrepare: true,
             canReview: false,
+            authorization: { maximum: '25000000.5' },
           });
           const input = {
             yearEndMonth: options.defaultYearEndMonth ?? 12,

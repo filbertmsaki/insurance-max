@@ -4,7 +4,7 @@ export class SubmitAccountingBookSetupPackages1801900000000 implements Migration
   async up(q: QueryRunner): Promise<void> {
     await q.query(`
       CREATE TABLE finance_book_setup_packages (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        id uuid PRIMARY KEY DEFAULT public.finance_uuid_v4(),
         book_id uuid NOT NULL REFERENCES finance_accounting_books(id),
         company_id uuid NOT NULL REFERENCES companies(id),
         preparer_binding_id uuid NOT NULL REFERENCES finance_foundation_identity_bindings(id),
