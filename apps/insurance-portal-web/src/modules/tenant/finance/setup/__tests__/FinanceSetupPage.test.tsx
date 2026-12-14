@@ -389,6 +389,15 @@ describe('Scoped company setup workspace', () => {
     fill('Use one file covering all listed company records', uuid(140));
     fill('Approved manual bookkeeping package', uuid(141));
     fill('Opening balance evidence', uuid(142));
+    expect(
+      screen.getByRole('button', { name: /^Supporting evidence/ }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Next: Opening balances' }),
+    );
+    expect(
+      screen.getByRole('button', { name: /^Supporting evidence/ }),
+    ).toHaveTextContent('4 of 4 documents selected');
     fireEvent.click(
       screen.getByRole('radio', { name: 'All balances are zero' }),
     );
@@ -401,6 +410,7 @@ describe('Scoped company setup workspace', () => {
       await screen.findByRole('button', { name: activationName }),
     ).toBeEnabled();
     expect(api.activateStandard).not.toHaveBeenCalled();
+    // Returning to a step with complete evidence reopens the balances section.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     fill(
       'Why are all opening balances zero?',
@@ -434,6 +444,72 @@ describe('Scoped company setup workspace', () => {
       },
       confirmHash,
     );
+  });
+  it('shows a submitted standard book package in the wizard and lets the preparer update it', async () => {
+    const overview = makeOverview();
+    const insurerScope = { ...scope, business_profile: 'GENERAL_INSURER' };
+    overview.inventory.book.business_profile = insurerScope.business_profile;
+    vi.mocked(foundationReadApi.scopes).mockResolvedValue([insurerScope]);
+    api.overview.mockResolvedValue(overview);
+    api.standard.mockResolvedValue({
+      available: true,
+      canPrepare: true,
+      canReview: false,
+      selfReview: false,
+      today: '2026-12-04',
+      defaultYearEndMonth: 6,
+      legalPurposes: ['REGISTRATION'],
+      companyIssues: [],
+      branches: [{ id: uuid(150), code: 'HQ', name: 'Head office' }],
+      accounts: [{ code: '1100', name: 'Bank', type: 'ASSET', role: 'CASH' }],
+      submitted: {
+        id: uuid(153),
+        confirmHash: 'c'.repeat(64),
+        input: {
+          cutoverDate: '2026-12-10',
+          yearEndMonth: 6,
+          branchId: uuid(150),
+          legalDocuments: { REGISTRATION: uuid(140) },
+          approvalDocument: uuid(141),
+          openingDocument: uuid(142),
+          opening: { mode: 'ZERO', reason: 'New company operations' },
+        },
+      },
+    });
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, 'finance-foundation:release'],
+      },
+    });
+    mount();
+    const steps = await screen.findByRole('list', {
+      name: 'Accounting book setup steps',
+    });
+    expect(
+      screen.getByRole('heading', {
+        name: 'Review the submitted accounting book',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(steps).getByRole('button', { name: /^Review and activate,/ }),
+    ).toHaveAttribute('aria-current', 'step');
+    expect(
+      within(steps).getByRole('button', { name: /^Company and dates,/ }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(
+        'The appointed release officer has your package for review.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Update submission' }));
+    expect(
+      screen.getByRole('heading', { name: 'Company and dates' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Cutover date')).toHaveValue('2026-12-10');
+    expect(
+      screen.getByRole('button', { name: 'Continue to opening balances' }),
+    ).toBeEnabled();
   });
   it('offers three stages and checks the company draft before submitting it', async () => {
     const overview = makeOverview();

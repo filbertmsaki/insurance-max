@@ -52,6 +52,7 @@ import {
   SetupWizardRail,
   StepStatusBadge,
   WizardFormSection,
+  WizardStepHeader,
 } from './SetupWizard';
 import { setupStatus } from './setupStatus';
 
@@ -2051,20 +2052,15 @@ function BookSetup({
                 }
               />
               <div className="finance-wizard-main">
-                <header className="finance-form-surface space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-                    Step {selectedIndex + 1} of {overview.steps.length}
-                    {stageTitle && ` · ${stageTitle}`}
-                  </p>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h2 className="text-lg font-semibold">{selected.title}</h2>
-                    <StepStatusBadge item={selected} />
-                  </div>
-                  <p className="text-sm text-[var(--color-text-muted)]">
-                    {stepGuidance[selected.id] ??
-                      'Review the details for this step.'}
-                  </p>
-                </header>
+                <WizardStepHeader
+                  eyebrow={`Step ${selectedIndex + 1} of ${overview.steps.length}${stageTitle ? ` · ${stageTitle}` : ''}`}
+                  title={selected.title}
+                  description={
+                    stepGuidance[selected.id] ??
+                    'Review the details for this step.'
+                  }
+                  status={<StepStatusBadge item={selected} />}
+                />
                 {selectedIndex === overview.steps.length - 1 && !active && (
                   <Card>
                     <CardHeader>
