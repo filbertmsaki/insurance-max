@@ -32,7 +32,7 @@ import { BookManagement } from './BookManagement';
 import { FirstFinanceBook } from './FirstFinanceBook';
 import { StandardBookSetup } from './StandardBookSetup';
 import { downloadSetupEvidence } from './downloadSetupEvidence';
-import { FinanceBookReadiness } from './FinanceBookReadiness';
+import { BookActivationWizard } from './BookActivationWizard';
 import { HistoricalJournalArchive } from './HistoricalJournalArchive';
 import { OperatingPostings } from './OperatingPostings';
 import { CompanyLegalRecords } from './CompanyLegalRecords';
@@ -1672,7 +1672,7 @@ function BookSetup({
   const companyDetails = useQuery({
     ...readOptions,
     queryKey: [...key, 'detail', companyReview?.id, companyReview?.subjectHash],
-    enabled: tab === 'guided' && !!companyReview,
+    enabled: (tab === 'guided' || tab === 'operating') && !!companyReview,
     queryFn: ({ signal }) => setupApi.detail(scope, companyReview!, signal),
   });
   const mutation = useMutation({
@@ -1735,9 +1735,6 @@ function BookSetup({
   };
   return (
     <div className="space-y-5">
-      {tab === 'operating' && (
-        <FinanceBookReadiness operating={overview.operating} />
-      )}
       {!advanced &&
         overview.operating?.activation?.current &&
         overview.accountingBasis === 'IFRS' &&
@@ -1786,21 +1783,6 @@ function BookSetup({
               </Button>
             </div>
           </section>
-        )}
-      {tab === 'operating' &&
-        overview.operating?.activation &&
-        permissions.includes('finance-foundation:release') && (
-          <HistoricalJournalArchive scope={scope} identity={identity} />
-        )}
-      {tab === 'operating' &&
-        (permissions.includes('finance-foundation:accept-journal') ||
-          permissions.includes('finance-foundation:prepare')) && (
-          <OperatingPostings
-            scope={scope}
-            canApprove={permissions.includes(
-              'finance-foundation:accept-journal',
-            )}
-          />
         )}
       {view === 'standard' &&
         canCheckStandard &&
@@ -2008,23 +1990,33 @@ function BookSetup({
             />
           </div>
         </TabsContent>
-        <TabsContent value="operating">
-          <OperatingBook
-            overview={overview}
-            scope={scope}
-            canRelease={permissions.includes('finance-foundation:release')}
-            busy={mutation.isPending}
-            run={run}
-          />
-          <LedgerSetupDocuments
+        <TabsContent value="operating" className="space-y-5">
+          <BookActivationWizard
             key={scope.bookId}
             scope={scope}
             identity={identity}
             overview={overview}
             permissions={permissions}
-            busy={mutation.isPending}
+            busy={mutation.isPending || editingStep}
             run={run}
+            onOpenSetup={() => setTab('steps')}
+            suggestedStart={
+              companyDetails.data?.subject.input.effectiveFrom ?? undefined
+            }
           />
+          {overview.operating?.activation &&
+            permissions.includes('finance-foundation:release') && (
+              <HistoricalJournalArchive scope={scope} identity={identity} />
+            )}
+          {(permissions.includes('finance-foundation:accept-journal') ||
+            permissions.includes('finance-foundation:prepare')) && (
+            <OperatingPostings
+              scope={scope}
+              canApprove={permissions.includes(
+                'finance-foundation:accept-journal',
+              )}
+            />
+          )}
         </TabsContent>
         {success && (
           <p role="status" className="finance-form-success">

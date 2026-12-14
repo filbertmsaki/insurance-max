@@ -23,6 +23,7 @@ import {
   GuidedLedgerDraft,
   LedgerEvidencePicker,
 } from './GuidedLedgerDraft';
+import { WizardFormSection } from './SetupWizard';
 
 const paths: Record<FoundationDocumentKind, string> = {
   CURRENCY_CONTEXT: 'currency-contexts',
@@ -129,6 +130,8 @@ export function LedgerSetupDocuments({
   initialKind = 'CURRENCY_CONTEXT',
   guided = false,
   suggestedStart,
+  embedded = false,
+  mode,
 }: {
   scope: FoundationScope;
   permissions: string[];
@@ -141,8 +144,15 @@ export function LedgerSetupDocuments({
   initialKind?: FoundationDocumentKind;
   guided?: boolean;
   suggestedStart?: string;
+  /** Render as progressive wizard sections instead of a collapsible panel. */
+  embedded?: boolean;
+  /** Only list rehearsal or live versions. */
+  mode?: 'VALIDATION' | 'LIVE';
 }) {
-  const [open, setOpen] = useState(guided),
+  const [open, setOpen] = useState(guided || embedded),
+    [section, setSection] = useState<'current' | 'prepare' | 'decide' | null>(
+      null,
+    ),
     [kind, setKind] = useState<FoundationDocumentKind>(initialKind);
   const [id, setId] = useState(''),
     [version, setVersion] = useState(1),
@@ -165,13 +175,14 @@ export function LedgerSetupDocuments({
     enabled: open,
     queryFn: ({ signal }) => foundationReadApi.documents(scope, kind, signal),
   });
+  const rows = documents.data?.filter((d) => !mode || d.mode === mode);
   const selectedId =
     id ||
     (kind === 'RELEASE'
       ? overview.operating?.activation?.releaseId
       : undefined) ||
-    (documents.data?.length === 1 ? documents.data[0].id : '');
-  const doc = documents.data?.find((d) => d.id === selectedId);
+    (rows?.length === 1 ? rows[0].id : '');
+  const doc = rows?.find((d) => d.id === selectedId);
   const exact = useQuery({
     queryKey: [...key, kind, selectedId, doc?.subject_hash],
     enabled: open && !!doc,
@@ -361,6 +372,404 @@ export function LedgerSetupDocuments({
     setProofId('');
     setBody(template(type, overview.inventory.company.id));
   };
+  const kindSelect = !(embedded && kinds?.length === 1) && (
+    <label className="finance-field">
+      Evidence type
+      <NativeSelect
+        containerClassName="finance-select"
+        value={kind}
+        disabled={busy || loadBookSettings.isPending}
+        onChange={(e) => selectKind(e.target.value as FoundationDocumentKind)}
+      >
+        {Object.entries(documentKinds)
+          .filter(
+            ([k]) => !kinds || kinds.includes(k as FoundationDocumentKind),
+          )
+          .map(([k, title]) => (
+            <option key={k} value={k}>
+              {title}
+            </option>
+          ))}
+      </NativeSelect>
+    </label>
+  );
+  const existing = (
+    <>
+      <label className="finance-field">
+        Existing evidence
+        <NativeSelect
+          containerClassName="finance-select"
+          value={selectedId}
+          onChange={(e) => setId(e.target.value)}
+        >
+          <option value="">Select a version…</option>
+          {rows?.map((d) => (
+            <option key={d.id} value={d.id}>
+              {kind === 'OPENING' ? d.document_key + ' · ' : ''}
+              {d.mode === 'LIVE' ? 'Live' : 'Rehearsal'} · version {d.version} ·{' '}
+              {d.state ?? 'Awaiting review'}
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
+      {(documents.isError || exact.isError) && (
+        <p role="alert" className="finance-form-error">
+          Could not load this book's ledger evidence.
+        </p>
+      )}
+      {exact.data && (
+        <details>
+          <summary>Exact evidence and references</summary>
+          <p className="break-all">ID {exact.data.id}</p>
+          <p className="break-all">SHA-256 {exact.data.subject_hash}</p>
+          <pre className="overflow-auto">
+            {JSON.stringify(exact.data.payload, null, 2)}
+          </pre>
+        </details>
+      )}
+    </>
+  );
+  const showReason =
+    (canPrepare || canReview || canRelease) && (!guidedPreparation || !!doc);
+  const reasonField = showReason && (
+    <label className="finance-field">
+      Ledger decision reason
+      <Input value={reason} onChange={(e) => setReason(e.target.value)} />
+    </label>
+  );
+  const upload = (permissions.includes('documents:upload') ||
+    permissions.includes('documents:register')) && (
+    <details>
+      <summary className="cursor-pointer font-medium">
+        Add a supporting document
+      </summary>
+      <EvidenceUpload scope={scope} identity={identity} canUpload />
+    </details>
+  );
+  const canDraft =
+    (canPrepare || (canReview && kind === 'B45_ACCEPTANCE')) &&
+    (kind === 'OPENING' || kind === 'B45_ACCEPTANCE' || kind === 'RELEASE');
+  const draft = canDraft && (
+    <GuidedLedgerDraft
+      key={kind + '/' + (mode ?? '')}
+      kind={kind as 'OPENING' | 'B45_ACCEPTANCE' | 'RELEASE'}
+      scope={scope}
+      overview={overview}
+      ready={guidedPreparation ? !busy : ready}
+      suggestedStart={suggestedStart}
+      initialMode={mode}
+      onCurrencySettings={
+        guided && kind === 'OPENING' && kinds?.includes('CURRENCY_CONTEXT')
+          ? () => selectKind('CURRENCY_CONTEXT')
+          : undefined
+      }
+      submit={
+        canPrepare
+          ? (input) =>
+              post(
+                paths[kind],
+                { input },
+                true,
+                guidedPreparation
+                  ? kind === 'OPENING'
+                    ? 'Opening balance certificate prepared for review.'
+                    : 'Live release prepared for review.'
+                  : undefined,
+              )
+          : undefined
+      }
+      openValidationPeriod={
+        canReview
+          ? (input, evidenceHash) => post('periods', { input, evidenceHash })
+          : undefined
+      }
+    />
+  );
+  const advanced = canPrepare && (
+    <details open={guided && kind === 'CURRENCY_CONTEXT' ? true : undefined}>
+      <summary>Advanced ledger settings</summary>
+      <div className="grid gap-2">
+        {kind === 'CURRENCY_CONTEXT' && (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                busy ||
+                loadBookSettings.isPending ||
+                !basisReview ||
+                !chartReview
+              }
+              onClick={() => loadBookSettings.mutate()}
+            >
+              Load reviewed book settings
+            </Button>
+            <p>
+              Use the reviewed book settings and premium mappings to prepare the
+              ledger. Complete any other posting rules required for this book.
+            </p>
+            {loadBookSettings.isError && (
+              <p role="alert">Could not load the reviewed book settings.</p>
+            )}
+          </>
+        )}
+        <label className="finance-field">
+          Version
+          <Input
+            type="number"
+            min={1}
+            value={version}
+            onChange={(e) => setVersion(Number(e.target.value))}
+          />
+        </label>
+        <label className="finance-field">
+          {documentKinds[kind]} data (JSON)
+          <Textarea
+            rows={14}
+            className="font-mono"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+        <Button
+          disabled={
+            !ready || !parsed || !Number.isInteger(version) || version < 1
+          }
+          onClick={() =>
+            post(
+              paths[kind],
+              {
+                input:
+                  kind === 'CURRENCY_CONTEXT' ? { ...parsed, version } : parsed,
+                version,
+              },
+              true,
+            )
+          }
+        >
+          Prepare evidence
+        </Button>
+      </div>
+    </details>
+  );
+  const canDecide =
+    !!doc &&
+    !!exact.data &&
+    doc.state === null &&
+    (release ? canRelease : canReview) &&
+    reviewAllowed;
+  const decision = canDecide && doc && (
+    <>
+      <LedgerEvidencePicker
+        label="Supporting document for this decision"
+        overview={overview}
+        value={proofId}
+        onChange={setProofId}
+      />
+      <details>
+        <summary>Use an external evidence reference</summary>
+        <label className="finance-field">
+          Evidence SHA-256
+          <Input
+            value={proof}
+            maxLength={64}
+            onChange={(e) => setProof(e.target.value)}
+          />
+        </label>
+      </details>
+      <Button
+        disabled={!ready || !/^[a-f0-9]{64}$/.test(reviewHash)}
+        onClick={() =>
+          post(
+            release
+              ? 'releases/' + selectedId + '/approval'
+              : 'documents/' + selectedId + '/reviews',
+            {
+              subjectHash: doc.subject_hash,
+              evidenceHash: reviewHash,
+              ...(release ? {} : { decision: 'REVIEWED' }),
+            },
+          )
+        }
+      >
+        {release ? 'Approve release' : 'Record evidence review'}
+      </Button>
+    </>
+  );
+  const awaitingOther = doc?.state === null &&
+    ownDocument &&
+    !reviewAllowed && (
+      <p>Ask the appointed reviewer to record a decision on this version.</p>
+    );
+  const canDeploy =
+    canRelease &&
+    release &&
+    doc?.state === 'APPROVED' &&
+    !!exact.data &&
+    (overview.operating?.activation?.releaseId === selectedId ||
+      overview.operating?.deployment?.releaseId === selectedId);
+  const deploy = canDeploy && doc && exact.data && (
+    <>
+      {policies.length > 0 && (
+        <>
+          <label className="finance-field">
+            Reviewed release policy
+            <NativeSelect
+              containerClassName="finance-select"
+              value={policyId}
+              onChange={(e) => setPolicy(e.target.value)}
+            >
+              <option value="">Select an approved policy…</option>
+              {policies.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.policy_code} · {p.state}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          <Button
+            disabled={
+              !ready ||
+              policy?.state !== 'APPROVED' ||
+              overview.operating?.activation?.releaseId !== selectedId
+            }
+            onClick={() => {
+              if (policy)
+                post('policies/' + policy.id + '/decisions', {
+                  action: 'ACTIVATE',
+                  subjectHash: policy.definition_hash,
+                  evidenceHash: exact.data.payload.acceptanceHash,
+                });
+            }}
+          >
+            Activate selected policy
+          </Button>
+          {policy?.state === 'ACTIVE' &&
+            overview.operating?.deployment?.action === 'DISABLE' && (
+              <Button
+                variant="outline"
+                disabled={!ready}
+                onClick={() =>
+                  post('policies/' + policy.id + '/decisions', {
+                    action: 'DEACTIVATE',
+                    subjectHash: policy.definition_hash,
+                    evidenceHash: exact.data.payload.acceptanceHash,
+                  })
+                }
+              >
+                Retire selected policy
+              </Button>
+            )}
+        </>
+      )}
+      <div className="flex gap-2">
+        {(['ENABLE', 'DISABLE'] as const).map((action) => (
+          <Button
+            key={action}
+            variant="outline"
+            disabled={
+              !ready ||
+              (action === 'ENABLE'
+                ? overview.operating?.activation?.releaseId !== selectedId ||
+                  overview.operating?.deployment?.action === 'ENABLE'
+                : overview.operating?.deployment?.action !== 'ENABLE' ||
+                  overview.operating.deployment.releaseId !== selectedId)
+            }
+            onClick={() =>
+              post('releases/' + selectedId + '/deployments', {
+                action,
+                subjectHash: doc.subject_hash,
+              })
+            }
+          >
+            {action === 'ENABLE' ? 'Enable live ledger' : 'Disable live ledger'}
+          </Button>
+        ))}
+      </div>
+    </>
+  );
+
+  if (embedded) {
+    const label = documentKinds[kind].toLowerCase();
+    const sections = [
+      'current',
+      ...(canPrepare || canDraft ? (['prepare'] as const) : []),
+      ...(canDecide || canDeploy || awaitingOther ? (['decide'] as const) : []),
+    ];
+    const preferred =
+      canDecide || canDeploy
+        ? 'decide'
+        : !rows?.length && sections.includes('prepare')
+          ? 'prepare'
+          : 'current';
+    const openSection = section ?? preferred;
+    const number = (name: string) => sections.indexOf(name) + 1;
+    return (
+      <div className="space-y-3 text-sm">
+        <WizardFormSection
+          index={number('current')}
+          title="Current version"
+          summary={
+            documents.isPending
+              ? 'Checking existing versions…'
+              : doc
+                ? `${doc.mode === 'LIVE' ? 'Live' : 'Rehearsal'} version ${doc.version} · ${doc.state ? doc.state.toLowerCase() : 'awaiting review'}`
+                : rows?.length
+                  ? `${rows.length} versions to choose from`
+                  : `No ${label} prepared yet`
+          }
+          done={doc?.state === 'REVIEWED' || doc?.state === 'APPROVED'}
+          open={openSection === 'current'}
+          collapsible
+          onOpen={() => setSection('current')}
+        >
+          {kindSelect}
+          {existing}
+        </WizardFormSection>
+        {sections.includes('prepare') && (
+          <WizardFormSection
+            index={number('prepare')}
+            title={`Prepare ${label}`}
+            summary="Prepare a new version for review"
+            done={false}
+            open={openSection === 'prepare'}
+            collapsible
+            onOpen={() => setSection('prepare')}
+          >
+            {upload}
+            {!guidedPreparation && reasonField}
+            {draft}
+            {advanced}
+          </WizardFormSection>
+        )}
+        {sections.includes('decide') && (
+          <WizardFormSection
+            index={number('decide')}
+            title={canDeploy ? 'Live ledger controls' : 'Decision'}
+            summary={
+              canDecide
+                ? release
+                  ? 'This release is waiting for approval'
+                  : 'This version is waiting for review'
+                : canDeploy
+                  ? 'Enable or disable the live ledger'
+                  : 'Waiting for the appointed reviewer'
+            }
+            done={false}
+            open={openSection === 'decide'}
+            collapsible
+            onOpen={() => setSection('decide')}
+          >
+            {(canDecide || canDeploy) && reasonField}
+            {decision}
+            {awaitingOther}
+            {deploy}
+          </WizardFormSection>
+        )}
+      </div>
+    );
+  }
+
   return (
     <details
       className="rounded border p-3"
@@ -370,339 +779,22 @@ export function LedgerSetupDocuments({
       <summary className="cursor-pointer font-medium">{title}</summary>
       {open && (
         <div className="mt-4 grid gap-3 text-sm">
-          <label className="finance-field">
-            Evidence type
-            <NativeSelect
-              containerClassName="finance-select"
-              value={kind}
-              disabled={busy || loadBookSettings.isPending}
-              onChange={(e) =>
-                selectKind(e.target.value as FoundationDocumentKind)
-              }
-            >
-              {Object.entries(documentKinds)
-                .filter(
-                  ([k]) =>
-                    !kinds || kinds.includes(k as FoundationDocumentKind),
-                )
-                .map(([k, title]) => (
-                  <option key={k} value={k}>
-                    {title}
-                  </option>
-                ))}
-            </NativeSelect>
-          </label>
-          <label className="finance-field">
-            Existing evidence
-            <NativeSelect
-              containerClassName="finance-select"
-              value={selectedId}
-              onChange={(e) => setId(e.target.value)}
-            >
-              <option value="">Select a version…</option>
-              {documents.data?.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {kind === 'OPENING' ? d.document_key + ' · ' : ''}
-                  {d.mode === 'LIVE' ? 'Live' : 'Rehearsal'} · version{' '}
-                  {d.version} · {d.state ?? 'Awaiting review'}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-          {(documents.isError || exact.isError) && (
-            <p role="alert" className="finance-form-error">
-              Could not load this book's ledger evidence.
-            </p>
-          )}
-          {exact.data && (
-            <details>
-              <summary>Exact evidence and references</summary>
-              <p className="break-all">ID {exact.data.id}</p>
-              <p className="break-all">SHA-256 {exact.data.subject_hash}</p>
-              <pre className="overflow-auto">
-                {JSON.stringify(exact.data.payload, null, 2)}
-              </pre>
-            </details>
-          )}
-          {(canPrepare || canReview || canRelease) &&
-            (!guidedPreparation || !!doc) && (
-              <label className="finance-field">
-                Ledger decision reason
-                <Input
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </label>
-            )}
-          {(permissions.includes('documents:upload') ||
-            permissions.includes('documents:register')) && (
-            <details>
+          {kindSelect}
+          {existing}
+          {reasonField}
+          {upload}
+          {draft && (
+            <details open={guided || undefined}>
               <summary className="cursor-pointer font-medium">
-                Add a supporting document
+                Prepare {documentKinds[kind].toLowerCase()}
               </summary>
-              <EvidenceUpload scope={scope} identity={identity} canUpload />
+              {draft}
             </details>
           )}
-          {(canPrepare || (canReview && kind === 'B45_ACCEPTANCE')) &&
-            (kind === 'OPENING' ||
-              kind === 'B45_ACCEPTANCE' ||
-              kind === 'RELEASE') && (
-              <details open={guided || undefined}>
-                <summary className="cursor-pointer font-medium">
-                  Prepare {documentKinds[kind].toLowerCase()}
-                </summary>
-                <GuidedLedgerDraft
-                  key={kind}
-                  kind={kind}
-                  scope={scope}
-                  overview={overview}
-                  ready={guidedPreparation ? !busy : ready}
-                  suggestedStart={suggestedStart}
-                  onCurrencySettings={
-                    guided &&
-                    kind === 'OPENING' &&
-                    kinds?.includes('CURRENCY_CONTEXT')
-                      ? () => selectKind('CURRENCY_CONTEXT')
-                      : undefined
-                  }
-                  submit={
-                    canPrepare
-                      ? (input) =>
-                          post(
-                            paths[kind],
-                            { input },
-                            true,
-                            guidedPreparation
-                              ? kind === 'OPENING'
-                                ? 'Opening balance certificate prepared for review.'
-                                : 'Live release prepared for review.'
-                              : undefined,
-                          )
-                      : undefined
-                  }
-                  openValidationPeriod={
-                    canReview
-                      ? (input, evidenceHash) =>
-                          post('periods', { input, evidenceHash })
-                      : undefined
-                  }
-                />
-              </details>
-            )}
-          {canPrepare && (
-            <details
-              open={guided && kind === 'CURRENCY_CONTEXT' ? true : undefined}
-            >
-              <summary>Advanced ledger settings</summary>
-              <div className="grid gap-2">
-                {kind === 'CURRENCY_CONTEXT' && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={
-                        busy ||
-                        loadBookSettings.isPending ||
-                        !basisReview ||
-                        !chartReview
-                      }
-                      onClick={() => loadBookSettings.mutate()}
-                    >
-                      Load reviewed book settings
-                    </Button>
-                    <p>
-                      Use the reviewed book settings and premium mappings to
-                      prepare the ledger. Complete any other posting rules
-                      required for this book.
-                    </p>
-                    {loadBookSettings.isError && (
-                      <p role="alert">
-                        Could not load the reviewed book settings.
-                      </p>
-                    )}
-                  </>
-                )}
-                <label className="finance-field">
-                  Version
-                  <Input
-                    type="number"
-                    min={1}
-                    value={version}
-                    onChange={(e) => setVersion(Number(e.target.value))}
-                  />
-                </label>
-                <label className="finance-field">
-                  {documentKinds[kind]} data (JSON)
-                  <Textarea
-                    rows={14}
-                    className="font-mono"
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
-                  />
-                </label>
-                <Button
-                  disabled={
-                    !ready ||
-                    !parsed ||
-                    !Number.isInteger(version) ||
-                    version < 1
-                  }
-                  onClick={() =>
-                    post(
-                      paths[kind],
-                      {
-                        input:
-                          kind === 'CURRENCY_CONTEXT'
-                            ? { ...parsed, version }
-                            : parsed,
-                        version,
-                      },
-                      true,
-                    )
-                  }
-                >
-                  Prepare evidence
-                </Button>
-              </div>
-            </details>
-          )}
-          {doc &&
-            exact.data &&
-            doc.state === null &&
-            (release ? canRelease : canReview) &&
-            reviewAllowed && (
-              <>
-                <LedgerEvidencePicker
-                  label="Supporting document for this decision"
-                  overview={overview}
-                  value={proofId}
-                  onChange={setProofId}
-                />
-                <details>
-                  <summary>Use an external evidence reference</summary>
-                  <label className="finance-field">
-                    Evidence SHA-256
-                    <Input
-                      value={proof}
-                      maxLength={64}
-                      onChange={(e) => setProof(e.target.value)}
-                    />
-                  </label>
-                </details>
-                <Button
-                  disabled={!ready || !/^[a-f0-9]{64}$/.test(reviewHash)}
-                  onClick={() =>
-                    post(
-                      release
-                        ? 'releases/' + selectedId + '/approval'
-                        : 'documents/' + selectedId + '/reviews',
-                      {
-                        subjectHash: doc.subject_hash,
-                        evidenceHash: reviewHash,
-                        ...(release ? {} : { decision: 'REVIEWED' }),
-                      },
-                    )
-                  }
-                >
-                  {release ? 'Approve release' : 'Record evidence review'}
-                </Button>
-              </>
-            )}
-          {doc?.state === null && ownDocument && !reviewAllowed && (
-            <p>
-              Ask the appointed reviewer to record a decision on this version.
-            </p>
-          )}
-          {canRelease &&
-            release &&
-            doc?.state === 'APPROVED' &&
-            exact.data &&
-            (overview.operating?.activation?.releaseId === selectedId ||
-              overview.operating?.deployment?.releaseId === selectedId) && (
-              <>
-                {policies.length > 0 && (
-                  <>
-                    <label className="finance-field">
-                      Reviewed release policy
-                      <NativeSelect
-                        containerClassName="finance-select"
-                        value={policyId}
-                        onChange={(e) => setPolicy(e.target.value)}
-                      >
-                        <option value="">Select an approved policy…</option>
-                        {policies.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.policy_code} · {p.state}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </label>
-                    <Button
-                      disabled={
-                        !ready ||
-                        policy?.state !== 'APPROVED' ||
-                        overview.operating?.activation?.releaseId !== selectedId
-                      }
-                      onClick={() => {
-                        if (policy)
-                          post('policies/' + policy.id + '/decisions', {
-                            action: 'ACTIVATE',
-                            subjectHash: policy.definition_hash,
-                            evidenceHash: exact.data.payload.acceptanceHash,
-                          });
-                      }}
-                    >
-                      Activate selected policy
-                    </Button>
-                    {policy?.state === 'ACTIVE' &&
-                      overview.operating?.deployment?.action === 'DISABLE' && (
-                        <Button
-                          variant="outline"
-                          disabled={!ready}
-                          onClick={() =>
-                            post('policies/' + policy.id + '/decisions', {
-                              action: 'DEACTIVATE',
-                              subjectHash: policy.definition_hash,
-                              evidenceHash: exact.data.payload.acceptanceHash,
-                            })
-                          }
-                        >
-                          Retire selected policy
-                        </Button>
-                      )}
-                  </>
-                )}
-                <div className="flex gap-2">
-                  {(['ENABLE', 'DISABLE'] as const).map((action) => (
-                    <Button
-                      key={action}
-                      variant="outline"
-                      disabled={
-                        !ready ||
-                        (action === 'ENABLE'
-                          ? overview.operating?.activation?.releaseId !==
-                              selectedId ||
-                            overview.operating?.deployment?.action === 'ENABLE'
-                          : overview.operating?.deployment?.action !==
-                              'ENABLE' ||
-                            overview.operating.deployment.releaseId !==
-                              selectedId)
-                      }
-                      onClick={() =>
-                        post('releases/' + selectedId + '/deployments', {
-                          action,
-                          subjectHash: doc.subject_hash,
-                        })
-                      }
-                    >
-                      {action === 'ENABLE'
-                        ? 'Enable live ledger'
-                        : 'Disable live ledger'}
-                    </Button>
-                  ))}
-                </div>
-              </>
-            )}
+          {advanced}
+          {decision}
+          {awaitingOther}
+          {deploy}
         </div>
       )}
     </details>

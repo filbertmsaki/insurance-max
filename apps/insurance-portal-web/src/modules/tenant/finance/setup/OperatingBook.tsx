@@ -52,7 +52,7 @@ export function OperatingBook({
             : overview.completionMeaning === 'DEMONSTRATION_ONLY'
               ? 'Complete the setup with company evidence before activation.'
               : !releases.length
-                ? 'Prepare and approve a live release in Ledger evidence below.'
+                ? 'Prepare and approve a live release first.'
                 : 'Select the approved release and enter a reason to activate the book.'}
         </p>
       )}

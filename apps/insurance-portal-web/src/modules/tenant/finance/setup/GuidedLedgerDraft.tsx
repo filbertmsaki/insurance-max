@@ -153,6 +153,7 @@ export function GuidedLedgerDraft({
   openValidationPeriod,
   suggestedStart,
   onCurrencySettings,
+  initialMode = 'VALIDATION',
 }: {
   kind: GuidedKind;
   scope: FoundationScope;
@@ -165,6 +166,8 @@ export function GuidedLedgerDraft({
   ) => void;
   suggestedStart?: string;
   onCurrencySettings?: () => void;
+  /** Opening balances only: start on a rehearsal or a live opening. */
+  initialMode?: 'LIVE' | 'VALIDATION';
 }) {
   const key = [
     'finance-setup-ledger',
@@ -179,7 +182,7 @@ export function GuidedLedgerDraft({
     kind === 'OPENING' ? (suggestedStart ?? '') : '',
   );
   const [to, setTo] = useState('');
-  const [mode, setMode] = useState<'LIVE' | 'VALIDATION'>('VALIDATION');
+  const [mode, setMode] = useState<'LIVE' | 'VALIDATION'>(initialMode);
   const [balanceSource, setBalanceSource] = useState<'EXISTING' | 'ZERO'>(
     'EXISTING',
   );
