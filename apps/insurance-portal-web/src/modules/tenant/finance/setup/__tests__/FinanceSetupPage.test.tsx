@@ -70,12 +70,14 @@ const stepButton = (index: number) => {
               : index === 9
                 ? 'Opening balances'
                 : 'Review and activate';
-    fireEvent.click(
-      within(nav).getByRole('button', { name: new RegExp('^' + stage + ',') }),
-    );
-    button = within(nav).getByRole('button', {
-      name: new RegExp('^' + index + '\\. Synthetic step ' + index),
+    const stageButton = within(nav).getByRole('button', {
+      name: new RegExp('^' + stage + ','),
     });
+    fireEvent.click(stageButton);
+    button =
+      within(nav).queryByRole('button', {
+        name: new RegExp('^' + index + '\\. Synthetic step ' + index),
+      }) ?? stageButton;
   }
   return button;
 };
@@ -449,21 +451,22 @@ describe('Scoped company setup workspace', () => {
       name: 'Guided setup progress',
     });
     expect(
-      within(nav).getByRole('button', { name: '1. Company and dates' }),
+      within(nav).getByRole('button', { name: /^Company and dates,/ }),
     ).toHaveAttribute('aria-current', 'step');
     expect(
-      within(nav).getByRole('button', { name: '2. Opening balances' }),
+      within(nav).getByRole('button', { name: /^Opening balances,/ }),
     ).toBeInTheDocument();
     expect(
-      within(nav).getByRole('button', { name: '3. Review and activate' }),
+      within(nav).getByRole('button', { name: /^Review and activate,/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Advanced settings' }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Start this step' }));
+    // An unprepared step opens straight into its form.
     fireEvent.change(screen.getByLabelText('Setup starts on'), {
       target: { value: '2026-12-04' },
     });
+    fireEvent.click(screen.getByRole('button', { name: /^Check and submit/ }));
     fireEvent.click(
       screen.getByRole('button', { name: 'Check before submitting' }),
     );
@@ -475,9 +478,11 @@ describe('Scoped company setup workspace', () => {
       expect.objectContaining({ effectiveFrom: '2026-12-04' }),
     );
     expect(api.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^Setup dates/ }));
     fireEvent.change(screen.getByLabelText('Setup starts on'), {
       target: { value: '2026-12-05' },
     });
+    fireEvent.click(screen.getByRole('button', { name: /^Check and submit/ }));
     expect(
       screen.queryByText('Attach registration evidence.'),
     ).not.toBeInTheDocument();
@@ -568,15 +573,57 @@ describe('Scoped company setup workspace', () => {
     await screen.findByRole('navigation', { name: 'Setup progress' });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(stepButton(2)).toHaveAttribute('aria-current', 'step');
-    fireEvent.click(screen.getByRole('button', { name: 'Start this step' }));
+    expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Effective from'), {
+      target: { value: '2026-12-04' },
+    });
     expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
     expect(screen.getByLabelText('Accounting book')).toBeDisabled();
     expect(
       screen.getByText('Save or cancel your changes before changing steps.'),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(stepButton(1)).toHaveAttribute('aria-current', 'step');
+  });
+  it('reveals the step form section by section and checks the date range first', async () => {
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, SETUP_PREPARE],
+      },
+    });
+    mount();
+    await screen.findByRole('navigation', { name: 'Setup progress' });
+    expect(
+      screen.queryByRole('button', { name: 'Start this step' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Next: Supporting evidence' }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Effective from'), {
+      target: { value: '2026-12-05' },
+    });
+    fireEvent.change(screen.getByLabelText('Ends before — optional'), {
+      target: { value: '2026-12-01' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Details' }));
+    expect(
+      screen.getByText('The end date must be after the start date.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Next: Supporting evidence' }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Ends before — optional'), {
+      target: { value: '2027-12-01' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Details' }));
+    expect(
+      screen.getByRole('button', { name: 'Next: Supporting evidence' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^When it applies/ }),
+    ).toHaveTextContent('From 2026-12-05 until 2027-12-01');
   });
   it('returns to the last visited step for the same user and book', async () => {
     const view = mount();
@@ -766,13 +813,16 @@ describe('Scoped company setup workspace', () => {
   });
   it('shows ten incomplete steps and real missing-data states to a reader without write controls', async () => {
     mount();
+    expect(await screen.findByText(/0 of 10 steps/)).toBeInTheDocument();
+    expect(
+      screen.getByText('This step has not been prepared yet.'),
+    ).toBeInTheDocument();
     fireEvent.mouseDown(
       await screen.findByRole('tab', { name: 'Company legal records' }),
       { button: 0 },
     );
     await screen.findByText('SYNTHETIC COMPANY', { exact: false });
     expect(screen.getByText('Licence: Not supplied')).toBeInTheDocument();
-    expect(screen.getByText(/0 of 10 steps/)).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Start this step' }),
     ).not.toBeInTheDocument();
@@ -815,7 +865,7 @@ describe('Scoped company setup workspace', () => {
     });
     mount();
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Start this step' }),
+      await screen.findByRole('button', { name: /^Check and submit/ }),
     );
     expect(
       screen.getByLabelText('Reason for this change (optional)'),
@@ -848,7 +898,7 @@ describe('Scoped company setup workspace', () => {
     mount();
     await screen.findByRole('navigation', { name: 'Setup progress' });
     fireEvent.click(stepButton(4));
-    fireEvent.click(screen.getByRole('button', { name: 'Start this step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Details' }));
     fireEvent.change(screen.getByLabelText(/Financial year-end/), {
       target: { value: '06-30' },
     });
@@ -878,7 +928,7 @@ describe('Scoped company setup workspace', () => {
     mount();
     await screen.findByRole('navigation', { name: 'Setup progress' });
     fireEvent.click(stepButton(3));
-    fireEvent.click(screen.getByRole('button', { name: 'Start this step' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Details' }));
     expect(screen.getByLabelText('Assessed functional currency')).toHaveValue(
       '',
     );
