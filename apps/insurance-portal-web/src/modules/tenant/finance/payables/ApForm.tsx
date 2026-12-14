@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useState } from 'react';
 import { OpeningInvoiceImport } from './OpeningInvoiceImport';
 import { amountLabel } from './ap-export';
@@ -186,11 +187,10 @@ export function ApForm({
     if (flags.includes(key))
       return (
         <label key={key} className="flex items-center gap-2">
-          <input
+          <Checkbox
             className="finance-choice-control"
-            type="checkbox"
             checked={!!d[key]}
-            onChange={(e) => detail(key, e.target.checked)}
+            onCheckedChange={(checked) => detail(key, checked === true)}
           />
           {title(key)}
         </label>
@@ -230,7 +230,10 @@ export function ApForm({
       <fieldset className="finance-form-section space-y-3">
         <legend>{key === 'lines' ? 'Document lines' : title(key)}</legend>
         {rows.map((row, i) => (
-          <div className="finance-form-item grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3" key={i}>
+          <div
+            className="finance-form-item grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3"
+            key={i}
+          >
             {cols.map((col) => (
               <Field
                 key={col}
@@ -377,13 +380,13 @@ export function ApForm({
   }
   return (
     <form
-      className="space-y-4"
+      className="finance-form-surface space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
         void submit().catch(() => {});
       }}
     >
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-3">
         <Field
           label="Document type"
           optionGroups={employee ? undefined : documentGroups}
@@ -656,14 +659,13 @@ export function ApForm({
             )
             .map((r) => (
               <label className="block" key={r.id}>
-                <input
+                <Checkbox
                   className="finance-choice-control"
-                  type="checkbox"
                   checked={(d.payments ?? []).includes(r.id)}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     detail(
                       'payments',
-                      e.target.checked
+                      checked === true
                         ? [...(d.payments ?? []), r.id]
                         : (d.payments ?? []).filter((x: string) => x !== r.id),
                     )
@@ -674,12 +676,14 @@ export function ApForm({
             ))}
         </fieldset>
       )}
-      <Button
-        type="submit"
-        disabled={busy || (kind === 'OPENING_IMPORT' && !d.lines?.length)}
-      >
-        {busy ? 'Submitting…' : 'Submit for approval'}
-      </Button>
+      <div className="flex justify-end">
+        <Button
+          type="submit"
+          disabled={busy || (kind === 'OPENING_IMPORT' && !d.lines?.length)}
+        >
+          {busy ? 'Submitting…' : 'Submit for approval'}
+        </Button>
+      </div>
     </form>
   );
 }

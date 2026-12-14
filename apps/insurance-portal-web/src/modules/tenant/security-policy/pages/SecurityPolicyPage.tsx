@@ -1,18 +1,19 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, FilePlus2, ShieldCheck } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { ErrorState } from '@/components/shared/ContentStates';
+import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { formatDateTime } from '@/components/shared/detailFormat';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
+import { FormField } from '@/components/ui/form-field';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -33,7 +34,7 @@ import {
 
 const QUERY_KEY = ['tenant', 'security-policy'];
 
-const statusVariant = (status: SecurityPolicyStatus) =>
+const statusTone = (status: SecurityPolicyStatus) =>
   status === 'ACTIVE' ? 'success' : status === 'DRAFT' ? 'info' : 'muted';
 
 const csv = (value: string) =>
@@ -58,16 +59,18 @@ function Codes({ values }: { values: string[] }) {
 
 function PolicyRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1 py-2 sm:grid-cols-3">
-      <dt className="text-sm text-slate-500">{label}</dt>
-      <dd className="text-sm sm:col-span-2">{children}</dd>
+    <div className="grid gap-1 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-3">
+      <dt className="text-xs font-medium text-slate-500 sm:text-sm sm:font-normal">
+        {label}
+      </dt>
+      <dd className="text-sm text-slate-900 sm:col-span-2">{children}</dd>
     </div>
   );
 }
 
 function PolicySummary({ policy }: { policy: EffectiveSecurityPolicy }) {
   return (
-    <dl className="divide-y">
+    <dl className="divide-y divide-slate-200">
       <PolicyRow label="2FA for every user">
         {policy.requireTwoFactorForAllUsers ? 'Required' : 'Not required'}
       </PolicyRow>
@@ -164,8 +167,8 @@ export function SecurityPolicyPage() {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="Security Policy" />
+      <div className="space-y-5">
+        <PageHeader title="Security policy" />
         <Skeleton className="h-96 w-full" />
       </div>
     );
@@ -173,8 +176,8 @@ export function SecurityPolicyPage() {
 
   if (query.isError || !query.data) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="Security Policy" />
+      <div className="space-y-5">
+        <PageHeader title="Security policy" />
         <ErrorState
           description="The security policy could not be loaded."
           onRetry={() => {
@@ -188,209 +191,179 @@ export function SecurityPolicyPage() {
   const overview = query.data;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Security Policy"
-        description="Two-factor requirements for your company. Company versions can only add requirements on top of the platform baseline, and each version must be activated by a second administrator."
+        title="Security policy"
+        description="Company versions can only add two-factor requirements on top of the platform baseline, and a second administrator must activate each version."
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="h-4 w-4 text-slate-500" />
-              In effect now
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <PolicySummary policy={overview.effective} />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Platform baseline</CardTitle>
-            <p className="text-sm text-slate-500">
-              {overview.baseline_source === 'GLOBAL_POLICY'
-                ? 'Set by the platform security policy.'
-                : 'Set by the platform environment defaults.'}{' '}
-              Your company cannot go below this.
-            </p>
-          </CardHeader>
-          <CardContent>
-            <PolicySummary policy={overview.baseline} />
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SectionCard title="In effect now">
+          <PolicySummary policy={overview.effective} />
+        </SectionCard>
+        <SectionCard
+          title="Platform baseline"
+          description={`${
+            overview.baseline_source === 'GLOBAL_POLICY'
+              ? 'Set by the platform security policy.'
+              : 'Set by the platform environment defaults.'
+          } Your company cannot go below this.`}
+        >
+          <PolicySummary policy={overview.baseline} />
+        </SectionCard>
       </div>
 
       {canDraft ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FilePlus2 className="h-4 w-4 text-slate-500" />
-              Draft a new version
-            </CardTitle>
-            <p className="text-sm text-slate-500">
-              Requirements entered here are added to the baseline. Separate
-              several codes with commas.
-            </p>
-          </CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-2">
-            <label className="flex items-center gap-2 text-sm md:col-span-2">
+        <SectionCard
+          title="Draft a new version"
+          description="Requirements entered here are added to the baseline. Separate several codes with commas."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
               <Checkbox
                 checked={requireAll}
                 onCheckedChange={(checked) => setRequireAll(checked === true)}
               />
               Require 2FA for every user in the company
             </label>
-            <div className="space-y-1">
-              <Label htmlFor="policy-roles">Require 2FA for roles</Label>
+            <FormField id="policy-roles" label="Require 2FA for roles">
               <Input
-                id="policy-roles"
                 value={roles}
                 onChange={(event) => setRoles(event.target.value)}
                 placeholder="CLAIMS_MANAGER, UNDERWRITER"
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="policy-permissions">
-                Require 2FA for permissions
-              </Label>
+            </FormField>
+            <FormField
+              id="policy-permissions"
+              label="Require 2FA for permissions"
+            >
               <Input
-                id="policy-permissions"
                 value={permissions}
                 onChange={(event) => setPermissions(event.target.value)}
                 placeholder="claims:approve"
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="policy-user-types">
-                Require 2FA for user types
-              </Label>
+            </FormField>
+            <FormField id="policy-user-types" label="Require 2FA for user types">
               <Input
-                id="policy-user-types"
                 value={userTypes}
                 onChange={(event) => setUserTypes(event.target.value)}
                 placeholder="STAFF"
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="policy-description">Reason for the change</Label>
+            </FormField>
+            <FormField id="policy-description" label="Reason for the change">
               <Input
-                id="policy-description"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 maxLength={1000}
               />
-            </div>
-            <label className="flex items-center gap-2 text-sm md:col-span-2">
+            </FormField>
+            <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
               <Checkbox
                 checked={forbidBypass}
                 onCheckedChange={(checked) => setForbidBypass(checked === true)}
               />
               Do not let trusted devices skip the 2FA prompt
             </label>
-            <div className="md:col-span-2 md:flex md:justify-end">
+            <div className="flex justify-end sm:col-span-2">
               <Button onClick={() => draft.mutate()} disabled={draft.isPending}>
                 {draft.isPending ? 'Saving…' : 'Save draft'}
               </Button>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </SectionCard>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Versions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {overview.versions.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-500">
-              No company versions yet; the platform baseline applies.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Version</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead>Activated</TableHead>
-                    <TableHead className="w-[1%] text-right">Actions</TableHead>
+      <SectionCard title="Versions" flush>
+        {overview.versions.length === 0 ? (
+          <EmptyState
+            title="No company versions yet"
+            description="The platform baseline applies."
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Version</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Activated</TableHead>
+                <TableHead className="w-[1%] text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {overview.versions.map((version) => {
+                const ownDraft = version.created_by === currentUserId;
+                return (
+                  <TableRow key={version.id}>
+                    <TableCell>
+                      <div className="font-medium text-slate-900">
+                        v{version.version_number} · {version.profile_name}
+                      </div>
+                      {version.description ? (
+                        <div className="text-xs text-slate-500">
+                          {version.description}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge
+                        status={version.status}
+                        tone={statusTone(version.status)}
+                      />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatDateTime(version.created_at)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {version.approved_at
+                        ? formatDateTime(version.approved_at)
+                        : '—'}
+                    </TableCell>
+                    <TableCell>
+                      {canActivate ? (
+                        <div className="flex justify-end gap-2">
+                          {version.status === 'DRAFT' ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={ownDraft}
+                              title={
+                                ownDraft
+                                  ? 'Another administrator must activate your draft'
+                                  : undefined
+                              }
+                              onClick={() =>
+                                setPending({ kind: 'activate', version })
+                              }
+                            >
+                              <CheckCircle2
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                              Activate
+                            </Button>
+                          ) : null}
+                          {version.status === 'ACTIVE' ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setPending({ kind: 'retire', version })
+                              }
+                            >
+                              Retire
+                            </Button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {overview.versions.map((version) => {
-                    const ownDraft = version.created_by === currentUserId;
-                    return (
-                      <TableRow key={version.id}>
-                        <TableCell>
-                          <div className="font-medium">
-                            v{version.version_number} · {version.profile_name}
-                          </div>
-                          {version.description ? (
-                            <div className="text-xs text-slate-500">
-                              {version.description}
-                            </div>
-                          ) : null}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={statusVariant(version.status)}>
-                            {version.status.toLowerCase()}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {formatDateTime(version.created_at)}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {version.approved_at
-                            ? formatDateTime(version.approved_at)
-                            : '—'}
-                        </TableCell>
-                        <TableCell>
-                          {canActivate ? (
-                            <div className="flex justify-end gap-2">
-                              {version.status === 'DRAFT' ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={ownDraft}
-                                  title={
-                                    ownDraft
-                                      ? 'Another administrator must activate your draft'
-                                      : undefined
-                                  }
-                                  onClick={() =>
-                                    setPending({ kind: 'activate', version })
-                                  }
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  Activate
-                                </Button>
-                              ) : null}
-                              {version.status === 'ACTIVE' ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() =>
-                                    setPending({ kind: 'retire', version })
-                                  }
-                                >
-                                  Retire
-                                </Button>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
 
       {pending ? (
         <ConfirmDialog

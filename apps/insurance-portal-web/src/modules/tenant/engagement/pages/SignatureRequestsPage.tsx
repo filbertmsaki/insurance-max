@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -10,14 +11,23 @@ import {
   useServerTable,
   type Column,
 } from '@/components/data-table';
-import { Badge } from '@/components/ui/badge';
+import {
+  StatusBadge,
+  humanizeStatus,
+} from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 import { engagementApi, type SignatureRequestRecord } from '../api';
-import { formatDateTime, statusTone } from '../utils';
+import { engagementTone, formatDateTime } from '../utils';
 
 const SIGNATURE_FILTER_KEYS = ['status'] as const;
 type SignatureFilterKey = (typeof SIGNATURE_FILTER_KEYS)[number];
@@ -30,7 +40,7 @@ const SIGNATURE_STATUS_OPTIONS = [
   'DECLINED',
   'CANCELLED',
   'EXPIRED',
-].map((value) => ({ label: value, value }));
+].map((value) => ({ label: humanizeStatus(value), value }));
 
 const columns: Column<SignatureRequestRecord>[] = [
   {
@@ -57,9 +67,10 @@ const columns: Column<SignatureRequestRecord>[] = [
     header: 'Status',
     sortable: true,
     cell: (request) => (
-      <Badge variant="outline" className={statusTone(request.status)}>
-        {request.status}
-      </Badge>
+      <StatusBadge
+        status={request.status}
+        tone={engagementTone(request.status)}
+      />
     ),
   },
   {
@@ -75,6 +86,7 @@ export function SignatureRequestsPage() {
   const [documentId, setDocumentId] = useState('');
   const [participantName, setParticipantName] = useState('');
   const [participantEmail, setParticipantEmail] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
 
   const { tableProps, state } = useServerTable<
     SignatureRequestRecord,
@@ -105,6 +117,7 @@ export function SignatureRequestsPage() {
       setDocumentId('');
       setParticipantName('');
       setParticipantEmail('');
+      setCreateOpen(false);
       queryClient.invalidateQueries({
         queryKey: ['engagement', 'signature-requests'],
       });
@@ -112,70 +125,75 @@ export function SignatureRequestsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        eyebrow="Engagement"
-        title="Signature Requests"
-        description="Signature orchestration for generated or uploaded documents."
+        title="Signature requests"
+        action={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New request
+          </Button>
+        }
       />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">New signature request</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-4">
-          <div className="space-y-2">
-            <Label htmlFor="signature-document-id">Document UUID</Label>
-            <Input
-              id="signature-document-id"
-              value={documentId}
-              onChange={(e) => setDocumentId(e.target.value)}
-            />
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search signature requests…"
+        filters={tableFilters(state.filters, [
+          {
+            key: 'status',
+            label: 'Status',
+            options: SIGNATURE_STATUS_OPTIONS,
+          },
+        ])}
+        emptyMessage="No signature requests yet"
+      />
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>New signature request</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="signature-document-id">Document UUID</Label>
+              <Input
+                id="signature-document-id"
+                value={documentId}
+                onChange={(e) => setDocumentId(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="signature-name">Signer name</Label>
+              <Input
+                id="signature-name"
+                value={participantName}
+                onChange={(e) => setParticipantName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="signature-email">Signer email</Label>
+              <Input
+                id="signature-email"
+                value={participantEmail}
+                onChange={(e) => setParticipantEmail(e.target.value)}
+              />
+            </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="signature-name">Signer name</Label>
-            <Input
-              id="signature-name"
-              value={participantName}
-              onChange={(e) => setParticipantName(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="signature-email">Signer email</Label>
-            <Input
-              id="signature-email"
-              value={participantEmail}
-              onChange={(e) => setParticipantEmail(e.target.value)}
-            />
-          </div>
-          <div className="flex items-end">
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
             <Button
               onClick={() => createMutation.mutate()}
               disabled={createMutation.isPending}
             >
               Create request
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardContent className="pt-6">
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search signature requests…"
-            filters={tableFilters(state.filters, [
-              {
-                key: 'status',
-                label: 'Status',
-                options: SIGNATURE_STATUS_OPTIONS,
-              },
-            ])}
-            emptyMessage="No signature requests yet"
-          />
-        </CardContent>
-      </Card>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

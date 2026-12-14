@@ -183,10 +183,7 @@ export function ClaimsReportsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Claims"
-        title="Claims reports"
-      />
+      <PageHeader title="Claims reports" />
 
       {definitions.isError ? (
         <ClaimErrorAlert
@@ -312,15 +309,14 @@ export function ClaimsReportsPage() {
         </div>
       </div>
 
-      <SectionCard title="Recent runs">
-        <DataTable
-          {...jobs.tableProps}
-          columns={jobColumns}
-          searchPlaceholder="Search status or format"
-          emptyMessage="No claims reports have been run yet."
-          showColumnVisibility={false}
-        />
-      </SectionCard>
+      <DataTable
+        title="Recent runs"
+        {...jobs.tableProps}
+        columns={jobColumns}
+        searchPlaceholder="Search status or format"
+        emptyMessage="No claims reports have been run yet."
+        showColumnVisibility={false}
+      />
     </div>
   );
 }

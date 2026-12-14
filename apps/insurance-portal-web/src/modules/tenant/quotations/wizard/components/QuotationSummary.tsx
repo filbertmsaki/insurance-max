@@ -50,7 +50,7 @@ function SummaryMetric({
   return (
     <div
       className={cn(
-        'rounded-2xl border px-3.5 py-3',
+        'rounded-lg border px-3.5 py-3',
         tone === 'highlight'
           ? 'border-sky-200 bg-sky-50/70'
           : 'border-slate-200 bg-slate-50/80',
@@ -59,7 +59,7 @@ function SummaryMetric({
       <div className="flex items-start gap-3">
         <span
           className={cn(
-            'mt-0.5 flex h-9 w-9 items-center justify-center rounded-xl',
+            'mt-0.5 flex h-9 w-9 items-center justify-center rounded-lg',
             tone === 'highlight'
               ? 'bg-white text-sky-700 shadow-sm'
               : 'bg-white text-slate-500 shadow-sm',
@@ -68,9 +68,7 @@ function SummaryMetric({
           <Icon className="h-4 w-4" aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-            {label}
-          </div>
+          <div className="text-xs font-semibold text-slate-400">{label}</div>
           <div className="mt-1 text-sm font-medium text-slate-900">{value}</div>
         </div>
       </div>
@@ -132,7 +130,7 @@ export function QuotationSummary({
         </div>
 
         <div className="mt-5 rounded-[24px] border border-white/10 bg-white/8 p-4">
-          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-100/75">
+          <div className="text-xs font-semibold text-sky-100/75">
             Estimated premium
           </div>
           <div className="mt-2 text-3xl font-semibold tracking-tight text-white">
@@ -168,7 +166,7 @@ export function QuotationSummary({
         </div>
 
         <div className="rounded-[24px] border border-slate-200 bg-slate-50/90 p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
             <Calculator className="h-4 w-4" aria-hidden="true" />
             Premium breakdown
           </div>

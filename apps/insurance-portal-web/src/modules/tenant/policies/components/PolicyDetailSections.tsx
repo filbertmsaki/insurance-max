@@ -179,7 +179,7 @@ export function PolicyDetailsTab({
     <div className="space-y-3 lg:sticky lg:top-4">
       <section
         aria-label="Premium summary"
-        className="rounded-xl border border-[#E6E8EF] bg-white p-4"
+        className="rounded-lg border border-slate-200 bg-white p-4"
       >
         <h2 className="mb-2 text-[15px] font-semibold text-slate-900">
           Premium summary
@@ -197,7 +197,7 @@ export function PolicyDetailsTab({
                 </dd>
               </div>
             ))}
-          <div className="mt-2 flex justify-between gap-3 border-t border-[#E6E8EF] pt-2 text-[15px]">
+          <div className="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 text-[15px]">
             <dt className="font-semibold">Total premium</dt>
             <dd className="font-bold tabular-nums">
               {formatMoney(Number(policy.total_premium), policy.currency)}
@@ -215,7 +215,7 @@ export function PolicyDetailsTab({
       </section>
       <section
         aria-label="Cover note"
-        className="rounded-xl border border-[#E6E8EF] bg-white p-4"
+        className="rounded-lg border border-slate-200 bg-white p-4"
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="text-[15px] font-semibold text-slate-900">
@@ -267,7 +267,7 @@ export function PolicyDetailsTab({
   );
 
   return (
-    <div className="grid min-w-0 gap-4 bg-[#F4F5F9] p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
+    <div className="grid min-w-0 gap-4 bg-canvas p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
       {/* Panel first on tablet/phone (above the sections), right on desktop. */}
       <div className="min-w-0 lg:order-2">{sidePanel}</div>
       <div className="min-w-0 space-y-3 lg:order-1">
@@ -291,7 +291,7 @@ export function PolicyDetailsTab({
                     quotationHref ? (
                       <Link
                         to={quotationHref}
-                        className="text-[#3B4A8C] hover:underline"
+                        className="text-primary-600 hover:underline"
                       >
                         {quotationNo || 'View quotation'}
                       </Link>
@@ -564,7 +564,7 @@ export function PolicyDetailsTab({
             <button
               type="button"
               onClick={onOpenEndorsements}
-              className="mt-3 min-h-11 text-[13px] font-semibold text-[#3B4A8C] hover:underline sm:min-h-0"
+              className="mt-3 min-h-11 text-[13px] font-semibold text-primary-600 hover:underline sm:min-h-0"
             >
               View endorsements
             </button>
@@ -596,7 +596,7 @@ export function PolicyDetailsTab({
             <button
               type="button"
               onClick={onOpenHistory}
-              className="mt-3 min-h-11 text-[13px] font-semibold text-[#3B4A8C] hover:underline sm:min-h-0"
+              className="mt-3 min-h-11 text-[13px] font-semibold text-primary-600 hover:underline sm:min-h-0"
             >
               View history
             </button>

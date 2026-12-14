@@ -1,10 +1,27 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapPinned, Pencil, Plus, Star } from 'lucide-react';
+import { Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { ActionMenu } from '@/components/shared/ActionMenu';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import {
+  EmptyState,
+  ErrorState,
+  TableSkeleton,
+} from '@/components/shared/ContentStates';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -40,6 +57,7 @@ export function SalePointsPage() {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [isDefault, setIsDefault] = useState(false);
+  const [deleting, setDeleting] = useState<SalePointRecord | null>(null);
 
   const branches = useQuery({
     queryKey: ['branches', 'sale-point-selector'],
@@ -111,31 +129,29 @@ export function SalePointsPage() {
     setDialogOpen(true);
   };
 
+  const rows = points.data ?? [];
+
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Organization"
         title="Sales points"
-        description="Manage TIRA sales-point codes assigned to your active branches."
+        description="TIRA sales-point codes assigned to your active branches."
         action={
           canCreate ? (
             <Button
               onClick={() => openForm()}
               disabled={!activeBranches.length}
             >
-              <Plus className="mr-2 h-4 w-4" /> Add sales point
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add sales point
             </Button>
           ) : null
         }
       />
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Branch filter</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Card className="overflow-hidden">
+        <div className="border-b border-slate-200 p-3 sm:px-4">
           <NativeSelect
             aria-label="Filter by branch"
-            className="max-w-md"
+            containerClassName="max-w-sm"
             value={branchId}
             onChange={(event) => setBranchId(event.target.value)}
           >
@@ -146,135 +162,141 @@ export function SalePointsPage() {
               </option>
             ))}
           </NativeSelect>
-        </CardContent>
-      </Card>
-      {branches.isLoading || points.isLoading ? (
-        <p className="py-10 text-center text-sm text-slate-500">
-          Loading sales points…
-        </p>
-      ) : branches.isError || points.isError ? (
-        <p role="alert" className="py-10 text-center text-sm text-red-600">
-          Could not load branches or sales points. Check your organization
-          access.
-        </p>
-      ) : (points.data ?? []).length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-slate-500">
-            <MapPinned className="h-8 w-8 text-slate-300" />
-            <p className="font-medium">No sales points found</p>
-            <p className="text-sm">
-              Choose another branch or add a sales point.
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {points.data!.map((point) => (
-            <Card key={point.id}>
-              <CardContent className="space-y-3 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium">
-                      {point.salePointName || point.salePointCode}
-                    </p>
-                    <p className="font-mono text-xs text-slate-500">
-                      {point.salePointCode}
-                    </p>
-                    <p className="mt-2 text-xs text-slate-500">
-                      {point.branchName} ({point.branchCode})
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap justify-end gap-1">
-                    <Badge variant={point.isActive ? 'success' : 'muted'}>
-                      {point.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
-                    {point.isDefault ? (
-                      <Badge variant="outline">
-                        <Star className="mr-1 h-3 w-3" /> Default
-                      </Badge>
-                    ) : null}
-                  </div>
-                </div>
-                {canManage ? (
-                  <div className="flex flex-wrap gap-2 border-t pt-3">
-                    {canUpdate ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openForm(point)}
-                      >
-                        <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
-                      </Button>
-                    ) : null}
-                    {canUpdate && !point.isDefault && point.isActive ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          void runAction(
-                            point,
-                            salePointsApi.setDefault,
-                            'Default sales point updated',
-                          )
-                        }
-                      >
-                        Set default
-                      </Button>
-                    ) : null}
-                    {canUpdate ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          void runAction(
-                            point,
-                            (branch, id) =>
-                              salePointsApi.setStatus(
-                                branch,
-                                id,
-                                !point.isActive,
-                              ),
-                            point.isActive
-                              ? 'Sales point deactivated'
-                              : 'Sales point activated',
-                          )
-                        }
-                      >
-                        {point.isActive ? 'Deactivate' : 'Activate'}
-                      </Button>
-                    ) : null}
-                    {canDelete && !point.isDefault ? (
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() =>
-                          void runAction(
-                            point,
-                            salePointsApi.remove,
-                            'Sales point deleted',
-                          )
-                        }
-                      >
-                        Delete
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
-          ))}
         </div>
-      )}
+        {branches.isLoading || points.isLoading ? (
+          <TableSkeleton bare rows={4} columns={4} />
+        ) : branches.isError || points.isError ? (
+          <ErrorState
+            title="Could not load branches or sales points"
+            description="Check your organization access."
+            onRetry={() => {
+              void branches.refetch();
+              void points.refetch();
+            }}
+          />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            title="No sales points found"
+            description="Choose another branch or add a sales point."
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Sales point</TableHead>
+                <TableHead>Code</TableHead>
+                <TableHead>Branch</TableHead>
+                <TableHead>Status</TableHead>
+                {canManage ? (
+                  <TableHead className="w-12">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                ) : null}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((point) => (
+                <TableRow key={point.id}>
+                  <TableCell className="font-medium text-slate-900">
+                    {point.salePointName || point.salePointCode}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">
+                    {point.salePointCode}
+                  </TableCell>
+                  <TableCell>
+                    {point.branchName} ({point.branchCode})
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      <StatusBadge
+                        status={point.isActive ? 'active' : 'inactive'}
+                      />
+                      {point.isDefault ? (
+                        <Badge variant="outline">
+                          <Star aria-hidden="true" /> Default
+                        </Badge>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  {canManage ? (
+                    <TableCell className="text-right">
+                      <ActionMenu
+                        ariaLabel={`Actions for ${point.salePointCode}`}
+                        items={[
+                          ...(canUpdate
+                            ? [
+                                {
+                                  label: 'Edit',
+                                  icon: <Pencil className="h-4 w-4" />,
+                                  onClick: () => openForm(point),
+                                },
+                              ]
+                            : []),
+                          ...(canUpdate && !point.isDefault && point.isActive
+                            ? [
+                                {
+                                  label: 'Set default',
+                                  onClick: () =>
+                                    void runAction(
+                                      point,
+                                      salePointsApi.setDefault,
+                                      'Default sales point updated',
+                                    ),
+                                },
+                              ]
+                            : []),
+                          ...(canUpdate
+                            ? [
+                                {
+                                  label: point.isActive
+                                    ? 'Deactivate'
+                                    : 'Activate',
+                                  onClick: () =>
+                                    void runAction(
+                                      point,
+                                      (branch, id) =>
+                                        salePointsApi.setStatus(
+                                          branch,
+                                          id,
+                                          !point.isActive,
+                                        ),
+                                      point.isActive
+                                        ? 'Sales point deactivated'
+                                        : 'Sales point activated',
+                                    ),
+                                },
+                              ]
+                            : []),
+                          ...(canDelete && !point.isDefault
+                            ? [
+                                {
+                                  label: 'Delete',
+                                  icon: <Trash2 className="h-4 w-4" />,
+                                  destructive: true,
+                                  separatorBefore: true,
+                                  onClick: () => setDeleting(point),
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
+                    </TableCell>
+                  ) : null}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Card>
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent side="right" size="md">
           <DialogHeader>
             <DialogTitle>
               {editing ? 'Edit sales point' : 'Add sales point'}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <label className="block space-y-1 text-sm">
-              <span>Branch</span>
+          <div className="grid gap-4">
+            <FormField id="sale-point-branch" label="Branch" required>
               <NativeSelect
                 value={branchId}
                 disabled={!!editing}
@@ -287,22 +309,20 @@ export function SalePointsPage() {
                   </option>
                 ))}
               </NativeSelect>
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span>Sales point code</span>
+            </FormField>
+            <FormField id="sale-point-code" label="Sales point code" required>
               <Input
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
               />
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span>Sales point name</span>
+            </FormField>
+            <FormField id="sale-point-name" label="Sales point name" required>
               <Input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
-            </label>
-            <label className="flex items-center gap-2 text-sm">
+            </FormField>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
               <Checkbox
                 checked={isDefault}
                 onCheckedChange={(checked) => setIsDefault(checked === true)}
@@ -327,6 +347,21 @@ export function SalePointsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title="Delete sales point?"
+        description={`${deleting?.salePointCode ?? 'This sales point'} will be removed from its branch.`}
+        confirmLabel="Delete"
+        onConfirm={() => {
+          if (deleting) {
+            void runAction(deleting, salePointsApi.remove, 'Sales point deleted');
+          }
+          setDeleting(null);
+        }}
+      />
     </div>
   );
 }

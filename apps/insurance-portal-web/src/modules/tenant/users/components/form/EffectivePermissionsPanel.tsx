@@ -83,7 +83,7 @@ export function EffectivePermissionsPanel({
                       variant={
                         source.startsWith('Extra') ? 'primary' : 'outline'
                       }
-                      className="text-[10px] font-normal"
+                      className="text-xs font-normal"
                     >
                       {source}
                     </Badge>

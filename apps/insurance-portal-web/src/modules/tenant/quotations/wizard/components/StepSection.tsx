@@ -37,7 +37,7 @@ export function StepSection({
     <div
       className={cn(
         isItem
-          ? 'rounded-xl border border-slate-200 p-3.5 sm:p-4'
+          ? 'rounded-lg border border-slate-200 p-3.5 sm:p-4'
           : !first && 'border-t border-slate-100 pt-4',
         className,
       )}

@@ -1,3 +1,11 @@
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -64,7 +72,11 @@ export function PlanningPage({ assurance = false }: { assurance?: boolean }) {
             : 'Approved allocations, commitments, actual expenditure and forecasts'
         }
       />
-      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
+      {books.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(books.error)}
+        </p>
+      )}
       {books.isLoading && <p role="status">Loading accounting books…</p>}
       {active &&
         books.data &&
@@ -114,7 +126,11 @@ export function AssignedAuditsPage() {
         title="Assigned audit engagements"
         description="Engagement scope, findings and approved evidence shared with you"
       />
-      {data.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(data.error)}</p>}
+      {data.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(data.error)}
+        </p>
+      )}
       {data.isLoading && <p role="status">Loading engagements…</p>}
       {data.data?.length
         ? data.data.map((r) => (
@@ -212,10 +228,22 @@ function Book({
       Object.keys(caseKind).find((key) => caseKind[key] === kind) ?? 'risks';
     return (
       <>
-        {work.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(work.error)}</p>}
+        {work.error && (
+          <p role="alert" className="finance-form-error">
+            {getApiErrorMessage(work.error)}
+          </p>
+        )}
         {work.isLoading && <p role="status">Loading case…</p>}
-        {notice && <p role="status" className="finance-form-success">{notice}</p>}
-        {error && <p role="alert" className="finance-form-error">{error}</p>}
+        {notice && (
+          <p role="status" className="finance-form-success">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="finance-form-error">
+            {error}
+          </p>
+        )}
         {w && (
           <fieldset disabled={busy}>
             <AssuranceRegister
@@ -246,10 +274,22 @@ function Book({
         }}
         choices={views.map(([value, label]) => ({ value, label }))}
       />
-      {work.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(work.error)}</p>}
+      {work.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(work.error)}
+        </p>
+      )}
       {work.isLoading && <p role="status">Loading workspace…</p>}
-      {error && <p role="alert" className="finance-form-error">{error}</p>}
-      {notice && <p role="status" className="finance-form-success">{notice}</p>}
+      {error && (
+        <p role="alert" className="finance-form-error">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="finance-form-success">
+          {notice}
+        </p>
+      )}
       {w && (
         <fieldset key={view} disabled={busy} className="grid min-w-0 gap-4">
           {!assurance && view === 'scenarios' && (
@@ -554,9 +594,9 @@ function BudgetReport({
       </Grid>
       {rows.length ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
+          <Table className="w-full text-left text-sm">
+            <TableHeader>
+              <TableRow>
                 {[
                   'Allocation',
                   'Original',
@@ -572,14 +612,14 @@ function BudgetReport({
                   hasRevenue ? 'Budget used / target achieved' : 'Used',
                   'Threshold',
                 ].map((h) => (
-                  <th key={h}>{h}</th>
+                  <TableHead key={h}>{h}</TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((l) => (
-                <tr key={l.id}>
-                  <td>
+                <TableRow key={l.id}>
+                  <TableCell>
                     {l.unbudgeted ? (
                       <>
                         <span>
@@ -603,8 +643,8 @@ function BudgetReport({
                         {l.budget_type ? ' ? ' + l.budget_type : ''}
                       </Button>
                     )}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     {fmt(
                       w.asOf
                         ? (l.periodOriginal ?? '0')
@@ -612,10 +652,10 @@ function BudgetReport({
                             .reduce((a, n) => a.plus(n), new Amount(0))
                             .toString(),
                     )}
-                  </td>
-                  <td>{fmt(l.allocated)}</td>
-                  <td>{fmt(l.actual)}</td>
-                  <td>
+                  </TableCell>
+                  <TableCell>{fmt(l.allocated)}</TableCell>
+                  <TableCell>{fmt(l.actual)}</TableCell>
+                  <TableCell>
                     {fmt(
                       l.variance ??
                         (l.category === 'REVENUE'
@@ -623,15 +663,17 @@ function BudgetReport({
                           : new Amount(l.allocated).minus(l.actual)
                         ).toFixed(),
                     )}
-                  </td>
-                  <td>{fmt(l.committed)}</td>
-                  <td>{fmt(l.available)}</td>
-                  <td>{l.utilization === null ? '—' : l.utilization + '%'}</td>
-                  <td>{titleOf(l.warning)}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell>{fmt(l.committed)}</TableCell>
+                  <TableCell>{fmt(l.available)}</TableCell>
+                  <TableCell>
+                    {l.utilization === null ? '—' : l.utilization + '%'}
+                  </TableCell>
+                  <TableCell>{titleOf(l.warning)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {['Spending', 'Revenue'].map((group) => {
             const subset = rows.filter((l) =>
               group === 'Revenue'
@@ -706,7 +748,9 @@ function BudgetReport({
             change={setProposed}
           />
           {preview.error && (
-            <p role="alert" className="finance-form-error">{getApiErrorMessage(preview.error)}</p>
+            <p role="alert" className="finance-form-error">
+              {getApiErrorMessage(preview.error)}
+            </p>
           )}
           {preview.data && (
             <div role="status">
@@ -750,7 +794,9 @@ function BudgetReport({
         <details open>
           <summary>Monthly amounts and posted journals</summary>
           {detail.error ? (
-            <p role="alert" className="finance-form-error">{getApiErrorMessage(detail.error)}</p>
+            <p role="alert" className="finance-form-error">
+              {getApiErrorMessage(detail.error)}
+            </p>
           ) : (
             <Evidence data={detail.data} />
           )}
@@ -802,9 +848,9 @@ function Consolidation({ w, rows }: { w: Workspace; rows: BudgetPosition[] }) {
         change={setKey}
         choices={dims.map((d) => ({ value: d.code, label: d.label }))}
       />
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr>
+      <Table className="w-full text-left text-sm">
+        <TableHeader>
+          <TableRow>
             {[
               'Group',
               'Class',
@@ -813,15 +859,15 @@ function Consolidation({ w, rows }: { w: Workspace; rows: BudgetPosition[] }) {
               'Committed',
               'Available',
             ].map((h) => (
-              <th key={h}>{h}</th>
+              <TableHead key={h}>{h}</TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {[...groups.entries()].map(([id, g]) => (
-            <tr key={id}>
-              <td>{g.group}</td>
-              <td>{g.kind}</td>
+            <TableRow key={id}>
+              <TableCell>{g.group}</TableCell>
+              <TableCell>{g.kind}</TableCell>
               {[
                 g.allocation,
                 g.actual,
@@ -830,12 +876,12 @@ function Consolidation({ w, rows }: { w: Workspace; rows: BudgetPosition[] }) {
                   ? Amount.max(0, g.allocation.minus(g.actual))
                   : g.allocation.minus(g.actual).minus(g.committed),
               ].map((n, i) => (
-                <td key={i}>{fmt(n.toFixed())}</td>
+                <TableCell key={i}>{fmt(n.toFixed())}</TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }
@@ -972,7 +1018,9 @@ function ScenarioComparison({
         />
       </Grid>
       {scenarios.error && (
-        <p role="alert" className="finance-form-error">{getApiErrorMessage(scenarios.error)}</p>
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(scenarios.error)}
+        </p>
       )}
       {scenarios.data?.hasPriorBudget && (
         <p>
@@ -990,31 +1038,35 @@ function ScenarioComparison({
           ),
       )}
       {scenarios.data && (
-        <table className="w-full text-sm">
-          <thead>
-            <tr>
+        <Table className="w-full text-sm">
+          <TableHeader>
+            <TableRow>
               {['Month / account', 'Baseline', 'Comparison', 'Change'].map(
                 (k) => (
-                  <th key={k}>{k}</th>
+                  <TableHead key={k}>{k}</TableHead>
                 ),
               )}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {scenarios.data.rows.map(([key, [a, b]]) => (
-              <tr key={key}>
-                <td>{key}</td>
-                <td>{a === null ? 'Incomplete' : fmt(a.toFixed())}</td>
-                <td>{b === null ? 'Incomplete' : fmt(b.toFixed())}</td>
-                <td>
+              <TableRow key={key}>
+                <TableCell>{key}</TableCell>
+                <TableCell>
+                  {a === null ? 'Incomplete' : fmt(a.toFixed())}
+                </TableCell>
+                <TableCell>
+                  {b === null ? 'Incomplete' : fmt(b.toFixed())}
+                </TableCell>
+                <TableCell>
                   {a === null || b === null
                     ? 'Awaiting plan'
                     : fmt(b.minus(a).toFixed())}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
     </Panel>
   );
@@ -1120,7 +1172,9 @@ function Decisions({
             </details>
           )}
           {project.error && (
-            <p role="alert" className="finance-form-error">{getApiErrorMessage(project.error)}</p>
+            <p role="alert" className="finance-form-error">
+              {getApiErrorMessage(project.error)}
+            </p>
           )}
           {prepare && doc.maker === w.actor && doc.state === 'DRAFT' && (
             <details>
@@ -1296,7 +1350,11 @@ function RetentionArchive({
           label: r.resource + ' / ' + r.record_id + ' / ' + r.archived_at,
         }))}
       />
-      {archive.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(archive.error)}</p>}
+      {archive.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(archive.error)}
+        </p>
+      )}
       {archive.data && (
         <>
           <Evidence data={archive.data.contents} />
@@ -1390,9 +1448,9 @@ function History({
       </Link>
       {rows?.length ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
+          <Table className="w-full text-left text-sm">
+            <TableHeader>
+              <TableRow>
                 {[
                   'Event ID',
                   'Time',
@@ -1404,42 +1462,44 @@ function History({
                   'Amount',
                   'Remarks',
                 ].map((h) => (
-                  <th key={h}>{h}</th>
+                  <TableHead key={h}>{h}</TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((r) => (
-                <tr key={r.event_id}>
-                  <td>{r.event_id}</td>
-                  <td>{new Date(r.created_at).toLocaleString()}</td>
-                  <td>
+                <TableRow key={r.event_id}>
+                  <TableCell>{r.event_id}</TableCell>
+                  <TableCell>
+                    {new Date(r.created_at).toLocaleString()}
+                  </TableCell>
+                  <TableCell>
                     {r.kind} / {r.reference || r.source}
                     {r.reference && (
                       <small className="block text-muted-foreground">
                         {r.source}
                       </small>
                     )}
-                  </td>
-                  <td>{r.action}</td>
-                  <td>{r.previous}</td>
-                  <td>{r.next_state}</td>
-                  <td>
+                  </TableCell>
+                  <TableCell>{r.action}</TableCell>
+                  <TableCell>{r.previous}</TableCell>
+                  <TableCell>{r.next_state}</TableCell>
+                  <TableCell>
                     {r.actor_name || r.actor} / {r.role_code}
                     {r.actor_name && r.actor && (
                       <small className="block text-muted-foreground">
                         {r.actor}
                       </small>
                     )}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     {r.currency} {r.amount && fmt(r.amount)}
-                  </td>
-                  <td>{r.reason}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell>{r.reason}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       ) : (
         <p>No matching events.</p>

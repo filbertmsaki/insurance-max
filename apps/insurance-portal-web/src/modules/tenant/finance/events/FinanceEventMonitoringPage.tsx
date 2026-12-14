@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { StatusBadge, humanizeStatus } from '@/components/shared/StatusBadge';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -43,7 +45,10 @@ function duration(seconds: number | null | undefined): string {
   return `${(seconds / 86400).toFixed(1)}d`;
 }
 
-const statusTone: Record<string, 'success' | 'muted' | 'info' | 'warning' | 'danger'> = {
+const statusTone: Record<
+  string,
+  'success' | 'muted' | 'info' | 'warning' | 'danger'
+> = {
   PUBLISHED: 'success',
   PENDING: 'muted',
   PROCESSING: 'info',
@@ -97,37 +102,30 @@ export function FinanceEventMonitoringPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Finance event monitoring"
-        description="Outbox processing, durable outcomes and controlled replay. Published means the consumer finished; the accounting outcome column shows whether a journal exists."
+        title="Finance events"
+        description="Published means the consumer finished; the Accounting column shows whether a journal exists."
       />
 
       {summary.isError && (
-        <p role="alert" className="finance-form-error">
-          {errorMessage(summary.error)}
-        </p>
+        <Alert variant="destructive">{errorMessage(summary.error)}</Alert>
       )}
 
       {s && s.alerts.length > 0 && (
         <div className="space-y-2" aria-label="Alerts">
           {s.alerts.map((alert) => (
-            <p
+            <Alert
               key={alert.message}
-              role="alert"
-              className={
-                alert.level === 'critical'
-                  ? 'rounded border border-destructive p-2 text-sm text-destructive'
-                  : 'rounded border p-2 text-sm'
-              }
+              variant={alert.level === 'critical' ? 'destructive' : 'warning'}
             >
               {alert.message}
-            </p>
+            </Alert>
           ))}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
         {FINANCE_EVENT_STATUSES.map((key) => (
           <button
             key={key}
@@ -136,12 +134,14 @@ export function FinanceEventMonitoringPage() {
               setStatus(status === key ? '' : key);
               setPage(1);
             }}
-            className="rounded-lg border p-3 text-left hover:bg-muted"
+            className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 aria-pressed:border-primary-600 aria-pressed:bg-primary-50"
             aria-pressed={status === key}
             data-testid={`count-${key}`}
           >
-            <div className="text-xs text-muted-foreground">{key}</div>
-            <div className="text-2xl font-semibold">
+            <div className="text-[13px] font-medium text-slate-600">
+              {humanizeStatus(key)}
+            </div>
+            <div className="mt-1 text-[22px] font-semibold tabular-nums text-slate-900">
               {s ? s.counts[key] : '—'}
             </div>
           </button>
@@ -149,9 +149,12 @@ export function FinanceEventMonitoringPage() {
       </div>
 
       <Card>
-        <CardContent className="grid grid-cols-2 gap-4 pt-6 text-sm sm:grid-cols-4">
+        <CardContent className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-4">
           <Metric label="Total events" value={s?.total} />
-          <Metric label="Oldest open event" value={duration(s?.oldestOpenAgeSeconds)} />
+          <Metric
+            label="Oldest open event"
+            value={duration(s?.oldestOpenAgeSeconds)}
+          />
           <Metric
             label="Latency 24h (avg / p95)"
             value={
@@ -176,10 +179,11 @@ export function FinanceEventMonitoringPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-4">
+      <Card className="overflow-hidden">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-slate-200">
           <CardTitle>Events</CardTitle>
           <NativeSelect
+            containerClassName="w-full sm:w-56"
             aria-label="Filter by status"
             value={status}
             onChange={(e) => {
@@ -190,16 +194,16 @@ export function FinanceEventMonitoringPage() {
             <option value="">All statuses</option>
             {FINANCE_EVENT_STATUSES.map((key) => (
               <option key={key} value={key}>
-                {key}
+                {humanizeStatus(key)}
               </option>
             ))}
           </NativeSelect>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
+        <CardContent className="p-0">
           {events.isError && (
-            <p role="alert" className="finance-form-error">
+            <Alert variant="destructive" className="m-4 w-auto">
               {errorMessage(events.error)}
-            </p>
+            </Alert>
           )}
           <Table>
             <TableHeader>
@@ -219,10 +223,16 @@ export function FinanceEventMonitoringPage() {
                 <TableRow key={row.id}>
                   <TableCell>
                     {row.event_type}
-                    <span className="text-xs text-muted-foreground"> v{row.schema_version}</span>
+                    <span className="text-xs text-slate-500">
+                      {' '}
+                      v{row.schema_version}
+                    </span>
                   </TableCell>
                   <TableCell>
-                    <Badge variant={statusTone[row.status] ?? 'muted'}>{row.status}</Badge>
+                    <StatusBadge
+                      status={row.status}
+                      tone={statusTone[row.status] ?? 'muted'}
+                    />
                   </TableCell>
                   <TableCell>{row.attempt_count}</TableCell>
                   <TableCell>{duration(row.age_seconds)}</TableCell>
@@ -230,14 +240,23 @@ export function FinanceEventMonitoringPage() {
                   <TableCell>
                     {row.accounting_outcome ?? '—'}
                     {row.accounting_reference && (
-                      <div className="font-mono text-xs">{row.accounting_reference}</div>
+                      <div className="font-mono text-xs">
+                        {row.accounting_reference}
+                      </div>
                     )}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate" title={row.last_error ?? ''}>
+                  <TableCell
+                    className="max-w-xs truncate"
+                    title={row.last_error ?? ''}
+                  >
                     {row.failure_class ?? '—'}
                   </TableCell>
                   <TableCell>
-                    <Button size="sm" variant="outline" onClick={() => setSelected(row.id)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSelected(row.id)}
+                    >
                       Inspect
                     </Button>
                   </TableCell>
@@ -245,19 +264,27 @@ export function FinanceEventMonitoringPage() {
               ))}
               {events.data && events.data.items.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center text-muted-foreground">
+                  <TableCell
+                    colSpan={8}
+                    className="py-8 text-center text-slate-500"
+                  >
                     No events.
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
-          <div className="mt-3 flex items-center justify-between text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-[13px] text-slate-600">
             <span>
               {events.data?.total ?? 0} event(s) · page {page} of {totalPages}
             </span>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
                 Previous
               </Button>
               <Button
@@ -294,9 +321,11 @@ export function FinanceEventMonitoringPage() {
 
 function Metric({ label, value }: { label: string; value: unknown }) {
   return (
-    <div>
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="font-medium">{value === undefined ? '—' : String(value)}</div>
+    <div className="min-w-0">
+      <div className="text-xs font-medium text-slate-500">{label}</div>
+      <div className="mt-0.5 break-words font-medium text-slate-900">
+        {value === undefined ? '—' : String(value)}
+      </div>
     </div>
   );
 }
@@ -331,51 +360,66 @@ function EventDetail({
 
   return (
     <Card aria-label="Event detail">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Event {id}</CardTitle>
-        <Button size="sm" variant="ghost" onClick={onClose}>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-slate-200">
+        <CardTitle className="min-w-0 break-all">Event {id}</CardTitle>
+        <Button size="sm" variant="outline" onClick={onClose}>
           Close
         </Button>
       </CardHeader>
-      <CardContent className="space-y-4 text-sm">
+      <CardContent className="space-y-5 p-5 text-sm">
         {detail.isError && (
-          <p role="alert" className="finance-form-error">
-            {errorMessage(detail.error)}
-          </p>
+          <Alert variant="destructive">{errorMessage(detail.error)}</Alert>
         )}
         {d && (
           <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Metric label="Type" value={`${d.event.event_type} v${d.event.schema_version}`} />
-              <Metric label="Status" value={d.event.status} />
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <Metric
+                label="Type"
+                value={`${d.event.event_type} v${d.event.schema_version}`}
+              />
+              <Metric label="Status" value={humanizeStatus(d.event.status)} />
               <Metric label="Event key" value={d.event.event_key} />
               <Metric label="Failure" value={d.event.failure_class ?? '—'} />
             </div>
-            {d.event.last_error && <p className="text-destructive">{d.event.last_error}</p>}
+            {d.event.last_error && (
+              <Alert variant="destructive">{d.event.last_error}</Alert>
+            )}
 
             <section>
-              <h3 className="mb-1 font-medium">Outcomes</h3>
-              {d.outcomes.length === 0 && <p className="text-muted-foreground">No outcome recorded.</p>}
+              <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                Outcomes
+              </h3>
+              {d.outcomes.length === 0 && (
+                <p className="text-slate-500">No outcome recorded.</p>
+              )}
               {d.outcomes.map((o) => (
-                <div key={o.id} className="rounded border p-2">
+                <div
+                  key={o.id}
+                  className="mb-2 rounded-md border border-slate-200 p-3"
+                >
                   <div>
                     {o.consumer} · {o.operation} · {o.source_type} {o.source_id}
                     {o.source_revision ? ` rev ${o.source_revision}` : ''}
                   </div>
                   <div>
-                    Business: <strong>{o.business_outcome}</strong> · Accounting:{' '}
-                    <strong>{o.accounting_outcome}</strong>
+                    Business: <strong>{o.business_outcome}</strong> ·
+                    Accounting: <strong>{o.accounting_outcome}</strong>
                     {o.accounting_reference && (
-                      <span className="font-mono"> (journal {o.accounting_reference})</span>
+                      <span className="font-mono">
+                        {' '}
+                        (journal {o.accounting_reference})
+                      </span>
                     )}
                   </div>
-                  {o.detail && <div className="text-muted-foreground">{o.detail}</div>}
+                  {o.detail && <div className="text-slate-500">{o.detail}</div>}
                 </div>
               ))}
             </section>
 
             <section>
-              <h3 className="mb-1 font-medium">Attempt history</h3>
+              <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                Attempt history
+              </h3>
               <ul className="space-y-1">
                 {d.attempts.map((a) => (
                   <li key={a.id}>
@@ -389,15 +433,23 @@ function EventDetail({
             </section>
 
             <section>
-              <h3 className="mb-1 font-medium">Replay history</h3>
-              {d.replays.length === 0 && <p className="text-muted-foreground">No replay requests.</p>}
+              <h3 className="mb-2 text-sm font-semibold text-slate-900">
+                Replay history
+              </h3>
+              {d.replays.length === 0 && (
+                <p className="text-slate-500">No replay requests.</p>
+              )}
               {d.replays.map((r) => (
-                <div key={r.id} className="rounded border p-2">
-                  {r.status} — {r.reason}
-                  <ul className="text-xs text-muted-foreground">
+                <div
+                  key={r.id}
+                  className="mb-2 rounded-md border border-slate-200 p-3"
+                >
+                  {humanizeStatus(r.status)} — {r.reason}
+                  <ul className="mt-1 text-xs text-slate-500">
                     {r.audit?.map((a, i) => (
                       <li key={i}>
-                        {a.action} by {a.actor_id} at {new Date(a.recorded_at).toLocaleString()}
+                        {a.action} by {a.actor_id} at{' '}
+                        {new Date(a.recorded_at).toLocaleString()}
                       </li>
                     ))}
                   </ul>
@@ -423,7 +475,10 @@ function EventDetail({
                   minLength={10}
                   required
                 />
-                <Button type="submit" disabled={reason.trim().length < 10 || request.isPending}>
+                <Button
+                  type="submit"
+                  disabled={reason.trim().length < 10 || request.isPending}
+                >
                   Request replay
                 </Button>
               </form>
@@ -467,66 +522,87 @@ function ReplayQueue({
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Replay requests</CardTitle>
-      </CardHeader>
-      <CardContent className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Event</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Reason</TableHead>
-              <TableHead>Result</TableHead>
-              <TableHead />
+    <SectionCard title="Replay requests" flush>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Event</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Reason</TableHead>
+            <TableHead>Result</TableHead>
+            <TableHead />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {requests.map((r) => (
+            <TableRow key={r.id}>
+              <TableCell>
+                {r.event_type}{' '}
+                <span className="text-xs text-slate-500">
+                  {r.event_status ? humanizeStatus(r.event_status) : '—'}
+                </span>
+              </TableCell>
+              <TableCell>
+                <StatusBadge status={r.status} />
+              </TableCell>
+              <TableCell className="max-w-xs truncate" title={r.reason}>
+                {r.reason}
+              </TableCell>
+              <TableCell>{r.execution_result ?? '—'}</TableCell>
+              <TableCell className="space-x-2 whitespace-nowrap">
+                {canApprove && r.status === 'REQUESTED' && (
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        action.mutate({ id: r.id, kind: 'APPROVE' })
+                      }
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        action.mutate({ id: r.id, kind: 'REJECT' })
+                      }
+                    >
+                      Reject
+                    </Button>
+                  </>
+                )}
+                {canApprove && r.status === 'APPROVED' && (
+                  <Button
+                    size="sm"
+                    onClick={() => action.mutate({ id: r.id, kind: 'EXECUTE' })}
+                  >
+                    Execute
+                  </Button>
+                )}
+                {canRequest && ['REQUESTED', 'APPROVED'].includes(r.status) && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => action.mutate({ id: r.id, kind: 'CANCEL' })}
+                  >
+                    Cancel
+                  </Button>
+                )}
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {requests.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell>
-                  {r.event_type} <span className="text-xs text-muted-foreground">{r.event_status}</span>
-                </TableCell>
-                <TableCell>{r.status}</TableCell>
-                <TableCell className="max-w-xs truncate" title={r.reason}>
-                  {r.reason}
-                </TableCell>
-                <TableCell>{r.execution_result ?? '—'}</TableCell>
-                <TableCell className="space-x-2 whitespace-nowrap">
-                  {canApprove && r.status === 'REQUESTED' && (
-                    <>
-                      <Button size="sm" onClick={() => action.mutate({ id: r.id, kind: 'APPROVE' })}>
-                        Approve
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => action.mutate({ id: r.id, kind: 'REJECT' })}>
-                        Reject
-                      </Button>
-                    </>
-                  )}
-                  {canApprove && r.status === 'APPROVED' && (
-                    <Button size="sm" onClick={() => action.mutate({ id: r.id, kind: 'EXECUTE' })}>
-                      Execute
-                    </Button>
-                  )}
-                  {canRequest && ['REQUESTED', 'APPROVED'].includes(r.status) && (
-                    <Button size="sm" variant="ghost" onClick={() => action.mutate({ id: r.id, kind: 'CANCEL' })}>
-                      Cancel
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-            {requests.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
-                  No replay requests.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+          ))}
+          {requests.length === 0 && (
+            <TableRow>
+              <TableCell
+                colSpan={5}
+                className="py-8 text-center text-slate-500"
+              >
+                No replay requests.
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </SectionCard>
   );
 }

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { ClipboardCheck, Eye } from 'lucide-react';
+import { Eye } from 'lucide-react';
 
 import { PageHeader } from '@/components/shared/PageHeader';
 import {
@@ -8,9 +8,11 @@ import {
   useServerTable,
   type Column,
 } from '@/components/data-table';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatDateTime, statusTone } from '@/modules/tenant/engagement/utils';
+import {
+  StatusBadge,
+  humanizeStatus,
+} from '@/components/shared/StatusBadge';
+import { formatDateTime } from '@/modules/tenant/engagement/utils';
 
 import { portalApi, type PortalBusinessRecord } from '../api';
 
@@ -18,7 +20,7 @@ const REQUEST_FILTER_KEYS = ['status', 'request_type'] as const;
 type RequestFilterKey = (typeof REQUEST_FILTER_KEYS)[number];
 
 const toOptions = (values: string[]) =>
-  values.map((value) => ({ label: value.replaceAll('_', ' '), value }));
+  values.map((value) => ({ label: humanizeStatus(value), value }));
 const STATUS_OPTIONS = toOptions([
   'DRAFT',
   'SUBMITTED',
@@ -65,9 +67,12 @@ const columns: Column<PortalBusinessRecord>[] = [
     key: 'status',
     header: 'Status',
     cell: (request) => (
-      <Badge variant="outline" className={statusTone(status(request))}>
-        {status(request)}
-      </Badge>
+      <StatusBadge
+        status={status(request)}
+        tone={
+          status(request) === 'ADDITIONAL_INFO_REQUIRED' ? 'warning' : undefined
+        }
+      />
     ),
   },
 ];
@@ -84,41 +89,27 @@ export function PortalRequestsReviewPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Engagement"
-        title="Portal Requests"
-        description="Review customer and intermediary submissions, approvals, payment proofs, and completion evidence."
-      />
+    <div className="space-y-5">
+      <PageHeader title="Portal requests" />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ClipboardCheck className="h-4 w-4 text-slate-500" />
-            Requests
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search request or subject"
-            filters={tableFilters(state.filters, [
-              { key: 'status', label: 'Status', options: STATUS_OPTIONS },
-              { key: 'request_type', label: 'Type', options: TYPE_OPTIONS },
-            ])}
-            rowActions={[
-              {
-                label: 'Review',
-                icon: Eye,
-                onClick: (request) =>
-                  navigate(`/apps/portal-requests/${request.id}`),
-              },
-            ]}
-            emptyMessage="No portal requests. Customer and intermediary submissions will appear here."
-          />
-        </CardContent>
-      </Card>
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search request or subject"
+        filters={tableFilters(state.filters, [
+          { key: 'status', label: 'Status', options: STATUS_OPTIONS },
+          { key: 'request_type', label: 'Type', options: TYPE_OPTIONS },
+        ])}
+        rowActions={[
+          {
+            label: 'Review',
+            icon: Eye,
+            onClick: (request) =>
+              navigate(`/apps/portal-requests/${request.id}`),
+          },
+        ]}
+        emptyMessage="No portal requests yet."
+      />
     </div>
   );
 }
@@ -129,11 +120,11 @@ function status(record: PortalBusinessRecord) {
 
 function text(value: unknown) {
   const result = typeof value === 'string' ? value.trim() : value?.toString();
-  return result || '-';
+  return result || '—';
 }
 
 function date(value: unknown) {
-  return value ? formatDateTime(String(value)) : '-';
+  return value ? formatDateTime(String(value)) : '—';
 }
 
 function actorLabel(record: PortalBusinessRecord) {

@@ -128,7 +128,12 @@ export function DataTableFilterPanel({
       </div>
       {activeCount > 0 && onClearFilters && (
         <div className="mt-3 flex justify-end border-t border-slate-100 pt-3">
-          <Button type="button" variant="ghost" size="sm" onClick={onClearFilters}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onClearFilters}
+          >
             Clear all filters
           </Button>
         </div>
@@ -177,12 +182,7 @@ export function DataTableActiveFilterChips({
         );
       })}
       {active.length > 1 && onClearFilters && (
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          onClick={onClearFilters}
-        >
+        <Button type="button" variant="link" size="sm" onClick={onClearFilters}>
           Clear all
         </Button>
       )}

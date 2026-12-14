@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Pencil, Plus, ShieldCheck } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import {
   Dialog,
@@ -25,7 +24,11 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { DataTable, type Column } from '@/components/data-table';
+import {
+  DataTable,
+  type Column,
+  type DataTableRowAction,
+} from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
@@ -112,29 +115,27 @@ function UpsertEndorsementTypeDialog({
 
   return (
     <Dialog key={key} open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent side="right" size="md">
         <DialogHeader>
           <DialogTitle>
-            {editing ? 'Edit Endorsement Type' : 'Create Endorsement Type'}
+            {editing ? 'Edit endorsement type' : 'New endorsement type'}
           </DialogTitle>
-          <DialogDescription>
-            {editing
-              ? 'Update this endorsement type. The code cannot be changed after creation.'
-              : 'Define a new endorsement type that underwriters can select when starting an endorsement. Map it to the real TIRA endorsement-type code your regulator has assigned before using it in production.'}
-          </DialogDescription>
+          {editing ? null : (
+            <DialogDescription>
+              Map it to the TIRA endorsement-type code assigned by the
+              regulator before using it in production.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <div className="space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <FormField
                 control={form.control}
                 name="code"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>
-                      Code <span className="text-red-500">*</span>
-                    </FormLabel>
+                    <FormLabel required>Code</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="INCREASE_SUM_INSURED"
@@ -143,9 +144,9 @@ function UpsertEndorsementTypeDialog({
                       />
                     </FormControl>
                     <FormDescription className="text-xs">
-                      Unique per company - uppercase letters, numbers, and
-                      underscores only.
-                      {editing && ' Cannot be changed after creation.'}
+                      {editing
+                        ? 'Cannot be changed after creation.'
+                        : 'Unique per company. Uppercase letters, numbers and underscores only.'}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -156,9 +157,7 @@ function UpsertEndorsementTypeDialog({
                 name="name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>
-                      Name <span className="text-red-500">*</span>
-                    </FormLabel>
+                    <FormLabel required>Name</FormLabel>
                     <FormControl>
                       <Input placeholder="Increase Sum Insured" {...field} />
                     </FormControl>
@@ -171,7 +170,7 @@ function UpsertEndorsementTypeDialog({
                 name="tira_endorsement_type"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>TIRA Endorsement Type Code</FormLabel>
+                    <FormLabel>TIRA endorsement type code</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="e.g. 12"
@@ -180,24 +179,19 @@ function UpsertEndorsementTypeDialog({
                       />
                     </FormControl>
                     <FormDescription className="text-xs">
-                      The numeric endorsement-type code from your TIRAMIS
-                      integration spec. Leave blank until it's confirmed -
-                      endorsements can still be created, but submission to
-                      TIRAMIS requires this to be set.
+                      Leave blank until confirmed. Endorsements can still be
+                      created, but submission to TIRAMIS requires this code.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-            </div>
-
-            <Separator />
 
             <FormField
               control={form.control}
               name="requires_new_cover_note"
               render={({ field }) => (
-                <FormItem className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3">
+                <FormItem className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-4 py-3">
                   <div>
                     <FormLabel className="mb-0">
                       Requires replacement cover note
@@ -221,7 +215,7 @@ function UpsertEndorsementTypeDialog({
               control={form.control}
               name="is_active"
               render={({ field }) => (
-                <FormItem className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3">
+                <FormItem className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-4 py-3">
                   <div>
                     <FormLabel className="mb-0">Active</FormLabel>
                     <FormDescription className="text-xs">
@@ -252,8 +246,8 @@ function UpsertEndorsementTypeDialog({
                 {isPending
                   ? 'Saving...'
                   : editing
-                    ? 'Save Changes'
-                    : 'Create Endorsement Type'}
+                    ? 'Save changes'
+                    : 'Create endorsement type'}
               </Button>
             </DialogFooter>
           </form>
@@ -330,25 +324,20 @@ export function EndorsementTypesPage() {
   const columns: Column<EndorsementTypeRecord>[] = [
     {
       key: 'name',
-      header: 'Endorsement Type',
+      header: 'Endorsement type',
       cell: (r) => (
-        <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded-md bg-indigo-50 flex items-center justify-center shrink-0">
-            <ShieldCheck className="h-3.5 w-3.5 text-indigo-500" />
-          </div>
-          <div>
-            <p className="font-medium text-slate-900">{r.name}</p>
-            <code className="text-xs text-slate-400">{r.code}</code>
-          </div>
+        <div className="min-w-0">
+          <p className="font-medium text-slate-900">{r.name}</p>
+          <p className="text-xs text-slate-500">{r.code}</p>
         </div>
       ),
     },
     {
       key: 'tira_endorsement_type',
-      header: 'TIRA Code',
+      header: 'TIRA code',
       cell: (r) =>
         r.tira_endorsement_type ? (
-          <span className="text-sm text-slate-900">
+          <span className="tabular-nums text-slate-900">
             {r.tira_endorsement_type}
           </span>
         ) : (
@@ -357,9 +346,9 @@ export function EndorsementTypesPage() {
     },
     {
       key: 'requires_new_cover_note',
-      header: 'Replacement Cover Note',
+      header: 'Replacement cover note',
       cell: (r) => (
-        <span className="text-sm text-slate-500">
+        <span className="text-slate-600">
           {r.requires_new_cover_note ? 'Required' : 'Not required'}
         </span>
       ),
@@ -369,37 +358,22 @@ export function EndorsementTypesPage() {
       header: 'Status',
       cell: (r) => <EndorsementTypeStatusBadge active={r.is_active} />,
     },
-    ...(canManage
-      ? [
-          {
-            key: 'actions' as keyof EndorsementTypeRecord,
-            header: '',
-            className: 'w-12',
-            cell: (r: EndorsementTypeRecord) => (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => openEdit(r)}
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-            ),
-          },
-        ]
-      : []),
   ];
 
+  const rowActions: DataTableRowAction<EndorsementTypeRecord>[] = canManage
+    ? [{ label: 'Edit', icon: Pencil, onClick: openEdit }]
+    : [];
+
   return (
-    <div>
+    <>
       <PageHeader
-        title="Endorsement Types"
-        description="Configure the endorsement types underwriters can select when starting a policy endorsement, mapped to your TIRAMIS endorsement-type codes"
+        title="Endorsement types"
+        description="Types underwriters can select when starting a policy endorsement."
         action={
           canManage ? (
             <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create Endorsement Type
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              New endorsement type
             </Button>
           ) : undefined
         }
@@ -416,6 +390,7 @@ export function EndorsementTypesPage() {
         onPageChange={() => undefined}
         onLimitChange={() => undefined}
         showColumnVisibility={false}
+        rowActions={rowActions}
         emptyMessage="No endorsement types configured yet"
       />
 
@@ -429,6 +404,6 @@ export function EndorsementTypesPage() {
         onSubmit={handleSubmit}
         isPending={createMutation.isPending || updateMutation.isPending}
       />
-    </div>
+    </>
   );
 }

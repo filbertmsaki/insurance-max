@@ -41,7 +41,8 @@ const buttonVariants = cva(
         sm: 'h-[var(--control-height-sm)] px-3 text-[13px]',
         lg: 'h-[var(--control-height-lg)] px-5 text-[15px]',
         icon: 'h-[var(--control-height-md)] w-[var(--control-height-md)]',
-        'icon-sm': 'h-[var(--control-height-sm)] w-[var(--control-height-sm)] max-md:min-w-[var(--control-height-md)]',
+        'icon-sm':
+          'h-[var(--control-height-sm)] w-[var(--control-height-sm)] max-md:min-w-[var(--control-height-md)]',
         'icon-lg': 'h-[var(--control-height-lg)] w-[var(--control-height-lg)]',
       },
     },
@@ -86,15 +87,26 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         <Slot
           {...props}
           ref={ref}
-          className={cn(buttonVariants({ variant, size, className }), 'cursor-not-allowed bg-[var(--color-disabled-bg)] text-[var(--color-disabled-text)] hover:bg-[var(--color-disabled-bg)] hover:text-[var(--color-disabled-text)]')}
+          className={cn(
+            buttonVariants({ variant, size, className }),
+            'cursor-not-allowed bg-[var(--color-disabled-bg)] text-[var(--color-disabled-text)] hover:bg-[var(--color-disabled-bg)] hover:text-[var(--color-disabled-text)]',
+          )}
           aria-disabled="true"
           aria-busy={loading || undefined}
         >
           {React.cloneElement(child, {
             tabIndex: -1,
             ...(child.type === 'a' ? { href: undefined } : {}),
-            onClick: (event) => { event.preventDefault(); event.stopPropagation(); },
-            onKeyDown: (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); } },
+            onClick: (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            },
+            onKeyDown: (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            },
           })}
         </Slot>
       );

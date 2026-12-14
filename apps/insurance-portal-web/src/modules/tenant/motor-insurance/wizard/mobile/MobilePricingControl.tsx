@@ -7,7 +7,7 @@ import { useAutoFleetPricing } from '@/modules/tenant/quotations/wizard/hooks/us
 import type { UnderwriteQuotationWizard } from '@/modules/tenant/underwrite/wizard/useUnderwriteQuotationWizard';
 
 function CalculateButton({ pending, onClick }: { pending: boolean; onClick: () => void }) {
-  return <button type="button" onClick={onClick} disabled={pending} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[5px] border border-[#3B4A8C] px-3 font-semibold text-[#3B4A8C] disabled:opacity-60">
+  return <button type="button" onClick={onClick} disabled={pending} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[5px] border border-primary-600 px-3 font-semibold text-primary-600 disabled:opacity-60">
     {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
     {pending ? 'Calculating premium…' : 'Calculate premium'}
   </button>;
@@ -31,6 +31,6 @@ export function MobileFleetPricingControl({ wizard }: { wizard: UnderwriteQuotat
   useAutoFleetPricing(form, calculateFleetPremiums, true);
   return <>
     <CalculateButton pending={isCalculating} onClick={() => void calculateFleetPremiums()} />
-    {calculationErrorMessage && <p role="alert" className="mt-2 text-xs text-[#B42318]">{calculationErrorMessage}</p>}
+    {calculationErrorMessage && <p role="alert" className="mt-2 text-xs text-danger">{calculationErrorMessage}</p>}
   </>;
 }

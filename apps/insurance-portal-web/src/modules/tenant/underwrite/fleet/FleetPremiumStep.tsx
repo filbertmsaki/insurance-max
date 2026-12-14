@@ -1,5 +1,6 @@
 import { useWatch } from 'react-hook-form';
 import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -107,10 +108,9 @@ export function FleetPremiumStep({
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <StepSection
         title="Fleet totals"
-        description="One cover for every vehicle. Each vehicle is rated on its own sum insured and details."
         action={
           <Button
             type="button"
@@ -125,12 +125,9 @@ export function FleetPremiumStep({
         }
       >
         {calculationErrorMessage && (
-          <p
-            role="alert"
-            className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-          >
-            {calculationErrorMessage}
-          </p>
+          <Alert variant="destructive" className="mb-3">
+            <AlertDescription>{calculationErrorMessage}</AlertDescription>
+          </Alert>
         )}
         <div className="grid gap-3 sm:grid-cols-3">
           {[
@@ -140,9 +137,9 @@ export function FleetPremiumStep({
           ].map(([label, value]) => (
             <div
               key={label as string}
-              className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"
+              className="rounded-md bg-slate-50 px-3 py-2.5"
             >
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-medium text-slate-500">
                 {label}
               </p>
               <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
@@ -152,22 +149,19 @@ export function FleetPremiumStep({
           ))}
         </div>
         {issues.length > 0 && (
-          <div
-            role="status"
-            className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-          >
-            <p className="font-medium">
-              Waiting for complete, current premiums.
-            </p>
-            {issues.map((issue, index) => (
-              <p key={index}>{issue}</p>
-            ))}
-          </div>
+          <Alert variant="warning" role="status" className="mt-4">
+            <AlertTitle>Waiting for complete, current premiums.</AlertTitle>
+            <AlertDescription>
+              {issues.map((issue, index) => (
+                <p key={index}>{issue}</p>
+              ))}
+            </AlertDescription>
+          </Alert>
         )}
       </StepSection>
       <StepSection
         title="Vehicle premiums"
-        description="Each vehicle is priced individually; adjust cover, discounts or add-ons from the Vehicles step."
+        description="Adjust cover, discounts or add-ons from the Vehicles step."
         first
         action={
           <button

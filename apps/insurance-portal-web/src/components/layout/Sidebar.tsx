@@ -66,7 +66,7 @@ export function SidebarBrand({
             {APP_NAME}
           </span>
           {subtitle && (
-            <span className="block truncate text-[11px] text-vz-sidebar-item">
+            <span className="block truncate text-xs text-sidebar-item">
               {subtitle}
             </span>
           )}
@@ -78,7 +78,7 @@ export function SidebarBrand({
 
 export function SidebarSectionTitle({ children }: { children: string }) {
   return (
-    <li className="px-5 pb-2 pt-5 text-[11px] font-semibold uppercase tracking-[0.08em] text-vz-sidebar-title first:pt-3">
+    <li className="px-5 pb-1.5 pt-5 text-xs font-semibold text-sidebar-title first:pt-3">
       {children}
     </li>
   );
@@ -115,8 +115,8 @@ function LeafItem({
           'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white relative flex items-center py-[7px] pl-[3.25rem] pr-5 text-[13px] transition-colors duration-150 outline-none',
           'before:absolute before:left-[2.1rem] before:top-1/2 before:h-px before:w-1.5 before:-translate-y-1/2 before:transition-all',
           isActive
-            ? 'text-white before:w-2 before:bg-white'
-            : 'text-vz-sidebar-item before:bg-vz-sidebar-item/70 hover:text-white hover:before:bg-white',
+            ? 'font-semibold text-white before:w-2 before:bg-white'
+            : 'text-sidebar-item before:bg-sidebar-item/70 hover:text-white hover:before:bg-white',
         )}
       >
         <span className="truncate">{leaf.label}</span>
@@ -132,8 +132,7 @@ function LeafItem({
       className={cn(
         sidebarLinkClass(isActive),
         'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white',
-        collapsed && 'mx-auto h-11 w-11 justify-center rounded-md px-0 py-0',
-        collapsed && isActive && 'bg-white/10',
+        collapsed && 'mx-auto h-11 w-11 justify-center px-0 py-0',
       )}
     >
       <leaf.icon className="h-[18px] w-[18px] shrink-0" />
@@ -206,7 +205,7 @@ function GroupItem({ group, collapsed, onExpandSidebar }: GroupItemProps) {
               'focus-visible:outline-none focus-visible:bg-white/10',
               hasActive
                 ? 'bg-white/10 text-white'
-                : 'text-vz-sidebar-item hover:text-white',
+                : 'text-sidebar-item hover:text-white',
             )}
           >
             <group.icon className="h-[18px] w-[18px] shrink-0" />
@@ -226,8 +225,9 @@ function GroupItem({ group, collapsed, onExpandSidebar }: GroupItemProps) {
         onClick={() => setIsOpen((o) => !o)}
         aria-expanded={isOpen}
         className={cn(
-          sidebarLinkClass(hasActive),
-          'w-full focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white',
+          sidebarLinkClass(false),
+          'w-[calc(100%-1rem)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white',
+          hasActive && 'text-white',
         )}
       >
         <group.icon className="h-[18px] w-[18px] shrink-0" />
@@ -303,7 +303,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        'flex h-full flex-col bg-vz-sidebar',
+        'flex h-full flex-col bg-sidebar',
         'overflow-hidden transition-[width] duration-300 ease-in-out',
         isCompact ? 'w-[70px]' : 'w-[250px]',
       )}
@@ -311,7 +311,7 @@ export function Sidebar({
       {/* ── Logo / brand ── */}
       <div
         className={cn(
-          'flex h-[70px] shrink-0 items-center',
+          'flex h-15 shrink-0 items-center',
           isCompact ? 'justify-center px-2' : 'px-5',
         )}
       >
@@ -322,7 +322,7 @@ export function Sidebar({
           <button
             onClick={onClose}
             aria-label="Close menu"
-            className="ml-auto grid size-11 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-white text-vz-sidebar-item transition-colors hover:bg-white/10 hover:text-white"
+            className="ml-auto grid size-11 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-white text-sidebar-item transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>

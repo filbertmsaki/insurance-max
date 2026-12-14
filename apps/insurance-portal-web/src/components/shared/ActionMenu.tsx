@@ -48,11 +48,11 @@ export function ActionMenu({
         <Button
           variant="ghost"
           size="icon"
-          className={cn('h-8 w-8', className)}
+          className={cn('md:h-8 md:w-8', className)}
           aria-label={ariaLabel}
           disabled={disabled}
         >
-          <MoreHorizontal className="h-4 w-4" />
+          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -72,7 +72,9 @@ export function ActionMenu({
               )}
             >
               {item.icon ? (
-                <span className="mr-2 h-4 w-4">{item.icon}</span>
+                <span className="mr-2 h-4 w-4" aria-hidden="true">
+                  {item.icon}
+                </span>
               ) : null}
               {item.label}
             </DropdownMenuItem>

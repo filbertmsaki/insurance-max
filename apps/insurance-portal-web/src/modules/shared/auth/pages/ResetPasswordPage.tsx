@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -14,7 +15,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import {
   Form,
@@ -83,9 +83,7 @@ export function ResetPasswordPage() {
         </div>
         <Card>
           <CardHeader>
-            <CardTitle role="heading" aria-level={1}>
-              Set new password
-            </CardTitle>
+            <PageHeader title="Set new password" className="mb-0" />
             <CardDescription>
               Choose a strong password for your account
             </CardDescription>

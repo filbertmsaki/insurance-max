@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Plus, Pencil, Trash2, MoreHorizontal, Eye } from 'lucide-react';
+import { Plus, Pencil, Trash2, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -15,13 +15,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
   Form,
   FormControl,
@@ -43,9 +36,11 @@ import {
   tableFilters,
   useServerTable,
   type Column,
+  type DataTableRowAction,
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
   useCreateProduct,
@@ -81,27 +76,27 @@ const identitySchema = z.object({
 type IdentityFormValues = z.infer<typeof identitySchema>;
 
 function LifecycleBadge({ status }: { status: ProductLifecycleStatus }) {
-  const styles: Record<string, string> = {
-    ACTIVE: 'bg-green-100 text-green-700 border-green-200 hover:bg-green-100',
-    DRAFT: 'bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-100',
-    RETIRED: 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100',
-  };
-  return <Badge className={styles[status] ?? styles.DRAFT}>{status}</Badge>;
+  return (
+    <StatusBadge
+      status={status}
+      tone={
+        status === 'ACTIVE'
+          ? 'success'
+          : status === 'DRAFT'
+            ? 'warning'
+            : 'muted'
+      }
+    />
+  );
 }
 
 function ReviewBadge({ status }: { status: ProductReviewStatus | undefined }) {
-  if (!status) return <span className="text-xs text-slate-400">—</span>;
-  const styles: Record<string, string> = {
-    APPROVED: 'bg-green-50 text-green-700 border-green-200',
-    IN_REVIEW: 'bg-blue-50 text-blue-700 border-blue-200',
-    REJECTED: 'bg-red-50 text-red-700 border-red-200',
-    REQUIRES_REVIEW: 'bg-amber-50 text-amber-700 border-amber-200',
-    DRAFT: 'bg-slate-50 text-slate-600 border-slate-200',
-  };
+  if (!status) return <span className="text-xs text-slate-500">—</span>;
   return (
-    <Badge variant="outline" className={styles[status]}>
-      {status.replace('_', ' ')}
-    </Badge>
+    <StatusBadge
+      status={status}
+      tone={status === 'REQUIRES_REVIEW' ? 'warning' : undefined}
+    />
   );
 }
 
@@ -230,7 +225,7 @@ export function ProductsPage() {
       key: 'category',
       header: 'Category',
       cell: (row) => (
-        <span className="text-slate-500 text-sm">
+        <span className="text-slate-600">
           {row.category?.name ?? row.category_id}
         </span>
       ),
@@ -253,7 +248,7 @@ export function ProductsPage() {
             v{row.current_version.version_number}
           </span>
         ) : (
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-slate-500">
             v{row.latest_version_number || 1} (draft)
           </span>
         ),
@@ -270,11 +265,9 @@ export function ProductsPage() {
       header: 'Quote-ready',
       cell: (row) =>
         row.current_version?.is_submission_ready ? (
-          <Badge className="bg-green-50 text-green-700 border-green-200">
-            Yes
-          </Badge>
+          <Badge variant="success">Yes</Badge>
         ) : (
-          <span className="text-xs text-slate-400">No</span>
+          <span className="text-xs text-slate-500">No</span>
         ),
     },
     {
@@ -292,56 +285,38 @@ export function ProductsPage() {
         </span>
       ),
     },
+  ];
+
+  const rowActions: DataTableRowAction<InsuranceProduct>[] = [
     {
-      key: 'actions',
-      header: '',
-      className: 'w-12',
-      cell: (row) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8">
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onClick={() =>
-                navigate(`/apps/product-engine/products/${row.id}`)
-              }
-            >
-              <Eye className="mr-2 h-4 w-4" /> View / Versions
-            </DropdownMenuItem>
-            {canUpdate && (
-              <DropdownMenuItem onClick={() => openEdit(row)}>
-                <Pencil className="mr-2 h-4 w-4" /> Edit identity
-              </DropdownMenuItem>
-            )}
-            {canDelete && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => setDeleteItem(row)}
-                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                >
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
+      label: 'View versions',
+      icon: Eye,
+      onClick: (row) => navigate(`/apps/product-engine/products/${row.id}`),
+    },
+    {
+      label: 'Edit identity',
+      icon: Pencil,
+      onClick: openEdit,
+      hidden: !canUpdate,
+    },
+    {
+      label: 'Delete',
+      icon: Trash2,
+      onClick: setDeleteItem,
+      hidden: !canDelete,
+      destructive: true,
+      separator: true,
     },
   ];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Insurance Products"
-        description="Manage the product catalogue — terms are configured on versions"
+        title="Products"
         action={
           canCreate ? (
             <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" /> New Product
+              <Plus className="h-4 w-4" aria-hidden="true" /> New product
             </Button>
           ) : undefined
         }
@@ -350,6 +325,7 @@ export function ProductsPage() {
       <DataTable
         {...tableProps}
         columns={columns}
+        rowActions={rowActions}
         searchPlaceholder="Search products…"
         filters={tableFilters(state.filters, [
           {
@@ -363,9 +339,9 @@ export function ProductsPage() {
 
       {/* Create Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent side="right" size="md">
           <DialogHeader>
-            <DialogTitle>New Product</DialogTitle>
+            <DialogTitle>New product</DialogTitle>
           </DialogHeader>
           <Form {...createForm}>
             <form
@@ -408,7 +384,7 @@ export function ProductsPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Product Code <span className="text-red-500">*</span>
+                      Product code <span className="text-red-500">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -429,7 +405,7 @@ export function ProductsPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Product Name <span className="text-red-500">*</span>
+                      Product name <span className="text-red-500">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input {...field} placeholder="Product name" />
@@ -443,7 +419,7 @@ export function ProductsPage() {
                 name="tiramis_product_code"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>TIRAMIS Product Code</FormLabel>
+                    <FormLabel>TIRAMIS product code</FormLabel>
                     <FormControl>
                       <Input
                         {...field}
@@ -482,16 +458,11 @@ export function ProductsPage() {
                       />
                     </FormControl>
                     <FormLabel className="!mt-0">
-                      Supports Motor Fleet
+                      Supports motor fleet
                     </FormLabel>
                   </FormItem>
                 )}
               />
-              <p className="text-xs text-muted-foreground">
-                A version-1 draft is created automatically. Configure wording,
-                coverages and add-ons on the product page, then submit for
-                review and publish.
-              </p>
               <DialogFooter>
                 <Button
                   type="button"
@@ -511,9 +482,9 @@ export function ProductsPage() {
 
       {/* Identity Edit Dialog */}
       <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle>Edit Product Identity</DialogTitle>
+            <DialogTitle>Edit product identity</DialogTitle>
           </DialogHeader>
           <Form {...identityForm}>
             <form
@@ -558,7 +529,7 @@ export function ProductsPage() {
                 name="product_code"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Product Code</FormLabel>
+                    <FormLabel>Product code</FormLabel>
                     <FormControl>
                       <Input
                         {...field}
@@ -586,7 +557,7 @@ export function ProductsPage() {
                   Cancel
                 </Button>
                 <Button type="submit" disabled={updateMutation.isPending}>
-                  Save Changes
+                  Save changes
                 </Button>
               </DialogFooter>
             </form>
@@ -599,7 +570,7 @@ export function ProductsPage() {
         onOpenChange={(o) => {
           if (!o) setDeleteItem(null);
         }}
-        title="Delete Product"
+        title="Delete product?"
         description={`Delete "${deleteItem?.product_name}"? This cannot be undone.`}
         confirmLabel="Delete"
         loading={deleteMutation.isPending}

@@ -100,8 +100,7 @@ export function ClassRevaluation({
     }
   };
   return (
-    <div className="space-y-3">
-      <h2 className="font-semibold">Class revaluation</h2>
+    <div className="space-y-4">
       {(runs.length > 0 || !!runId) && (
         <Field
           label="Valuation to prepare"
@@ -138,7 +137,7 @@ export function ClassRevaluation({
           options={run.missing!.map((code) => ({ value: code, label: code }))}
         />
       ) : (
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-3">
           <Field
             label="Valuation date"
             type="date"
@@ -161,7 +160,7 @@ export function ClassRevaluation({
         </div>
       )}
       {items.map((a) => (
-        <div key={a.code} className="grid gap-3 md:grid-cols-3">
+        <div key={a.code} className="grid gap-4 md:grid-cols-3">
           <Field
             label={
               a.code +
@@ -195,6 +194,7 @@ export function ClassRevaluation({
         value={evidence}
         change={E}
       />
+      <div className="flex justify-end">
       <Button
         disabled={
           busy ||
@@ -207,6 +207,7 @@ export function ClassRevaluation({
       >
         {run ? 'Prepare supplemental valuation' : 'Prepare class valuation'}
       </Button>
+      </div>
     </div>
   );
 }

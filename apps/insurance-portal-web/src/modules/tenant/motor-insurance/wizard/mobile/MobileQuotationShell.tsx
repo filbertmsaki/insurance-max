@@ -158,7 +158,7 @@ export function MobileQuotationShell({
 
   return createPortal(
     <div
-      className="mq-flow fixed inset-x-0 z-40 flex flex-col overflow-hidden bg-[#F4F5F9] md:hidden"
+      className="mq-flow fixed inset-x-0 z-40 flex flex-col overflow-hidden bg-canvas md:hidden"
       style={{
         // Below the shared app bar, which shows the back arrow and step.
         top: APP_BAR_HEIGHT_CSS,
@@ -189,7 +189,7 @@ export function MobileQuotationShell({
               key={item.id}
               className={cn(
                 'h-1 flex-1 rounded-full',
-                itemIndex <= index ? 'bg-[#3B4A8C]' : 'bg-[#E1E4EC]',
+                itemIndex <= index ? 'bg-primary-600' : 'bg-slate-200',
               )}
             />
           ))}
@@ -203,13 +203,13 @@ export function MobileQuotationShell({
         {!ready ? (
           <div
             role="status"
-            className="flex items-center justify-center gap-2 py-16 text-sm text-[#5B6275]"
+            className="flex items-center justify-center gap-2 py-16 text-sm text-slate-600"
           >
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             Loading quotation…
           </div>
         ) : wizard.loadError ? (
-          <p role="alert" className="py-16 text-center text-sm text-[#B42318]">
+          <p role="alert" className="py-16 text-center text-sm text-danger">
             This quotation could not be loaded for editing.
           </p>
         ) : (
@@ -233,13 +233,13 @@ export function MobileQuotationShell({
         )}
       </div>
 
-      <footer className="flex shrink-0 gap-2 border-t border-[#E6E8EF] bg-white px-3 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
+      <footer className="flex shrink-0 gap-2 border-t border-slate-200 bg-white px-3 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
         <button
           type="button"
           disabled={!canSaveDraft}
           title={hasCustomer ? undefined : 'Select a customer to save a draft'}
           onClick={() => void wizard.saveDraft()}
-          className="h-12 w-1/3 shrink-0 rounded-[10px] border border-[#3B4A8C] bg-white text-[15px] font-semibold text-[#3B4A8C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B4A8C] disabled:border-[#C9CDD8] disabled:text-[#767D90]"
+          className="h-12 w-1/3 shrink-0 rounded-[10px] border border-primary-600 bg-white text-[15px] font-semibold text-primary-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:border-slate-300 disabled:text-slate-500"
         >
           Save draft
         </button>
@@ -249,8 +249,8 @@ export function MobileQuotationShell({
           aria-busy={busy}
           onClick={() => void handlePrimary()}
           className={cn(
-            'flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-[10px] text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B4A8C]',
-            step?.ready && !busy ? 'bg-[#3B4A8C]' : 'bg-[#767D90]',
+            'flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-[10px] text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600',
+            step?.ready && !busy ? 'bg-primary-600' : 'bg-slate-500',
           )}
         >
           {busy && (

@@ -220,9 +220,7 @@ export function PortalCoverCheckPage() {
 function ResultItem({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-[11px] uppercase tracking-[0.12em] text-slate-500">
-        {label}
-      </dt>
+      <dt className="text-xs text-slate-500">{label}</dt>
       <dd className="mt-1 font-medium text-slate-800">{value}</dd>
     </div>
   );

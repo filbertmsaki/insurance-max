@@ -107,7 +107,7 @@ export function VehicleLookup({
   }
 
   return (
-    <div className="min-w-0 space-y-3 rounded-xl border border-sky-100 bg-sky-50/60 p-4">
+    <div className="min-w-0 space-y-3 rounded-lg border border-sky-100 bg-sky-50/60 p-4">
       <div className="flex items-center gap-2.5">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-700">
           <Search className="h-4 w-4" />

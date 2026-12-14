@@ -43,8 +43,17 @@ describe('date controls', () => {
   });
   it('rejects dates outside the supplied bounds', () => {
     const change = vi.fn();
-    render(<DatePicker aria-label="Cover date" value="" min="2026-01-01" onChange={change} />);
-    const input = screen.getByRole('textbox', { name: 'Cover date' }) as HTMLInputElement;
+    render(
+      <DatePicker
+        aria-label="Cover date"
+        value=""
+        min="2026-01-01"
+        onChange={change}
+      />,
+    );
+    const input = screen.getByRole('textbox', {
+      name: 'Cover date',
+    }) as HTMLInputElement;
     fireEvent.change(input, { target: { value: '31/12/25' } });
     fireEvent.blur(input);
     expect(input.checkValidity()).toBe(false);
@@ -53,8 +62,12 @@ describe('date controls', () => {
   });
   it('accepts a four-digit year without rewriting it while typing', () => {
     const change = vi.fn();
-    render(<DatePicker aria-label="Date of birth" value="" onChange={change} />);
-    const input = screen.getByRole('textbox', { name: 'Date of birth' }) as HTMLInputElement;
+    render(
+      <DatePicker aria-label="Date of birth" value="" onChange={change} />,
+    );
+    const input = screen.getByRole('textbox', {
+      name: 'Date of birth',
+    }) as HTMLInputElement;
     fireEvent.change(input, { target: { value: '09/11/19' } });
     expect(input.value).toBe('09/11/19');
     fireEvent.change(input, { target: { value: '09/11/1980' } });
@@ -97,17 +110,40 @@ describe('other field controls', () => {
   it('removes a selected multiselect value through its labelled button', () => {
     function Control() {
       const [value, setValue] = React.useState(['motor', 'property']);
-      return <MultiSelect aria-label="Products" name="products" value={value} onChange={setValue} options={[{ value: 'motor', label: 'Motor' }, { value: 'property', label: 'Property' }]} />;
+      return (
+        <MultiSelect
+          aria-label="Products"
+          name="products"
+          value={value}
+          onChange={setValue}
+          options={[
+            { value: 'motor', label: 'Motor' },
+            { value: 'property', label: 'Property' },
+          ]}
+        />
+      );
     }
     render(<Control />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove Motor' }));
     expect(screen.queryByRole('button', { name: 'Remove Motor' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove Property' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Remove Property' }),
+    ).toBeTruthy();
   });
   it('exposes choices as checked and unchecked checkboxes', async () => {
     function Control() {
       const [value, setValue] = React.useState(['motor']);
-      return <MultiSelect aria-label="Products" value={value} onChange={setValue} options={[{ value: 'motor', label: 'Motor' }, { value: 'property', label: 'Property' }]} />;
+      return (
+        <MultiSelect
+          aria-label="Products"
+          value={value}
+          onChange={setValue}
+          options={[
+            { value: 'motor', label: 'Motor' },
+            { value: 'property', label: 'Property' },
+          ]}
+        />
+      );
     }
     render(<Control />);
     fireEvent.click(screen.getByRole('combobox', { name: /products/i }));

@@ -21,25 +21,25 @@ const columns: Column<TiramisSubmissionRecord>[] = [
       row.quotation?.quotation_no ??
       row.quotation_id ??
       row.business_reference ??
-      ' - ',
+      '—',
   },
   {
     key: 'requestId',
     header: 'Request ID',
-    cell: (row) => row.tiramis_request_id ?? ' - ',
+    cell: (row) => row.tiramis_request_id ?? '—',
   },
   {
     key: 'businessReference',
     header: 'Business Ref',
     hideOnMobile: true,
-    cell: (row) => row.business_reference ?? ' - ',
+    cell: (row) => row.business_reference ?? '—',
   },
-  { key: 'type', header: 'Type', cell: (row) => row.request_type ?? ' - ' },
+  { key: 'type', header: 'Type', cell: (row) => row.request_type ?? '—' },
   {
     key: 'source',
     header: 'Source',
     hideOnMobile: true,
-    cell: (row) => row.source_module ?? ' - ',
+    cell: (row) => row.source_module ?? '—',
   },
 ];
 
@@ -50,11 +50,8 @@ export function TiramisSubmissionsPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="TIRAMIS Submissions"
-        description="Monitor quotation submissions sent to TIRAMIS"
-      />
+    <div className="space-y-5">
+      <PageHeader title="TIRAMIS submissions" />
 
       <DataTable
         {...tableProps}

@@ -209,7 +209,6 @@ export function UsersListPage() {
     <div>
       <PageHeader
         title="Users"
-        description="Manage all users in this company"
         action={
           canCreate ? (
             <Button onClick={() => navigate('/apps/users/new')}>

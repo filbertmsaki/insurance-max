@@ -105,7 +105,6 @@ export function ClaimDocumentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Claims"
         title="Claim documents"
       />
       <DataTable

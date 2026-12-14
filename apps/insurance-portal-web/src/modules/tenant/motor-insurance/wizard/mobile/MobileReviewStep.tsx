@@ -27,7 +27,7 @@ function EditLink({ onClick, label }: { onClick: () => void; label: string }) {
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="mq-raw -my-2 -mr-2 flex h-11 items-center px-2 text-[14px] font-semibold text-[#3B4A8C] focus-visible:outline-2 focus-visible:outline-[#3B4A8C]"
+      className="mq-raw -my-2 -mr-2 flex h-11 items-center px-2 text-[14px] font-semibold text-primary-600 focus-visible:outline-2 focus-visible:outline-primary-600"
     >
       Edit
     </button>
@@ -37,8 +37,8 @@ function EditLink({ onClick, label }: { onClick: () => void; label: string }) {
 function PriceRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between py-1.5 text-[15px]">
-      <dt className="text-[#5B6275]">{label}</dt>
-      <dd className="font-medium text-[#1B1F2E]">{value}</dd>
+      <dt className="text-slate-600">{label}</dt>
+      <dd className="font-medium text-slate-900">{value}</dd>
     </div>
   );
 }
@@ -150,11 +150,11 @@ export function MobileReviewStep({
   return (
     <>
       <MobileCard>
-        <p className="text-[13px] text-[#5B6275]">Total premium</p>
-        <p className="text-2xl font-bold leading-8 text-[#1B1F2E]">
+        <p className="text-[13px] text-slate-600">Total premium</p>
+        <p className="text-2xl font-bold leading-8 text-slate-900">
           {money(totals.total)}
         </p>
-        <dl className="mt-3 border-t border-[#E6E8EF] pt-2">
+        <dl className="mt-3 border-t border-slate-200 pt-2">
           <PriceRow label="Premium" value={money(totals.premium + discount)} />
           <PriceRow
             label="Discount"
@@ -167,7 +167,7 @@ export function MobileReviewStep({
           <p
             role="alert"
             data-mq-error
-            className="mt-2 text-[12px] leading-4 text-[#B42318]"
+            className="mt-2 text-[12px] leading-4 text-danger"
           >
             {issues[0]}
           </p>
@@ -224,34 +224,34 @@ export function MobileReviewStep({
         {isFleet ? (
           <>
             <div className="flex items-center justify-between">
-              <p className="text-[15px] font-medium text-[#1B1F2E]">
+              <p className="text-[15px] font-medium text-slate-900">
                 {vehicles.length} vehicle{vehicles.length === 1 ? '' : 's'}
               </p>
               <button
                 type="button"
                 aria-expanded={showVehicles}
                 onClick={() => setShowVehicles((open) => !open)}
-                className="mq-raw -mr-2 flex h-11 items-center px-2 text-[14px] font-semibold text-[#3B4A8C]"
+                className="mq-raw -mr-2 flex h-11 items-center px-2 text-[14px] font-semibold text-primary-600"
               >
                 {showVehicles ? 'Hide list' : 'View list'}
               </button>
             </div>
             {showVehicles && (
-              <ul className="mt-1 divide-y divide-[#E6E8EF]">
+              <ul className="mt-1 divide-y divide-slate-200">
                 {vehicles.map((vehicle) => (
                   <li
                     key={vehicle.key}
                     className="flex min-h-11 items-center justify-between gap-3 py-2 text-[14px]"
                   >
                     <span className="min-w-0">
-                      <span className="block truncate font-medium text-[#1B1F2E]">
+                      <span className="block truncate font-medium text-slate-900">
                         {vehicle.label}
                       </span>
-                      <span className="block truncate text-[13px] text-[#5B6275]">
+                      <span className="block truncate text-[13px] text-slate-600">
                         {vehicle.name}
                       </span>
                     </span>
-                    <span className="shrink-0 font-medium text-[#1B1F2E]">
+                    <span className="shrink-0 font-medium text-slate-900">
                       {money(vehicle.premium)}
                     </span>
                   </li>

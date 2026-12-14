@@ -595,12 +595,11 @@ export function PortalBuyCoverPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Customer Portal"
         title="Buy Cover"
         description="Start with the insurer, pick the product, then choose the cover."
       />
 
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm md:grid-cols-5">
+      <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm md:grid-cols-5">
         {[
           ['1', 'Insurer', selectedCompany?.name],
           ['2', 'Product', selectedProduct?.name],
@@ -660,7 +659,7 @@ export function PortalBuyCoverPage() {
         })}
       </div>
 
-      <Card className="min-w-0 rounded-xl border-slate-200 shadow-sm">
+      <Card className="min-w-0 rounded-lg border-slate-200 shadow-sm">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldCheck className="h-4 w-4 text-slate-500" />
@@ -1048,7 +1047,7 @@ export function PortalBuyCoverPage() {
         </AccordionStepSection>
       </section>
 
-      <Card className="min-w-0 rounded-xl border-slate-200 shadow-sm">
+      <Card className="min-w-0 rounded-lg border-slate-200 shadow-sm">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <ClipboardCheck className="h-4 w-4 text-slate-500" />
@@ -1124,7 +1123,7 @@ export function PortalBuyCoverPage() {
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm text-slate-600">
           {canSubmitCover
             ? `${selectedCompany?.name} / ${selectedProduct?.name} / ${selectedRisk?.name}`

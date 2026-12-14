@@ -1,43 +1,147 @@
-:root {
-  --radius-control: 5px; --radius-card: 8px; --radius-badge: 999px;
-  --control-height-sm: 36px; --control-height-md: 44px; --control-height-lg: 48px;
-  --control-padding-x: 12px; --control-border-width: 1px;
-  --control-font-size: 14px; --control-font-size-mobile: 16px;
-  --font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --label-font-size: 13px; --helper-font-size: 12px; --transition-fast: 120ms ease;
-  --color-primary-50: #EEF4FB; --color-primary-100: #D6E4F5; --color-primary-200: #ADC8EA;
-  --color-primary-500: #2D6AB3; --color-primary-600: #1F4E8C; --color-primary-700: #183F72; --color-primary-800: #12305A;
-  --color-secondary-50: #E8F6F4; --color-secondary-600: #0F766E; --color-secondary-700: #0B5D57;
-  --color-accent-500: #D98A06;
-  --color-text: #1B1F2E; --color-text-muted: #5B6275; --color-placeholder: #6B7280;
-  --color-border: #D5D9E2; --color-border-hover: #AEB4C2; --color-divider: #E6E8EF;
-  --color-surface: #FFFFFF; --color-surface-muted: #F4F6F9; --color-disabled-bg: #EEF0F4; --color-disabled-text: #9AA0AE;
-  --color-success: #146C43; --color-success-bg: #E3F4EC; --color-success-border: #9FD5B9;
-  --color-warning: #8A4B08; --color-warning-bg: #FDEFD9; --color-warning-border: #F2C98A;
-  --color-danger: #B42318; --color-danger-bg: #FDE8E8; --color-danger-border: #F3A6A0;
-  --color-info: #1F4E8C; --color-info-bg: #EEF4FB; --color-info-border: #ADC8EA;
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--color-primary-600) 25%, transparent);
+/*
+ * Design tokens: the single source for the application's colours, radii and
+ * control sizes. See docs/ui-standards.md.
+ *
+ * Colour tokens live in `@theme static` so Tailwind also generates utilities
+ * for them (bg-surface-muted, text-text-muted, border-divider, bg-success-bg,
+ * text-danger, ...) and always emits the CSS variables that .ui-control and the
+ * Button variants read.
+ */
+@theme static {
+  --color-primary-50: #eef4fb;
+  --color-primary-100: #d6e4f5;
+  --color-primary-200: #adc8ea;
+  --color-primary-300: #7fa6d9;
+  --color-primary-400: #4f83c6;
+  --color-primary-500: #2d6ab3;
+  --color-primary-600: #1f4e8c;
+  --color-primary-700: #183f72;
+  --color-primary-800: #12305a;
+  --color-primary-900: #0d2342;
+  --color-primary-950: #08172c;
+
+  --color-secondary-50: #e8f6f4;
+  --color-secondary-600: #0f766e;
+  --color-secondary-700: #0b5d57;
+  --color-accent-500: #d98a06;
+
+  --color-text: #1b1f2e;
+  --color-text-muted: #5b6275;
+  --color-placeholder: #6b7280;
+  --color-border: #d5d9e2;
+  --color-border-hover: #aeb4c2;
+  --color-divider: #e6e8ef;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f6f9;
+  --color-canvas: #f4f6f9;
+  --color-disabled-bg: #eef0f4;
+  --color-disabled-text: #9aa0ae;
+
+  --color-success: #146c43;
+  --color-success-bg: #e3f4ec;
+  --color-success-border: #9fd5b9;
+  --color-warning: #8a4b08;
+  --color-warning-bg: #fdefd9;
+  --color-warning-border: #f2c98a;
+  --color-danger: #b42318;
+  --color-danger-bg: #fde8e8;
+  --color-danger-border: #f3a6a0;
+  --color-info: #1f4e8c;
+  --color-info-bg: #eef4fb;
+  --color-info-border: #adc8ea;
+
+  /* Navigation */
+  --color-sidebar: #12305a;
+  --color-sidebar-item: #b9c8e2;
+  --color-sidebar-title: #8ea3c7;
 }
+
+:root {
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-badge: 999px;
+  --control-height-sm: 36px;
+  --control-height-md: 44px;
+  --control-height-lg: 48px;
+  --control-padding-x: 12px;
+  --control-border-width: 1px;
+  --control-font-size: 14px;
+  --control-font-size-mobile: 16px;
+  --font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --label-font-size: 13px;
+  --helper-font-size: 12px;
+  --transition-fast: 120ms ease;
+  --focus-ring: 0 0 0 3px
+    color-mix(in srgb, var(--color-primary-600) 25%, transparent);
+}
+
 @layer components {
   .ui-control {
-    height: var(--control-height-md); width: 100%; border: var(--control-border-width) solid var(--color-border);
-    border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text);
-    padding-inline: var(--control-padding-x); font-size: var(--control-font-size);
-    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    height: var(--control-height-md);
+    width: 100%;
+    border: var(--control-border-width) solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding-inline: var(--control-padding-x);
+    font-size: var(--control-font-size);
+    transition:
+      border-color var(--transition-fast),
+      box-shadow var(--transition-fast);
   }
-  .ui-control::placeholder, .ui-control[data-placeholder] { color: var(--color-placeholder); }
-  .ui-control[data-control-size='sm'] { height: var(--control-height-sm); }
-  .ui-control[data-control-size='lg'] { height: var(--control-height-lg); }
-  .ui-control:not(:disabled):not([readonly]):not([data-readonly]):not([aria-invalid='true']):hover { border-color: var(--color-border-hover); }
-  .ui-control:focus-visible, .ui-control[data-state='open'] { outline: none; border-color: var(--color-primary-600); box-shadow: var(--focus-ring); }
-  .ui-control[aria-invalid='true'] { border-color: var(--color-danger-border); }
-  .ui-control[aria-invalid='true']:focus-visible, .ui-control[aria-invalid='true'][data-state='open'] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 25%, transparent); }
-  .ui-control:disabled, .ui-control[data-disabled] { background: var(--color-disabled-bg); color: var(--color-disabled-text); cursor: not-allowed; }
-  .ui-control[readonly], .ui-control[data-readonly] { background: var(--color-surface-muted); }
-  textarea.ui-control { height: auto; min-height: 88px; padding-block: var(--control-padding-x); }
-  @media (max-width: 767px) { .ui-control { min-height: var(--control-height-md); font-size: var(--control-font-size-mobile); } }
+  .ui-control::placeholder,
+  .ui-control[data-placeholder] {
+    color: var(--color-placeholder);
+  }
+  .ui-control[data-control-size='sm'] {
+    height: var(--control-height-sm);
+  }
+  .ui-control[data-control-size='lg'] {
+    height: var(--control-height-lg);
+  }
+  .ui-control:not(:disabled):not([readonly]):not([data-readonly]):not(
+      [aria-invalid='true']
+    ):hover {
+    border-color: var(--color-border-hover);
+  }
+  .ui-control:focus-visible,
+  .ui-control[data-state='open'] {
+    outline: none;
+    border-color: var(--color-primary-600);
+    box-shadow: var(--focus-ring);
+  }
+  .ui-control[aria-invalid='true'] {
+    border-color: var(--color-danger-border);
+  }
+  .ui-control[aria-invalid='true']:focus-visible,
+  .ui-control[aria-invalid='true'][data-state='open'] {
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--color-danger) 25%, transparent);
+  }
+  .ui-control:disabled,
+  .ui-control[data-disabled] {
+    background: var(--color-disabled-bg);
+    color: var(--color-disabled-text);
+    cursor: not-allowed;
+  }
+  .ui-control[readonly],
+  .ui-control[data-readonly] {
+    background: var(--color-surface-muted);
+  }
+  textarea.ui-control {
+    height: auto;
+    min-height: 88px;
+    padding-block: var(--control-padding-x);
+  }
+  @media (max-width: 767px) {
+    .ui-control {
+      min-height: var(--control-height-md);
+      font-size: var(--control-font-size-mobile);
+    }
+  }
 }
 
 /* SearchInput supplies its own labelled clear action. */
-input[type='search'].ui-search-with-clear::-webkit-search-cancel-button { display: none; }
-
+input[type='search'].ui-search-with-clear::-webkit-search-cancel-button {
+  display: none;
+}

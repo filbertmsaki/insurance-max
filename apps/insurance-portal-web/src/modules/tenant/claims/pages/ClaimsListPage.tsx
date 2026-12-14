@@ -153,7 +153,6 @@ function ClaimsList({ queue }: { queue: ClaimQueueMeta | null }) {
   return (
     <div>
       <PageHeader
-        eyebrow="Claims"
         title={queue?.title ?? 'All claims'}
         action={
           canCreate ? (

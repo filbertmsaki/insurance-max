@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
@@ -572,27 +573,25 @@ export function ChartDraftEditor({
                 />
               </label>
               <label>
-                <input
+                <Checkbox
                   className="finance-choice-control"
-                  type="checkbox"
                   checked={a.posting}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     updateAccount(i, {
-                      posting: e.target.checked,
-                      ...(e.target.checked ? {} : { control: false }),
+                      posting: checked === true,
+                      ...(checked === true ? {} : { control: false }),
                     })
                   }
                 />{' '}
                 Posting account
               </label>
               <label>
-                <input
+                <Checkbox
                   className="finance-choice-control"
-                  type="checkbox"
                   checked={a.control}
                   disabled={!a.posting}
-                  onChange={(e) =>
-                    updateAccount(i, { control: e.target.checked })
+                  onCheckedChange={(checked) =>
+                    updateAccount(i, { control: checked === true })
                   }
                 />{' '}
                 Control account

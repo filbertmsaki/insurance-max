@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Zap, Pencil, Trash2, CheckCircle2, XCircle } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -8,20 +8,12 @@ import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -43,6 +35,9 @@ import {
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { EmptyState } from '@/components/shared/ContentStates';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   companyFeaturesKeys,
   useUpsertCompanyFeature,
@@ -76,26 +71,6 @@ type FeatureFormValues = z.infer<typeof featureSchema>;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function SectionLabel({ children }: { children: string }) {
-  return (
-    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-      {children}
-    </p>
-  );
-}
-
-function FeatureStatusBadge({ enabled }: { enabled: boolean }) {
-  return enabled ? (
-    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-      Enabled
-    </Badge>
-  ) : (
-    <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100">
-      Disabled
-    </Badge>
-  );
-}
-
 function UserBranchesPanel() {
   const [companyUserId, setCompanyUserId] = useState('');
   const [submittedId, setSubmittedId] = useState('');
@@ -108,79 +83,64 @@ function UserBranchesPanel() {
   });
 
   return (
-    <Card className="mt-6">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">User Branches</CardTitle>
-        <CardDescription>
-          Look up the branches assigned to a company membership.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex flex-wrap gap-3">
+    <SectionCard
+      title="User branches"
+      description="Look up the branches assigned to a company membership."
+    >
+      <div className="space-y-4">
+        <form
+          className="flex flex-col gap-3 sm:flex-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSubmittedId(companyUserId.trim());
+          }}
+        >
           <Input
-            className="max-w-sm"
+            className="sm:max-w-sm"
+            aria-label="Company user ID"
             placeholder="Enter company user ID"
             value={companyUserId}
             onChange={(e) => setCompanyUserId(e.target.value)}
           />
-          <Button
-            onClick={() => setSubmittedId(companyUserId.trim())}
-            disabled={!companyUserId.trim()}
-          >
-            Load Branches
+          <Button type="submit" disabled={!companyUserId.trim()}>
+            Load branches
           </Button>
-        </div>
+        </form>
 
-        {!submittedId ? (
-          <p className="text-sm text-slate-400">
-            Enter a company user ID to view assigned branches.
-          </p>
-        ) : isLoading ? (
-          <div className="space-y-2">
-            <Separator />
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="h-24 rounded-lg bg-slate-100" />
-              <div className="h-24 rounded-lg bg-slate-100" />
-            </div>
+        {!submittedId ? null : isLoading ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
           </div>
         ) : branches.length === 0 ? (
-          <p className="text-sm text-slate-400">
-            No branches found for this user.
-          </p>
+          <EmptyState title="No branches found for this user" />
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
+          <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
             {branches.map((assignment: CompanyUserBranchAssignment) => (
-              <div
+              <li
                 key={assignment.id}
-                className="rounded-lg border border-slate-200 p-3"
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-slate-900">
-                      {assignment.branch.name}
-                    </p>
-                    <code className="text-xs text-slate-400">
-                      {assignment.branch.code}
-                    </code>
-                  </div>
-                  {assignment.is_primary && (
-                    <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-50">
-                      Primary
-                    </Badge>
-                  )}
+                <div className="min-w-0">
+                  <p className="font-medium text-slate-900">
+                    {assignment.branch.name}
+                  </p>
+                  <code className="text-xs text-slate-500">
+                    {assignment.branch.code}
+                  </code>
                 </div>
-                <p className="mt-2 text-xs text-slate-500">
-                  Status:{' '}
-                  <span className="font-medium">
-                    {assignment.branch.status}
-                  </span>
-                </p>
-              </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {assignment.is_primary && (
+                    <Badge variant="primary">Primary</Badge>
+                  )}
+                  <StatusBadge status={assignment.branch.status} />
+                </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </SectionCard>
   );
 }
 
@@ -229,22 +189,16 @@ function UpsertFeatureDialog({
 
   return (
     <Dialog key={key} open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent side="right" size="md">
         <DialogHeader>
           <DialogTitle>
-            {editing ? 'Edit Feature' : 'Create Feature'}
+            {editing ? 'Edit feature' : 'Create feature'}
           </DialogTitle>
-          <DialogDescription>
-            {editing
-              ? 'Update this company-level feature. The feature key cannot be changed after creation.'
-              : 'Define a new feature flag that can be assigned to branches.'}
-          </DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <div>
-              <SectionLabel>Identity</SectionLabel>
               <div className="space-y-4">
                 <FormField
                   control={form.control}
@@ -252,7 +206,7 @@ function UpsertFeatureDialog({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Feature Key <span className="text-red-500">*</span>
+                        Feature key <span className="text-red-600">*</span>
                       </FormLabel>
                       <FormControl>
                         <Input
@@ -262,8 +216,7 @@ function UpsertFeatureDialog({
                         />
                       </FormControl>
                       <FormDescription className="text-xs">
-                        Unique identifier - lowercase, use colons as namespace
-                        separators.
+                        Lowercase; use colons as namespace separators.
                         {editing && ' Cannot be changed after creation.'}
                       </FormDescription>
                       <FormMessage />
@@ -276,7 +229,7 @@ function UpsertFeatureDialog({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Display Name <span className="text-red-500">*</span>
+                        Display name <span className="text-red-600">*</span>
                       </FormLabel>
                       <FormControl>
                         <Input
@@ -308,13 +261,11 @@ function UpsertFeatureDialog({
               </div>
             </div>
 
-            <Separator />
-
             <FormField
               control={form.control}
               name="is_enabled"
               render={({ field }) => (
-                <FormItem className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3">
+                <FormItem className="flex items-center justify-between gap-3 space-y-0 rounded-md border border-slate-200 px-4 py-3">
                   <div>
                     <FormLabel className="mb-0">Enabled company-wide</FormLabel>
                     <FormDescription className="text-xs">
@@ -344,8 +295,8 @@ function UpsertFeatureDialog({
                 {isPending
                   ? 'Saving...'
                   : editing
-                    ? 'Save Changes'
-                    : 'Create Feature'}
+                    ? 'Save changes'
+                    : 'Create feature'}
               </Button>
             </DialogFooter>
           </form>
@@ -425,14 +376,9 @@ export function CompanyFeaturesPage() {
       header: 'Feature',
       sortable: true,
       cell: (r) => (
-        <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded-md bg-amber-50 flex items-center justify-center shrink-0">
-            <Zap className="h-3.5 w-3.5 text-amber-500" />
-          </div>
-          <div>
-            <p className="font-medium text-slate-900">{r.display_name}</p>
-            <code className="text-xs text-slate-400">{r.feature_key}</code>
-          </div>
+        <div className="min-w-0">
+          <p className="font-medium text-slate-900">{r.display_name}</p>
+          <code className="text-xs text-slate-500">{r.feature_key}</code>
         </div>
       ),
     },
@@ -441,14 +387,7 @@ export function CompanyFeaturesPage() {
       header: 'Status',
       sortable: true,
       cell: (r) => (
-        <div className="flex items-center gap-1.5">
-          {r.is_enabled ? (
-            <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
-          ) : (
-            <XCircle className="h-3.5 w-3.5 text-slate-300" />
-          )}
-          <FeatureStatusBadge enabled={r.is_enabled} />
-        </div>
+        <StatusBadge status={r.is_enabled ? 'enabled' : 'disabled'} />
       ),
     },
     {
@@ -456,7 +395,7 @@ export function CompanyFeaturesPage() {
       header: 'Description',
       cell: (r) => (
         <span className="text-sm text-slate-500 line-clamp-1">
-          {r.description ?? <span className="text-slate-300">—</span>}
+          {r.description || '—'}
         </span>
       ),
     },
@@ -490,15 +429,15 @@ export function CompanyFeaturesPage() {
   ];
 
   return (
-    <div>
+    <div className="space-y-5">
       <PageHeader
-        title="Company Features"
-        description="Define feature flags that can be toggled per branch"
+        title="Company features"
+        description="Feature flags that can be toggled per branch."
         action={
           canManage ? (
             <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create Feature
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create feature
             </Button>
           ) : undefined
         }
@@ -533,9 +472,9 @@ export function CompanyFeaturesPage() {
       <ConfirmDialog
         open={!!deleteId}
         onOpenChange={(o) => !o && setDeleteId(null)}
-        title="Delete Feature"
+        title="Delete feature?"
         description={`This will permanently delete "${deleteName}" and remove all branch-level overrides for this feature. This action cannot be undone.`}
-        confirmLabel="Delete Feature"
+        confirmLabel="Delete feature"
         onConfirm={() =>
           deleteMutation.mutate(deleteId!, {
             onSuccess: () => setDeleteId(null),

@@ -172,13 +172,13 @@ export function DocumentForm({
   };
   return (
     <form
-      className="space-y-4"
+      className="finance-form-surface space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
         void submit().catch(() => {});
       }}
     >
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-3">
         <Field
           label="Document type"
           optionGroups={documentGroups}
@@ -420,11 +420,15 @@ export function DocumentForm({
           </Button>
         </fieldset>
       )}
-      <Button
-        disabled={busy || (kind === 'OPENING_IMPORT' && !openingItems.length)}
-      >
-        Submit for independent review
-      </Button>
+      <div className="flex justify-end">
+        <Button
+          disabled={
+            busy || (kind === 'OPENING_IMPORT' && !openingItems.length)
+          }
+        >
+          Submit for independent review
+        </Button>
+      </div>
     </form>
   );
 }
@@ -453,7 +457,7 @@ export function CashForm({
   const r = w.receipts.find((x) => x.id === rid);
   return (
     <form
-      className="grid gap-3 md:grid-cols-3"
+      className="grid gap-4 md:grid-cols-3"
       onChange={() => K(crypto.randomUUID())}
       onSubmit={async (e) => {
         e.preventDefault();
@@ -515,13 +519,15 @@ export function CashForm({
       {mode === 'Request refund' && (
         <Field label="Refund reason" value={reason} change={N} />
       )}
-      <Button
-        disabled={
-          busy || !rid || !amount || (mode === 'Allocate receipt' && !iid)
-        }
-      >
-        {mode}
-      </Button>
+      <div className="flex justify-end md:col-span-3">
+        <Button
+          disabled={
+            busy || !rid || !amount || (mode === 'Allocate receipt' && !iid)
+          }
+        >
+          {mode}
+        </Button>
+      </div>
     </form>
   );
 }

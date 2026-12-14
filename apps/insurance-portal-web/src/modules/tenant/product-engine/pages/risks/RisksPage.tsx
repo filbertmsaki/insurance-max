@@ -12,11 +12,9 @@ import {
   Plus,
   Pencil,
   Trash2,
-  MoreHorizontal,
   ToggleLeft,
   ToggleRight,
   Settings2,
-  X,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react';
@@ -25,22 +23,15 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
   Form,
   FormControl,
@@ -62,9 +53,12 @@ import {
   tableFilters,
   useServerTable,
   type Column,
+  type DataTableRowAction,
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { EmptyState } from '@/components/shared/ContentStates';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
   useCreateRisk,
@@ -100,26 +94,12 @@ const COVER_CLASS_NONE = '__none__';
 type RiskFormValues = z.infer<typeof riskSchema>;
 
 function ActiveBadge({ active }: { active: boolean }) {
-  return active ? (
-    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-      Active
-    </Badge>
-  ) : (
-    <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100">
-      Inactive
-    </Badge>
-  );
+  return <StatusBadge status={active ? 'active' : 'inactive'} />;
 }
 
 // ─── Manage Factors Drawer ────────────────────────────────────────────────────
 
-function ManageFactorsDrawer({
-  risk,
-  onClose,
-}: {
-  risk: InsuranceRisk;
-  onClose: () => void;
-}) {
+function ManageFactorsDrawer({ risk }: { risk: InsuranceRisk }) {
   const { data: requiredFactors = [], isLoading } = useRequiredFactorsByRisk(
     risk.id,
   );
@@ -194,88 +174,74 @@ function ManageFactorsDrawer({
   );
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 w-[420px] bg-white shadow-xl border-l border-slate-200 flex flex-col">
-      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-        <div>
-          <p className="font-semibold text-slate-900">Manage Factors</p>
-          <p className="text-xs text-slate-500">
-            {risk.risk_code} — {risk.risk_name}
-          </p>
+    <DialogContent side="right" size="md">
+      <DialogHeader>
+        <DialogTitle>Manage factors</DialogTitle>
+        <DialogDescription>
+          {risk.risk_code} — {risk.risk_name}
+        </DialogDescription>
+      </DialogHeader>
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-slate-900">Add factor</h3>
+        <Select
+          value={selectedRateBookId}
+          onValueChange={setSelectedRateBookId}
+        >
+          <SelectTrigger aria-label="Rate book">
+            <SelectValue placeholder="Select a rate book…" />
+          </SelectTrigger>
+          <SelectContent>
+            {rateBooks.length === 0 ? (
+              <div className="px-2 py-1.5 text-xs text-slate-500">
+                No rate books exist for this product yet
+              </div>
+            ) : (
+              rateBooks.map((rb) => (
+                <SelectItem key={rb.id} value={rb.id}>
+                  {rb.code} / {rb.version} ({rb.status})
+                </SelectItem>
+              ))
+            )}
+          </SelectContent>
+        </Select>
+        <Select value={selectedFactorId} onValueChange={setSelectedFactorId}>
+          <SelectTrigger aria-label="Rating factor">
+            <SelectValue placeholder="Select a rating factor…" />
+          </SelectTrigger>
+          <SelectContent>
+            {availableFactors.map((f) => (
+              <SelectItem key={f.id} value={f.id}>
+                {f.name} ({f.code})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="isReq"
+            checked={isRequired}
+            onCheckedChange={(v) => setIsRequired(!!v)}
+          />
+          <label htmlFor="isReq" className="cursor-pointer text-sm">
+            Required field
+          </label>
         </div>
         <Button
-          variant="ghost"
-          size="icon"
-          onClick={onClose}
-          className="h-8 w-8"
+          onClick={handleAdd}
+          disabled={
+            !selectedFactorId || !selectedRateBookId || addMutation.isPending
+          }
+          className="w-full"
         >
-          <X className="h-4 w-4" />
+          <Plus className="h-4 w-4" aria-hidden="true" /> Add factor
         </Button>
-      </div>
+      </section>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-4">
-        {/* Add Factor */}
-        <div className="bg-slate-50 rounded-lg p-4 space-y-3">
-          <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
-            Add Factor
-          </p>
-          <Select
-            value={selectedRateBookId}
-            onValueChange={setSelectedRateBookId}
-          >
-            <SelectTrigger className="h-9">
-              <SelectValue placeholder="Select a rate book…" />
-            </SelectTrigger>
-            <SelectContent>
-              {rateBooks.length === 0 ? (
-                <div className="px-2 py-1.5 text-xs text-slate-400">
-                  No rate books exist for this product yet
-                </div>
-              ) : (
-                rateBooks.map((rb) => (
-                  <SelectItem key={rb.id} value={rb.id}>
-                    {rb.code} / {rb.version} ({rb.status})
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
-          <Select value={selectedFactorId} onValueChange={setSelectedFactorId}>
-            <SelectTrigger className="h-9">
-              <SelectValue placeholder="Select a rating factor…" />
-            </SelectTrigger>
-            <SelectContent>
-              {availableFactors.map((f) => (
-                <SelectItem key={f.id} value={f.id}>
-                  {f.name} ({f.code})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="isReq"
-              checked={isRequired}
-              onCheckedChange={(v) => setIsRequired(!!v)}
-            />
-            <label htmlFor="isReq" className="text-sm cursor-pointer">
-              Required field
-            </label>
-          </div>
-          <Button
-            size="sm"
-            onClick={handleAdd}
-            disabled={
-              !selectedFactorId || !selectedRateBookId || addMutation.isPending
-            }
-            className="w-full"
-          >
-            <Plus className="mr-2 h-3.5 w-3.5" /> Add Factor
-          </Button>
-        </div>
-
-        <Separator />
-
-        {/* Factor list */}
+      <section className="space-y-3 border-t border-slate-200 pt-4">
+        <h3 className="text-sm font-semibold text-slate-900">
+          Assigned factors
+        </h3>
         {isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -283,57 +249,48 @@ function ManageFactorsDrawer({
             ))}
           </div>
         ) : sorted.length === 0 ? (
-          <div className="text-center py-8 text-slate-400">
-            <Settings2 className="h-8 w-8 mx-auto mb-2 opacity-40" />
-            <p className="text-sm">No factors assigned yet</p>
-          </div>
+          <EmptyState title="No factors assigned yet" />
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-slate-200 rounded-lg border border-slate-200">
             {sorted.map((rf, idx) => (
-              <div
-                key={rf.id}
-                className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-lg"
-              >
+              <div key={rf.id} className="flex items-center gap-3 p-3">
                 <div className="flex flex-col gap-0.5">
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-5 w-5"
+                    className="h-6 w-6"
+                    aria-label={`Move ${rf.factor.name} up`}
                     onClick={() => moveUp(rf, idx)}
                     disabled={idx === 0}
                   >
-                    <ArrowUp className="h-3 w-3" />
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-5 w-5"
+                    className="h-6 w-6"
+                    aria-label={`Move ${rf.factor.name} down`}
                     onClick={() => moveDown(rf, idx)}
                     disabled={idx === sorted.length - 1}
                   >
-                    <ArrowDown className="h-3 w-3" />
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-slate-900">
                     {rf.factor.name}
                   </p>
-                  <p className="text-xs text-slate-400 font-mono">
+                  <p className="font-mono text-xs text-slate-500">
                     {rf.factor.code}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  {rf.is_required && (
-                    <Badge className="bg-red-50 text-red-600 border-red-200 text-[10px]">
-                      Required
-                    </Badge>
-                  )}
-                  <Badge variant="outline" className="text-[10px]">
-                    {rf.factor.data_type}
-                  </Badge>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {rf.is_required && <Badge variant="danger">Required</Badge>}
+                  <Badge variant="outline">{rf.factor.data_type}</Badge>
                 </div>
                 <Switch
                   checked={rf.is_required}
+                  aria-label={`${rf.factor.name} required`}
                   onCheckedChange={(checked) =>
                     updateMutation.mutate({
                       id: rf.id,
@@ -345,23 +302,24 @@ function ManageFactorsDrawer({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50 shrink-0"
+                  className="h-8 w-8 shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                  aria-label={`Remove ${rf.factor.name}`}
                   onClick={() => setDeleteFactorItem(rf)}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
       <ConfirmDialog
         open={!!deleteFactorItem}
         onOpenChange={(o) => {
           if (!o) setDeleteFactorItem(null);
         }}
-        title="Remove Factor"
+        title="Remove factor?"
         description={`Remove "${deleteFactorItem?.factor.name}" from this risk?`}
         confirmLabel="Remove"
         loading={removeMutation.isPending}
@@ -374,7 +332,7 @@ function ManageFactorsDrawer({
           }
         }}
       />
-    </div>
+    </DialogContent>
   );
 }
 
@@ -504,7 +462,7 @@ export function RisksPage() {
   const columns: Column<InsuranceRisk>[] = [
     {
       key: 'risk_code',
-      header: 'Risk Code',
+      header: 'Risk code',
       sortable: true,
       cell: (row) => (
         <span className="font-mono text-xs font-medium">{row.risk_code}</span>
@@ -512,7 +470,7 @@ export function RisksPage() {
     },
     {
       key: 'risk_name',
-      header: 'Risk Name',
+      header: 'Risk name',
       sortable: true,
       cell: (row) => row.risk_name,
     },
@@ -520,28 +478,28 @@ export function RisksPage() {
       key: 'product',
       header: 'Product',
       cell: (row) => (
-        <span className="text-slate-500 text-sm">
+        <span className="text-slate-600">
           {row.product?.product_name ?? row.product_id}
         </span>
       ),
     },
     {
       key: 'sub_class',
-      header: 'Sub-Class',
+      header: 'Subclass',
       cell: (row) => (
-        <span className="text-slate-500 text-sm">
+        <span className="text-slate-600">
           {row.sub_class?.name ?? (row.sub_class_id ? row.sub_class_id : '—')}
         </span>
       ),
     },
     {
       key: 'cover_class',
-      header: 'Motor Cover',
+      header: 'Motor cover',
       cell: (row) => {
         const coverClass = classifyMotorCover(row);
-        if (!coverClass) return <span className="text-slate-400">—</span>;
+        if (!coverClass) return <span className="text-slate-500">—</span>;
         return (
-          <span className="text-sm text-slate-600">
+          <span className="text-slate-600">
             {MOTOR_COVER_CLASS_LABELS[coverClass]}
             {!row.cover_class && (
               <span className="ml-1 text-xs text-amber-600">(from name)</span>
@@ -556,81 +514,43 @@ export function RisksPage() {
       sortable: true,
       cell: (row) => <ActiveBadge active={row.is_active} />,
     },
+  ];
+
+  const rowActions: DataTableRowAction<InsuranceRisk>[] = [
+    { label: 'Manage factors', icon: Settings2, onClick: setFactorsRisk },
+    { label: 'Edit', icon: Pencil, onClick: openEdit, hidden: !canUpdate },
     {
-      key: 'actions',
-      header: '',
-      className: 'w-24',
-      cell: (row) => (
-        <div className="flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 text-xs"
-            onClick={() => setFactorsRisk(row)}
-          >
-            <Settings2 className="mr-1 h-3 w-3" /> Factors
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {canUpdate && (
-                <DropdownMenuItem onClick={() => openEdit(row)}>
-                  <Pencil className="mr-2 h-4 w-4" /> Edit
-                </DropdownMenuItem>
-              )}
-              {canUpdate && (
-                <DropdownMenuItem
-                  onClick={() =>
-                    updateMutation.mutate({
-                      id: row.id,
-                      data: { is_active: !row.is_active },
-                    })
-                  }
-                >
-                  {row.is_active ? (
-                    <>
-                      <ToggleLeft className="mr-2 h-4 w-4" />
-                      Deactivate
-                    </>
-                  ) : (
-                    <>
-                      <ToggleRight className="mr-2 h-4 w-4" />
-                      Activate
-                    </>
-                  )}
-                </DropdownMenuItem>
-              )}
-              {canDelete && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={() => setDeleteItem(row)}
-                    className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" /> Delete
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      ),
+      label: 'Deactivate',
+      icon: ToggleLeft,
+      onClick: (row) =>
+        updateMutation.mutate({ id: row.id, data: { is_active: false } }),
+      hidden: (row) => !canUpdate || !row.is_active,
+    },
+    {
+      label: 'Activate',
+      icon: ToggleRight,
+      onClick: (row) =>
+        updateMutation.mutate({ id: row.id, data: { is_active: true } }),
+      hidden: (row) => !canUpdate || row.is_active,
+    },
+    {
+      label: 'Delete',
+      icon: Trash2,
+      onClick: setDeleteItem,
+      hidden: !canDelete,
+      destructive: true,
+      separator: true,
     },
   ];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Insurance Risks"
-        description="Manage insurable risks and their rating factors"
+        title="Risks"
         action={
           canCreate ? (
             <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" /> New Risk
+              <Plus className="h-4 w-4" aria-hidden="true" /> New risk
             </Button>
           ) : undefined
         }
@@ -639,12 +559,13 @@ export function RisksPage() {
       <DataTable
         {...tableProps}
         columns={columns}
+        rowActions={rowActions}
         searchPlaceholder="Search risks…"
         filters={tableFilters(state.filters, [
           {
             key: 'category_id',
             label: 'Category',
-            placeholder: 'All Categories',
+            placeholder: 'All categories',
             options: categories.map((c) => ({ value: c.id, label: c.name })),
           },
           {
@@ -675,11 +596,11 @@ export function RisksPage() {
               }
               disabled={!categoryFilter}
             >
-              <SelectTrigger className="w-44 h-9">
-                <SelectValue placeholder="All Products" />
+              <SelectTrigger className="w-full sm:w-44" aria-label="Product">
+                <SelectValue placeholder="All products" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Products</SelectItem>
+                <SelectItem value="all">All products</SelectItem>
                 {products.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.product_name}
@@ -694,11 +615,11 @@ export function RisksPage() {
                   state.setFilter('sub_class_id', v === 'all' ? '' : v)
                 }
               >
-                <SelectTrigger className="w-44 h-9">
-                  <SelectValue placeholder="All Sub-Classes" />
+                <SelectTrigger className="w-full sm:w-44" aria-label="Subclass">
+                  <SelectValue placeholder="All subclasses" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Sub-Classes</SelectItem>
+                  <SelectItem value="all">All subclasses</SelectItem>
                   {subClasses.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.name}
@@ -713,9 +634,9 @@ export function RisksPage() {
 
       {/* Create / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent side="right" size="md">
           <DialogHeader>
-            <DialogTitle>{editItem ? 'Edit Risk' : 'New Risk'}</DialogTitle>
+            <DialogTitle>{editItem ? 'Edit risk' : 'New risk'}</DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -756,7 +677,7 @@ export function RisksPage() {
                 name="sub_class_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Sub-Class (optional)</FormLabel>
+                    <FormLabel>Subclass (optional)</FormLabel>
                     <Select
                       value={field.value || '__none__'}
                       onValueChange={field.onChange}
@@ -786,7 +707,7 @@ export function RisksPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Risk Code <span className="text-red-500">*</span>
+                      Risk code <span className="text-red-500">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -807,7 +728,7 @@ export function RisksPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Risk Name <span className="text-red-500">*</span>
+                      Risk name <span className="text-red-500">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input {...field} placeholder="Risk name" />
@@ -821,7 +742,7 @@ export function RisksPage() {
                 name="cover_class"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Motor Cover Class</FormLabel>
+                    <FormLabel>Motor cover class</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
@@ -889,7 +810,7 @@ export function RisksPage() {
                     createMutation.isPending || updateMutation.isPending
                   }
                 >
-                  {editItem ? 'Save Changes' : 'Create'}
+                  {editItem ? 'Save changes' : 'Create'}
                 </Button>
               </DialogFooter>
             </form>
@@ -902,7 +823,7 @@ export function RisksPage() {
         onOpenChange={(o) => {
           if (!o) setDeleteItem(null);
         }}
-        title="Delete Risk"
+        title="Delete risk?"
         description={`Delete "${deleteItem?.risk_name}"? This cannot be undone.`}
         confirmLabel="Delete"
         loading={deleteMutation.isPending}
@@ -914,19 +835,12 @@ export function RisksPage() {
         }}
       />
 
-      {/* Manage Factors side drawer + overlay */}
-      {factorsRisk && (
-        <>
-          <div
-            className="fixed inset-0 z-40 bg-black/30"
-            onClick={() => setFactorsRisk(null)}
-          />
-          <ManageFactorsDrawer
-            risk={factorsRisk}
-            onClose={() => setFactorsRisk(null)}
-          />
-        </>
-      )}
+      <Dialog
+        open={!!factorsRisk}
+        onOpenChange={(open) => !open && setFactorsRisk(null)}
+      >
+        {factorsRisk && <ManageFactorsDrawer risk={factorsRisk} />}
+      </Dialog>
     </div>
   );
 }

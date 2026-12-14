@@ -48,7 +48,7 @@ export function PremiumBreakdown({ result }: Props) {
       }));
 
   return (
-    <Card className="border-blue-200 bg-blue-50/30">
+    <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -57,7 +57,7 @@ export function PremiumBreakdown({ result }: Props) {
               {result.risk_code}
             </p>
             <div className="mt-1 flex items-center gap-2">
-              <Badge variant="outline" className="text-[10px]">
+              <Badge variant="outline" className="text-xs">
                 {item?.calculation_method ?? result.rate_type}
               </Badge>
               <span className="text-xs text-slate-500">
@@ -89,9 +89,7 @@ export function PremiumBreakdown({ result }: Props) {
         />
 
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Breakdown
-          </p>
+          <p className="mb-2 text-xs font-semibold text-slate-500">Breakdown</p>
           <Table>
             <TableBody>
               <TableRow className="hover:bg-blue-50/40">
@@ -142,7 +140,7 @@ export function PremiumBreakdown({ result }: Props) {
                 <TableCell className="py-1.5 text-right text-xs tabular-nums">
                   {formatPricingMoney(minimumPremium)}
                   {(item?.minimum_applied ?? result.minimum_applied) ? (
-                    <Badge className="ml-2 border-amber-200 bg-amber-50 text-[10px] text-amber-600 hover:bg-amber-50">
+                    <Badge variant="warning" className="ml-2">
                       Min Applied
                     </Badge>
                   ) : null}
@@ -156,7 +154,7 @@ export function PremiumBreakdown({ result }: Props) {
                   <TableCell className="py-1.5 text-right text-xs tabular-nums">
                     {formatPricingMoney(result.maximum_premium)}
                     {result.maximum_premium_applied ? (
-                      <Badge className="ml-2 border-amber-200 bg-amber-50 text-[10px] text-amber-600 hover:bg-amber-50">
+                      <Badge variant="warning" className="ml-2">
                         Max Applied
                       </Badge>
                     ) : null}
@@ -217,9 +215,7 @@ export function PremiumBreakdown({ result }: Props) {
 
         {chargeLines.length ? (
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Charges
-            </p>
+            <p className="mb-2 text-xs font-semibold text-slate-500">Charges</p>
             <Table>
               <TableBody>
                 {chargeLines.map((charge) => (

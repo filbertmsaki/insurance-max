@@ -55,7 +55,7 @@ const COLUMNS: ListColumn<MotorVehicleRecord>[] = [
     cell: (row) => <span className="whitespace-nowrap">{identifier(row)}</span>,
     secondary: (row) =>
       row.registration_no && row.chassis_no ? (
-        <span className="font-mono text-xs text-[#5B6275]">
+        <span className="font-mono text-xs text-slate-600">
           {row.chassis_no}
         </span>
       ) : null,

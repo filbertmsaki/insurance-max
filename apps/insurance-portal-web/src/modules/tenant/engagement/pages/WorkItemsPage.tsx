@@ -9,8 +9,11 @@ import {
   useServerTable,
   type Column,
 } from '@/components/data-table';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  StatusBadge,
+  humanizeStatus,
+} from '@/components/shared/StatusBadge';
+import { DashboardCard } from '@/components/shared/DashboardCard';
 import {
   Select,
   SelectContent,
@@ -20,7 +23,7 @@ import {
 } from '@/components/ui/select';
 
 import { engagementApi, type WorkItemRecord } from '../api';
-import { formatDateTime, statusTone } from '../utils';
+import { engagementTone, formatDateTime } from '../utils';
 
 const VIEWS = [
   { value: 'all', label: 'All open work' },
@@ -38,7 +41,7 @@ const WORK_ITEM_FILTER_KEYS = ['view', 'status', 'priority'] as const;
 type WorkItemFilterKey = (typeof WORK_ITEM_FILTER_KEYS)[number];
 
 const toOptions = (values: string[]) =>
-  values.map((value) => ({ label: value, value }));
+  values.map((value) => ({ label: humanizeStatus(value), value }));
 const STATUS_OPTIONS = toOptions([
   'OPEN',
   'IN_PROGRESS',
@@ -70,9 +73,10 @@ const columns: Column<WorkItemRecord>[] = [
     header: 'Priority',
     sortable: true,
     cell: (item) => (
-      <Badge variant="outline" className={statusTone(item.priority)}>
-        {item.priority}
-      </Badge>
+      <StatusBadge
+        status={item.priority}
+        tone={engagementTone(item.priority)}
+      />
     ),
   },
   {
@@ -80,9 +84,7 @@ const columns: Column<WorkItemRecord>[] = [
     header: 'Status',
     sortable: true,
     cell: (item) => (
-      <Badge variant="outline" className={statusTone(item.status)}>
-        {item.status}
-      </Badge>
+      <StatusBadge status={item.status} tone={engagementTone(item.status)} />
     ),
   },
   {
@@ -142,20 +144,19 @@ export function WorkItemsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Engagement"
-        title="Work Items"
-        description="Operational task projections with queue views, timelines, and direct execution actions."
+        title="Work items"
+        className="mb-0"
         action={
-          <div className="w-[220px]">
+          <div className="w-full sm:w-[220px]">
             <Select
               value={view}
               onValueChange={(value) =>
                 state.setFilter('view', value === 'all' ? '' : value)
               }
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Work view">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -170,33 +171,20 @@ export function WorkItemsPage() {
         }
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {(queuesQuery.data ?? []).slice(0, 3).map((queue) => (
-          <Card
-            key={queue.queue_code}
-            className="rounded-xl border-slate-200 shadow-sm"
-          >
-            <CardContent className="pt-5">
-              <div className="text-xs uppercase tracking-[0.12em] text-slate-500">
-                {queue.queue_code}
-              </div>
-              <div className="mt-2 text-2xl font-semibold text-slate-900">
-                {queue.open_count + queue.in_progress_count}
-              </div>
-              <div className="mt-1 text-sm text-slate-500">
-                {queue.open_count} open, {queue.in_progress_count} in progress
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {queuesQuery.data?.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {queuesQuery.data.slice(0, 3).map((queue) => (
+            <DashboardCard
+              key={queue.queue_code}
+              title={humanizeStatus(queue.queue_code)}
+              value={queue.open_count + queue.in_progress_count}
+              description={`${queue.open_count} open, ${queue.in_progress_count} in progress`}
+            />
+          ))}
+        </div>
+      ) : null}
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Inbox</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
+      <DataTable
             {...tableProps}
             columns={columns}
             searchPlaceholder="Search work items…"
@@ -223,8 +211,6 @@ export function WorkItemsPage() {
             ]}
             emptyMessage="No work items in this view"
           />
-        </CardContent>
-      </Card>
     </div>
   );
 }

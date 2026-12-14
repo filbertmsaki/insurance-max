@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 
-import { ErrorState } from '@/components/shared/ContentStates';
+import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { SectionCard } from '@/components/shared/DetailSections';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDateTime } from '@/modules/tenant/engagement/utils';
 
@@ -48,85 +50,82 @@ export function PortalMessageDetailPage({
     },
   });
 
+  const thread = threadQuery.data;
+  const isClosed = Boolean(thread?.closed_at);
+  const entries = messagesQuery.data ?? [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Customer portal"
-        title={threadQuery.data?.subject ?? 'Conversation'}
-        description={
-          threadQuery.data?.thread_no ?? 'Portal communication history.'
+        title={thread?.subject ?? 'Conversation'}
+        meta={thread?.thread_no}
+        status={
+          thread ? <StatusBadge status={isClosed ? 'CLOSED' : 'OPEN'} /> : null
         }
       />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Messages</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {messagesQuery.isError ? (
-            <ErrorState
-              description="Thread messages could not be loaded."
-              onRetry={() => messagesQuery.refetch()}
-            />
-          ) : (
-            (messagesQuery.data ?? []).map((item) => (
-              <div
-                key={item.id}
-                className="rounded-lg border border-slate-200 px-4 py-3"
-              >
+      <SectionCard title="Messages" flush>
+        {messagesQuery.isError ? (
+          <ErrorState
+            description="Thread messages could not be loaded."
+            onRetry={() => messagesQuery.refetch()}
+          />
+        ) : messagesQuery.isLoading ? (
+          <div className="space-y-3 p-5">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+        ) : entries.length === 0 ? (
+          <EmptyState title="No messages yet" />
+        ) : (
+          <ul className="divide-y divide-slate-200">
+            {entries.map((item) => (
+              <li key={item.id} className="px-5 py-3.5">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="text-sm font-medium text-slate-900">
+                  <span className="text-sm font-medium text-slate-900">
                     {item.direction}
-                  </div>
-                  <div className="text-xs text-slate-500">
+                  </span>
+                  <span className="text-xs text-slate-500">
                     {formatDateTime(item.created_at)}
-                  </div>
+                  </span>
                 </div>
-                <div className="mt-2 text-sm text-slate-700">
+                <p className="mt-1 whitespace-pre-line text-sm text-slate-700">
                   {item.body_text}
-                </div>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Reply</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {threadQuery.isError ? (
-            <ErrorState
-              description="Thread detail could not be loaded."
-              onRetry={() => threadQuery.refetch()}
+      <SectionCard title="Reply">
+        {threadQuery.isError ? (
+          <ErrorState
+            description="Thread detail could not be loaded."
+            onRetry={() => threadQuery.refetch()}
+          />
+        ) : (
+          <div className="space-y-3">
+            <Textarea
+              aria-label="Reply"
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              disabled={isClosed}
+              placeholder={
+                isClosed ? 'This thread is closed.' : 'Write your reply'
+              }
             />
-          ) : (
-            <>
-              <Textarea
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-                disabled={Boolean(threadQuery.data?.closed_at)}
-                placeholder={
-                  threadQuery.data?.closed_at
-                    ? 'This thread is closed.'
-                    : 'Write your reply'
-                }
-              />
+            <div className="flex justify-end">
               <Button
                 onClick={() => postMutation.mutate()}
-                disabled={
-                  postMutation.isPending ||
-                  Boolean(threadQuery.data?.closed_at) ||
-                  !message.trim()
-                }
+                disabled={postMutation.isPending || isClosed || !message.trim()}
               >
                 Send reply
               </Button>
-            </>
-          )}
-        </CardContent>
-      </Card>
+            </div>
+          </div>
+        )}
+      </SectionCard>
     </div>
   );
 }

@@ -18,7 +18,6 @@ function LineDashboard({ line }: { line: UnderwriteLineMeta }) {
   return (
     <div>
       <PageHeader
-        eyebrow="Underwrite"
         title={`${line.label} dashboard`}
         description={line.description}
         action={
@@ -27,14 +26,14 @@ function LineDashboard({ line }: { line: UnderwriteLineMeta }) {
               variant="outline"
               onClick={() => navigate(underwritePaths.quotations(line.slug))}
             >
-              <FileText className="mr-2 h-4 w-4" />
+              <FileText className="h-4 w-4" aria-hidden="true" />
               Quotations
             </Button>
             <Button
               variant="outline"
               onClick={() => navigate(underwritePaths.policies(line.slug))}
             >
-              <ShieldCheck className="mr-2 h-4 w-4" />
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               Policies
             </Button>
           </div>
@@ -51,11 +50,8 @@ function LineDashboard({ line }: { line: UnderwriteLineMeta }) {
             loading={isLoading}
           />
           {data?.by_class && data.by_class.length > 0 && (
-            <SectionCard
-              title="Policies by insurance class"
-              description="Across the policies you can access."
-            >
-              <ul className="divide-y rounded-lg border">
+            <SectionCard title="Policies by insurance class" flush>
+              <ul className="divide-y divide-slate-200">
                 {data.by_class.map((item) => {
                   const share = data.policies?.total
                     ? Math.round((item.policies / data.policies.total) * 100)
@@ -63,7 +59,7 @@ function LineDashboard({ line }: { line: UnderwriteLineMeta }) {
                   return (
                     <li
                       key={item.category_id ?? 'unclassified'}
-                      className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
+                      className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-5 py-3 text-sm"
                     >
                       <span className="font-medium text-slate-900">
                         {item.category_name}

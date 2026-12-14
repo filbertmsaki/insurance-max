@@ -1,9 +1,15 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '@/modules/shared/api/client';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
+import { StatusBadge, humanizeStatus } from '@/components/shared/StatusBadge';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   FinancePortalBook,
   DataTable,
@@ -12,7 +18,6 @@ import {
 import {
   Input,
   Select,
-  Panel,
   Grid,
   Memo,
 } from '../financial-reporting/report-fields';
@@ -143,6 +148,17 @@ function datedAmount(
     </>
   );
 }
+const linkClass =
+  'text-sm font-medium text-primary-700 underline-offset-4 hover:underline';
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <SectionCard title={title} contentClassName="grid min-w-0 gap-4">
+      {children}
+    </SectionCard>
+  );
+}
+const status = (value: string | null | undefined) =>
+  value ? <StatusBadge status={value} /> : null;
 const root = '/tenant/finance/integrations';
 const views = [
   ['sources', 'Source systems'],
@@ -223,12 +239,13 @@ function MonitorFilters({
       >
         Clear filters
       </Button>
-      <label className="flex items-center gap-2">
-        <input
+      <label className="flex min-h-11 items-center gap-2">
+        <Checkbox
           className="finance-choice-control"
-          type="checkbox"
           defaultChecked={unresolved}
-          onChange={(e) => filterMonitor(searchDraft.trim(), e.target.checked)}
+          onCheckedChange={(checked) =>
+            filterMonitor(searchDraft.trim(), checked === true)
+          }
         />
         Unresolved items only
       </label>
@@ -340,9 +357,18 @@ function WorkspacePage({
   });
   if (!workspace)
     return workspaceQuery.error ? (
-      <p role="alert" className="finance-form-error">{getApiErrorMessage(workspaceQuery.error)}</p>
+      <Alert variant="destructive">
+        {getApiErrorMessage(workspaceQuery.error)}
+      </Alert>
     ) : (
-      <p role="status">Loading integrations…</p>
+      <div
+        role="status"
+        aria-label="Loading integrations"
+        className="space-y-3"
+      >
+        <Skeleton className="h-11 w-full max-w-sm" />
+        <Skeleton className="h-48 w-full" />
+      </div>
     );
   const prepare = permissions.includes('finance-foundation:prepare'),
     review = permissions.includes('finance-foundation:review');
@@ -403,7 +429,7 @@ function WorkspacePage({
         ).map((action) => (
           <span key={action}>
             {actionButton(
-              action.toLowerCase(),
+              humanizeStatus(action),
               path + '/' + x.id + '/decision',
               () => ({ action, reason }),
               !reason.trim(),
@@ -519,10 +545,11 @@ function WorkspacePage({
     return (
       <nav
         aria-label={list + ' history pages'}
-        className="flex items-center gap-3"
+        className="flex items-center gap-3 text-sm text-slate-600"
       >
         <Button
           variant="outline"
+          size="sm"
           disabled={page <= 1 || workspaceQuery.isFetching}
           onClick={() => move(page - 1)}
         >
@@ -531,6 +558,7 @@ function WorkspacePage({
         <span>Page {page}</span>
         <Button
           variant="outline"
+          size="sm"
           disabled={!workspace.more?.[list] || workspaceQuery.isFetching}
           onClick={() => move(page + 1)}
         >
@@ -540,28 +568,36 @@ function WorkspacePage({
     );
   };
   return (
-    <div className="space-y-4">
-      <Select
-        label="Integration workspace"
-        value={view}
-        choices={views.map(([value, label]) => ({ value, label }))}
-        change={(v) => {
-          setParams((old) => {
-            const n = new URLSearchParams(old);
-            n.set('view', v);
-            return n;
-          });
-          setSystem('');
-          setError('');
-          setMessage('');
-          setFile(null);
-        }}
-      />
-      {error && <p role="alert" className="finance-form-error">{error}</p>}
+    <div className="space-y-5">
+      <div className="max-w-sm">
+        <Select
+          label="Integration workspace"
+          value={view}
+          choices={views.map(([value, label]) => ({ value, label }))}
+          change={(v) => {
+            setParams((old) => {
+              const n = new URLSearchParams(old);
+              n.set('view', v);
+              return n;
+            });
+            setSystem('');
+            setError('');
+            setMessage('');
+            setFile(null);
+          }}
+        />
+      </div>
+      {error && <Alert variant="destructive">{error}</Alert>}
       {workspaceQuery.isPlaceholderData && (
-        <p role="status">Updating records…</p>
+        <p role="status" className="text-sm text-slate-500">
+          Updating records…
+        </p>
       )}
-      {message && <p role="status" className="finance-form-success">{message}</p>}
+      {message && (
+        <Alert role="status" variant="success">
+          {message}
+        </Alert>
+      )}
       {view === 'sources' && (
         <Panel title="Source registration">
           {reviewNote}
@@ -571,7 +607,7 @@ function WorkspacePage({
               x.name,
               x.code,
               x.channel,
-              x.state,
+              status(x.state),
               decisions(x, 'sources'),
             ])}
           />
@@ -601,19 +637,21 @@ function WorkspacePage({
                     value={pem}
                     change={setPublicKey}
                   />
-                  <p>
+                  <p className="text-sm text-slate-600">
                     Sign the canonical JSON object containing book, system, rows
                     and evidence with the source key. Include the Base64
                     signature in the import file.
                   </p>
                 </>
-              )}{' '}
-              {actionButton('Submit source', 'sources', () => ({
-                code: sourceCode,
-                name,
-                channel,
-                publicKey: pem,
-              }))}
+              )}
+              <div className="flex justify-end">
+                {actionButton('Submit source', 'sources', () => ({
+                  code: sourceCode,
+                  name,
+                  channel,
+                  publicKey: pem,
+                }))}
+              </div>
             </>
           )}
         </Panel>
@@ -621,7 +659,7 @@ function WorkspacePage({
       {view === 'rules' && (
         <Panel title="Effective event mappings">
           <Link
-            className="underline"
+            className={linkClass}
             to={'/apps/finance/setup?book=' + scope.bookId}
           >
             Open native posting rules in Finance setup
@@ -641,7 +679,7 @@ function WorkspacePage({
               x.code,
               x.revision,
               x.starts,
-              x.state,
+              status(x.state),
               decisions(x, 'rules'),
             ])}
           />
@@ -676,7 +714,10 @@ function WorkspacePage({
               {effect === 'JOURNAL' && (
                 <>
                   {mapping.map((l, i) => (
-                    <div key={i} className="grid gap-2 md:grid-cols-4">
+                    <div
+                      key={i}
+                      className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4"
+                    >
                       <Input
                         label="Source amount field"
                         value={l.field}
@@ -729,6 +770,7 @@ function WorkspacePage({
                   ))}
                   <Button
                     variant="outline"
+                    className="justify-self-start"
                     onClick={() =>
                       setMapping([
                         ...mapping,
@@ -739,14 +781,16 @@ function WorkspacePage({
                     Add mapping line
                   </Button>
                 </>
-              )}{' '}
-              {actionButton('Submit mapping', 'rules', () => ({
-                system: source,
-                code: event,
-                starts,
-                effect,
-                mapping,
-              }))}
+              )}
+              <div className="flex justify-end">
+                {actionButton('Submit mapping', 'rules', () => ({
+                  system: source,
+                  code: event,
+                  starts,
+                  effect,
+                  mapping,
+                }))}
+              </div>
             </>
           )}
         </Panel>
@@ -826,14 +870,15 @@ function WorkspacePage({
                     />
                   ))}
               </Grid>
-              {actionButton(
-                'Submit event',
-                'events',
-                () => ({ system: source, rows: [row], evidence: evidence() }),
-                !proof || !rule || !key,
-              )}
-              <hr />
-              <div className="flex flex-wrap items-end gap-3">
+              <div className="flex justify-end">
+                {actionButton(
+                  'Submit event',
+                  'events',
+                  () => ({ system: source, rows: [row], evidence: evidence() }),
+                  !proof || !rule || !key,
+                )}
+              </div>
+              <div className="flex flex-wrap items-end gap-3 border-t border-slate-200 pt-4">
                 {fileControl}
                 <Button
                   variant="outline"
@@ -851,7 +896,7 @@ function WorkspacePage({
             </>
           )}
           {view === 'migration' && (
-            <p>
+            <p className="text-sm text-slate-600">
               Archived rows retain their original dates and amounts. Use the
               opening-balance imports for unpaid invoices and assets carried
               into the new book.
@@ -861,7 +906,7 @@ function WorkspacePage({
       )}
       {view === 'controls' && (
         <Panel title="Independent source totals">
-          <p>
+          <p className="text-sm text-slate-600">
             Import the source extract for the period. Each row identifies the
             event, date, currency and expected amount.
           </p>
@@ -872,36 +917,38 @@ function WorkspacePage({
                 {evidenceField}
                 {fileControl}
               </Grid>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  downloadTemplate({
-                    rows: [
-                      {
-                        externalKey:
-                          source === 'NATIVE'
-                            ? 'INVOICE/<invoice UUID>'
-                            : 'RUN-001',
-                        code:
-                          source === 'NATIVE'
-                            ? 'PREMIUM_BILLED'
-                            : 'PAYROLL_APPROVED',
-                        day,
-                        currency: unit,
-                        amount: '100',
-                      },
-                    ],
-                  })
-                }
-              >
-                Download control template
-              </Button>{' '}
-              {actionButton(
-                'Import source totals',
-                'expectations',
-                importFile,
-                !file || !proof,
-              )}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    downloadTemplate({
+                      rows: [
+                        {
+                          externalKey:
+                            source === 'NATIVE'
+                              ? 'INVOICE/<invoice UUID>'
+                              : 'RUN-001',
+                          code:
+                            source === 'NATIVE'
+                              ? 'PREMIUM_BILLED'
+                              : 'PAYROLL_APPROVED',
+                          day,
+                          currency: unit,
+                          amount: '100',
+                        },
+                      ],
+                    })
+                  }
+                >
+                  Download control template
+                </Button>
+                {actionButton(
+                  'Import source totals',
+                  'expectations',
+                  importFile,
+                  !file || !proof,
+                )}
+              </div>
             </>
           )}
         </Panel>
@@ -915,19 +962,33 @@ function WorkspacePage({
             <Input label="Currency" value={unit} change={setCurrency} />
           </Grid>
           {reconciliationQuery.error && (
-            <p role="alert" className="finance-form-error">{getApiErrorMessage(reconciliationQuery.error)}</p>
+            <Alert variant="destructive">
+              {getApiErrorMessage(reconciliationQuery.error)}
+            </Alert>
           )}
           {reconciliation && (
             <>
-              <p>
-                Expected {reconciliation.expectedCount} · {unit}{' '}
-                {formatMoney(reconciliation.expected)} &nbsp; Received{' '}
-                {reconciliation.receivedCount} · {unit}{' '}
-                {formatMoney(reconciliation.received)} &nbsp; Posted{' '}
-                {reconciliation.postedCount} · {unit}{' '}
-                {formatMoney(reconciliation.posted)} &nbsp; Exceptions{' '}
-                {reconciliation.exceptions}
-              </p>
+              <KeyValueGrid
+                columns={4}
+                items={[
+                  {
+                    label: 'Expected',
+                    value: `${unit} ${formatMoney(reconciliation.expected)}`,
+                    meta: `${reconciliation.expectedCount} records`,
+                  },
+                  {
+                    label: 'Received',
+                    value: `${unit} ${formatMoney(reconciliation.received)}`,
+                    meta: `${reconciliation.receivedCount} records`,
+                  },
+                  {
+                    label: 'Posted',
+                    value: `${unit} ${formatMoney(reconciliation.posted)}`,
+                    meta: `${reconciliation.postedCount} records`,
+                  },
+                  { label: 'Exceptions', value: reconciliation.exceptions },
+                ]}
+              />
               <DataTable
                 headers={[
                   'Reference',
@@ -958,7 +1019,7 @@ function WorkspacePage({
                     r.posted_currency,
                     r.journal_amount === null ? null : '-' + r.journal_amount,
                   ),
-                  r.status,
+                  status(r.status),
                   r.journal_id,
                 ])}
               />
@@ -980,10 +1041,14 @@ function WorkspacePage({
               r.claim_no,
               r.day,
               r.currency + ' ' + formatMoney(r.amount),
-              r.state ?? 'Awaiting recognition',
+              r.state ? (
+                status(r.state)
+              ) : (
+                <StatusBadge status="pending" label="Awaiting recognition" />
+              ),
               r.state === 'SUPERSEDED' ? null : (
                 <Link
-                  className="underline"
+                  className={linkClass}
                   to={
                     '/apps/finance/insurance-accounting?' +
                     new URLSearchParams({
@@ -1026,7 +1091,7 @@ function WorkspacePage({
             rows={workspace.channels.map((x) => [
               x.alias,
               x.purpose,
-              x.state,
+              status(x.state),
               x.configured ? 'Configured' : 'Awaiting configuration',
               decisions(x, 'channels'),
             ])}
@@ -1046,18 +1111,20 @@ function WorkspacePage({
                   change={setPurpose}
                 />
               </Grid>
-              {actionButton('Submit connection', 'channels', () => ({
-                alias,
-                purpose,
-              }))}
+              <div className="flex justify-end">
+                {actionButton('Submit connection', 'channels', () => ({
+                  alias,
+                  purpose,
+                }))}
+              </div>
             </>
           )}
-          <p>
+          <p className="text-sm text-slate-600">
             Connection aliases refer to company-bound deployment credentials.
             Direct bank transfers and mobile-money files remain available in{' '}
             <Link
               to={'/apps/finance/cash-bank?book=' + scope.bookId}
-              className="underline"
+              className="font-medium text-primary-700 underline-offset-4 hover:underline"
             >
               Cash and bank
             </Link>
@@ -1067,17 +1134,19 @@ function WorkspacePage({
       )}
       {view === 'monitor' && (
         <>
-          <MonitorFilters
-            key={String(unresolved) + '/' + search}
-            {...{ search, unresolved, filterMonitor }}
-          />
+          <Card className="p-4">
+            <MonitorFilters
+              key={String(unresolved) + '/' + search}
+              {...{ search, unresolved, filterMonitor }}
+            />
+          </Card>
           <Panel title="Import outcomes">
             {reviewNote}
             <DataTable
               headers={['Batch', 'Status', 'Attempts', 'Last error', 'Action']}
               rows={workspace.batches.map((x) => [
                 x.id,
-                x.state,
+                status(x.state),
                 x.attempts,
                 x.error,
                 review &&
@@ -1091,7 +1160,7 @@ function WorkspacePage({
               ])}
             />
             {permissions.includes('finance-events:read') && (
-              <Link className="underline" to="/apps/finance/events">
+              <Link className={linkClass} to="/apps/finance/events">
                 Open the operational event monitor
               </Link>
             )}
@@ -1112,10 +1181,10 @@ function WorkspacePage({
                 e.code + ' · ' + e.revision,
                 e.day,
                 e.currency + ' ' + formatMoney(e.total),
-                e.status,
+                status(e.status),
                 e.candidate_id && (
                   <Link
-                    className="underline"
+                    className={linkClass}
                     to={
                       '/apps/finance/general-ledger?view=' +
                       (e.journal_no ? 'ledger-activity' : 'approvals') +
@@ -1144,7 +1213,7 @@ function WorkspacePage({
               rows={workspace.collections.map((x) => [
                 x.provider_code,
                 x.provider_event_id,
-                x.status,
+                status(x.status),
                 x.processing_error ?? 'Processed',
                 review &&
                   (x.status === 'UNRESOLVED' ||
@@ -1170,13 +1239,13 @@ function WorkspacePage({
               ]}
               rows={workspace.crns.map((x) => [
                 <Link
-                  className="underline"
+                  className={linkClass}
                   to={'/apps/finance/invoices/' + x.invoice_id}
                 >
                   {x.invoice_no}
                 </Link>,
                 x.control_number,
-                x.status,
+                status(x.status),
                 x.attempts,
                 x.error,
               ])}

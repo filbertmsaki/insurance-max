@@ -80,10 +80,10 @@ export function TypeBadge({ kind }: { kind: RecordKind }) {
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4',
+        'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium leading-4',
         kind === 'fleet'
-          ? 'bg-[#E6ECFA] text-[#2A3D80]'
-          : 'bg-[#EEF0F4] text-[#4A5165]',
+          ? 'bg-primary-50 text-primary-700'
+          : 'bg-slate-100 text-slate-700',
       )}
     >
       {KIND_LABEL[kind]}
@@ -117,9 +117,9 @@ export function DateCell({ value }: { value: DateInput }) {
   const time = formatTime(value);
   return (
     <div className="min-w-0 leading-5">
-      <DateText value={value} className="block font-semibold text-[#1B1F2E]" />
+      <DateText value={value} className="block font-semibold text-slate-900" />
       {time ? (
-        <span className="block text-xs tabular-nums text-[#5B6275]">
+        <span className="block text-xs tabular-nums text-slate-600">
           {time}
         </span>
       ) : null}
@@ -141,7 +141,7 @@ export function CoverPeriodCell({
   return (
     <div className="min-w-0 leading-5">
       <span
-        className="block whitespace-nowrap font-semibold tabular-nums text-[#1B1F2E]"
+        className="block whitespace-nowrap font-semibold tabular-nums text-slate-900"
         title={`${formatFullDate(start)} – ${formatFullDate(end)}`}
       >
         <time dateTime={toIsoDate(start)}>{formatDate(start)}</time>
@@ -212,7 +212,7 @@ export function TiraBadge({
               onPointerLeave={(event) => {
                 if (event.pointerType === 'mouse') setOpen(false);
               }}
-              className="-m-1 inline-flex min-h-8 items-center rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C] max-md:min-h-11"
+              className="-m-1 inline-flex min-h-8 items-center rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 max-md:min-h-11"
             >
               {badge}
             </button>
@@ -223,16 +223,14 @@ export function TiraBadge({
             onClick={(event) => event.stopPropagation()}
             onOpenAutoFocus={(event) => event.preventDefault()}
           >
-            <p className="font-semibold text-[#B42318]">
-              TIRA submission failed
-            </p>
+            <p className="font-semibold text-danger">TIRA submission failed</p>
             {info.errorCode ? (
-              <p className="mt-1 text-xs text-[#5B6275]">
+              <p className="mt-1 text-xs text-slate-600">
                 Code <span className="font-mono">{info.errorCode}</span>
               </p>
             ) : null}
             {info.errorReason ? (
-              <p className="mt-1 text-[#1B1F2E]">{info.errorReason}</p>
+              <p className="mt-1 text-slate-900">{info.errorReason}</p>
             ) : null}
           </PopoverContent>
         </Popover>
@@ -255,11 +253,11 @@ export function TwoLineCell({
 }) {
   return (
     <div className={cn('min-w-0 leading-5', className)}>
-      <span className="block truncate font-semibold text-[#1B1F2E]">
+      <span className="block truncate font-semibold text-slate-900">
         {main}
       </span>
       {secondary ? (
-        <span className="block truncate text-xs text-[#5B6275]">
+        <span className="block truncate text-xs text-slate-600">
           {secondary}
         </span>
       ) : null}
@@ -272,7 +270,7 @@ export function PaymentBadge({ state }: { state: PaymentState }) {
   const tone: Tone =
     state === 'paid' ? 'success' : state === 'partial' ? 'warning' : 'danger';
   return (
-    <ToneBadge tone={tone} className="px-1.5 py-0 text-[11px] leading-4">
+    <ToneBadge tone={tone} className="px-1.5 py-0 leading-4">
       {state.toUpperCase()}
     </ToneBadge>
   );

@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm, useWatch } from 'react-hook-form';
@@ -13,7 +14,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import {
   Form,
@@ -140,7 +140,7 @@ export function RegisterPage() {
         <Card className="w-full max-w-md text-center">
           <CardContent className="pt-8 pb-8 space-y-4">
             <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto" />
-            <h2 className="text-xl font-semibold">Check your email</h2>
+            <PageHeader title="Check your email" className="mb-0" />
             <p className="text-slate-500 text-sm">
               Your account has been created. Use the verification link in your
               email if one is required for your environment.
@@ -166,9 +166,7 @@ export function RegisterPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle role="heading" aria-level={1}>
-              Create an account
-            </CardTitle>
+            <PageHeader title="Create an account" className="mb-0" />
             <CardDescription>
               Sign up for customer self-service, or enter a company slug to join
               an existing insurer workspace

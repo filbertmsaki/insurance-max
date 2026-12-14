@@ -1,4 +1,5 @@
 import { useWatch } from 'react-hook-form';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import {
   Table,
@@ -41,7 +42,7 @@ export function NonMotorPremiumStep({
   const money = (value: number) => formatMoney(value, currency || 'TZS');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <StepSection
         title="Insured risks"
         first
@@ -55,7 +56,7 @@ export function NonMotorPremiumStep({
           </button>
         }
       >
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="overflow-x-auto rounded-md border border-slate-200">
           <Table>
             <TableHeader>
               <TableRow>
@@ -100,7 +101,7 @@ export function NonMotorPremiumStep({
 
       {addons.some((addon) => addon.enabled) && (
         <StepSection title="Add-ons & extensions">
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
             {addons
               .filter((addon) => addon.enabled)
               .map((addon, index) => (
@@ -130,9 +131,9 @@ export function NonMotorPremiumStep({
           ).map(([label, value]) => (
             <div
               key={label}
-              className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"
+              className="rounded-md bg-slate-50 px-3 py-2.5"
             >
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-medium text-slate-500">
                 {label}
               </p>
               <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
@@ -142,17 +143,14 @@ export function NonMotorPremiumStep({
           ))}
         </div>
         {issues.length > 0 && (
-          <div
-            role="status"
-            className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-          >
-            <p className="font-medium">
-              Waiting for complete, current premiums.
-            </p>
-            {issues.map((issue, index) => (
-              <p key={index}>{issue}</p>
-            ))}
-          </div>
+          <Alert variant="warning" role="status" className="mt-4">
+            <AlertTitle>Waiting for complete, current premiums.</AlertTitle>
+            <AlertDescription>
+              {issues.map((issue, index) => (
+                <p key={index}>{issue}</p>
+              ))}
+            </AlertDescription>
+          </Alert>
         )}
       </StepSection>
     </div>

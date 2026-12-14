@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -42,6 +44,7 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { categoryAccessApi } from '@/modules/tenant/product-engine/api/category-access';
 import {
@@ -71,21 +74,13 @@ const grantSchema = z.object({
 });
 type GrantFormValues = z.infer<typeof grantSchema>;
 
-// ─── Access badge ─────────────────────────────────────────────────────────────
-
 function AccessStatusBadge({ status }: { status: AccessStatus }) {
   return status === 'ALLOW' ? (
-    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-      ALLOW
-    </Badge>
+    <StatusBadge status={status} tone="success" label="Allow" />
   ) : (
-    <Badge className="bg-red-100 text-red-700 border-red-200 hover:bg-red-100">
-      DENY
-    </Badge>
+    <StatusBadge status={status} tone="danger" label="Deny" />
   );
 }
-
-// ─── Access table ─────────────────────────────────────────────────────────────
 
 function AccessTable({
   records,
@@ -110,14 +105,14 @@ function AccessTable({
     );
 
   return (
-    <div className="rounded-lg border border-slate-200 overflow-hidden">
+    <Card className="overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-slate-50 hover:bg-slate-50">
+          <TableRow>
             <TableHead>Category</TableHead>
-            <TableHead>Can View</TableHead>
-            <TableHead>Can Create Policy</TableHead>
-            <TableHead>Access Status</TableHead>
+            <TableHead>Can view</TableHead>
+            <TableHead>Can create policy</TableHead>
+            <TableHead>Access</TableHead>
             {canManage && <TableHead className="w-12" />}
           </TableRow>
         </TableHeader>
@@ -126,7 +121,7 @@ function AccessTable({
             <TableRow>
               <TableCell
                 colSpan={canManage ? 5 : 4}
-                className="text-center py-8 text-slate-400 text-sm"
+                className="py-8 text-center text-sm text-slate-500"
               >
                 No access rules configured for this {entityName}.
               </TableCell>
@@ -139,20 +134,16 @@ function AccessTable({
                 </TableCell>
                 <TableCell>
                   {r.can_view ? (
-                    <Badge className="bg-green-50 text-green-600 border-green-200 text-xs hover:bg-green-50">
-                      Yes
-                    </Badge>
+                    <Badge variant="success">Yes</Badge>
                   ) : (
-                    <span className="text-slate-400 text-xs">No</span>
+                    <span className="text-sm text-slate-500">No</span>
                   )}
                 </TableCell>
                 <TableCell>
                   {r.can_create_policy ? (
-                    <Badge className="bg-green-50 text-green-600 border-green-200 text-xs hover:bg-green-50">
-                      Yes
-                    </Badge>
+                    <Badge variant="success">Yes</Badge>
                   ) : (
-                    <span className="text-slate-400 text-xs">No</span>
+                    <span className="text-sm text-slate-500">No</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -163,10 +154,11 @@ function AccessTable({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50"
+                      className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
                       onClick={() => onRevoke(r)}
+                      aria-label="Revoke access"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </TableCell>
                 )}
@@ -175,11 +167,9 @@ function AccessTable({
           )}
         </TableBody>
       </Table>
-    </div>
+    </Card>
   );
 }
-
-// ─── Grant dialog ─────────────────────────────────────────────────────────────
 
 function GrantDialog({
   open,
@@ -211,9 +201,9 @@ function GrantDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
+      <DialogContent side="right" size="md">
         <DialogHeader>
-          <DialogTitle>Grant Category Access</DialogTitle>
+          <DialogTitle>Grant category access</DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -248,7 +238,7 @@ function GrantDialog({
               name="access_status"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Access Status</FormLabel>
+                  <FormLabel>Access</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger>
@@ -256,8 +246,8 @@ function GrantDialog({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="ALLOW">ALLOW</SelectItem>
-                      <SelectItem value="DENY">DENY</SelectItem>
+                      <SelectItem value="ALLOW">Allow</SelectItem>
+                      <SelectItem value="DENY">Deny</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -275,7 +265,7 @@ function GrantDialog({
                       onCheckedChange={field.onChange}
                     />
                   </FormControl>
-                  <FormLabel className="!mt-0">Can View</FormLabel>
+                  <FormLabel className="!mt-0">Can view</FormLabel>
                 </FormItem>
               )}
             />
@@ -290,7 +280,7 @@ function GrantDialog({
                       onCheckedChange={field.onChange}
                     />
                   </FormControl>
-                  <FormLabel className="!mt-0">Can Create Policy</FormLabel>
+                  <FormLabel className="!mt-0">Can create policy</FormLabel>
                 </FormItem>
               )}
             />
@@ -303,7 +293,7 @@ function GrantDialog({
                 Cancel
               </Button>
               <Button type="submit" disabled={loading}>
-                Grant Access
+                Grant access
               </Button>
             </DialogFooter>
           </form>
@@ -312,8 +302,6 @@ function GrantDialog({
     </Dialog>
   );
 }
-
-// ─── Branch tab ───────────────────────────────────────────────────────────────
 
 function BranchTab({
   canManage,
@@ -338,14 +326,14 @@ function BranchTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end gap-3">
-        <div className="space-y-1 flex-1">
-          <p className="text-xs font-medium text-slate-500">Select Branch</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full space-y-1.5 sm:w-72">
+          <Label htmlFor="category-access-branch">Branch</Label>
           <Select
             value={selectedId || 'none'}
             onValueChange={(v) => setSelectedId(v === 'none' ? '' : v)}
           >
-            <SelectTrigger className="h-9 w-64">
+            <SelectTrigger id="category-access-branch">
               <SelectValue placeholder="Choose a branch…" />
             </SelectTrigger>
             <SelectContent>
@@ -359,8 +347,8 @@ function BranchTab({
           </Select>
         </div>
         {canManage && selectedId && (
-          <Button size="sm" onClick={() => setGrantOpen(true)}>
-            <Plus className="mr-2 h-3.5 w-3.5" /> Grant Access
+          <Button onClick={() => setGrantOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Grant access
           </Button>
         )}
       </div>
@@ -392,7 +380,7 @@ function BranchTab({
         onOpenChange={(o) => {
           if (!o) setRevokeItem(null);
         }}
-        title="Revoke Access"
+        title="Revoke access?"
         description="Revoke this category access for the branch?"
         confirmLabel="Revoke"
         loading={revokeMutation.isPending}
@@ -407,8 +395,6 @@ function BranchTab({
     </div>
   );
 }
-
-// ─── Department tab ───────────────────────────────────────────────────────────
 
 function DepartmentTab({
   canManage,
@@ -429,16 +415,14 @@ function DepartmentTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end gap-3">
-        <div className="space-y-1 flex-1">
-          <p className="text-xs font-medium text-slate-500">
-            Select Department
-          </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full space-y-1.5 sm:w-72">
+          <Label htmlFor="category-access-department">Department</Label>
           <Select
             value={selectedId || 'none'}
             onValueChange={(v) => setSelectedId(v === 'none' ? '' : v)}
           >
-            <SelectTrigger className="h-9 w-64">
+            <SelectTrigger id="category-access-department">
               <SelectValue placeholder="Choose a department…" />
             </SelectTrigger>
             <SelectContent>
@@ -452,8 +436,8 @@ function DepartmentTab({
           </Select>
         </div>
         {canManage && selectedId && (
-          <Button size="sm" onClick={() => setGrantOpen(true)}>
-            <Plus className="mr-2 h-3.5 w-3.5" /> Grant Access
+          <Button onClick={() => setGrantOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Grant access
           </Button>
         )}
       </div>
@@ -485,7 +469,7 @@ function DepartmentTab({
         onOpenChange={(o) => {
           if (!o) setRevokeItem(null);
         }}
-        title="Revoke Access"
+        title="Revoke access?"
         description="Revoke this category access for the department?"
         confirmLabel="Revoke"
         loading={revokeMutation.isPending}
@@ -500,8 +484,6 @@ function DepartmentTab({
     </div>
   );
 }
-
-// ─── User tab ─────────────────────────────────────────────────────────────────
 
 function UserTab({
   canManage,
@@ -522,13 +504,13 @@ function UserTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end gap-3">
-        <div className="space-y-1">
-          <label htmlFor="category-lookup-user" className="text-xs font-medium text-slate-500">Company User ID</label>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full space-y-1.5 sm:w-auto">
+          <Label htmlFor="category-lookup-user">Company user ID</Label>
           <div className="flex gap-2">
             <Input
               id="category-lookup-user"
-              className="w-72"
+              className="sm:w-72"
               placeholder="Enter company user ID…"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
@@ -538,8 +520,6 @@ function UserTab({
             />
             <Button
               variant="outline"
-              size="sm"
-              className="h-9"
               onClick={() => setCompanyUserId(inputValue.trim())}
             >
               Load
@@ -547,8 +527,8 @@ function UserTab({
           </div>
         </div>
         {canManage && companyUserId && (
-          <Button size="sm" onClick={() => setGrantOpen(true)}>
-            <Plus className="mr-2 h-3.5 w-3.5" /> Grant Access
+          <Button onClick={() => setGrantOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Grant access
           </Button>
         )}
       </div>
@@ -580,7 +560,7 @@ function UserTab({
         onOpenChange={(o) => {
           if (!o) setRevokeItem(null);
         }}
-        title="Revoke Access"
+        title="Revoke access?"
         description="Revoke this category access for the user?"
         confirmLabel="Revoke"
         loading={revokeMutation.isPending}
@@ -595,8 +575,6 @@ function UserTab({
     </div>
   );
 }
-
-// ─── Resolve Panel ────────────────────────────────────────────────────────────
 
 function ResolvePanel({
   categories,
@@ -629,37 +607,40 @@ function ResolvePanel({
   }
 
   return (
-    <div className="border border-slate-200 rounded-lg overflow-hidden">
+    <Card>
       <button
-        className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+        type="button"
+        className="flex w-full items-center justify-between rounded-lg px-5 py-3.5 text-left text-[15px] font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
       >
-        Resolve Access
+        Resolve access
         {open ? (
-          <ChevronUp className="h-4 w-4" />
+          <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
         ) : (
-          <ChevronDown className="h-4 w-4" />
+          <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
         )}
       </button>
       {open && (
-        <div className="px-4 pb-4 space-y-3 border-t border-slate-100">
-          <div className="grid grid-cols-2 gap-3 pt-3">
-            <div className="space-y-1">
-              <label htmlFor="category-resolve-user" className="text-xs font-medium text-slate-600">
-                Company User ID *
-              </label>
-              <Input id="category-resolve-user" required
+        <CardContent className="space-y-4 border-t border-slate-200 p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="category-resolve-user" required>
+                Company user ID
+              </Label>
+              <Input
+                id="category-resolve-user"
+                required
                 value={form.company_user_id}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, company_user_id: e.target.value }))
                 }
               />
             </div>
-            <div className="space-y-1">
-              <label htmlFor="category-resolve-category" className="text-xs font-medium text-slate-600">
-                Category
-              </label>
-              <NativeSelect id="category-resolve-category"
+            <div className="space-y-1.5">
+              <Label htmlFor="category-resolve-category">Category</Label>
+              <NativeSelect
+                id="category-resolve-category"
                 value={form.category_id}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, category_id: e.target.value }))
@@ -673,22 +654,24 @@ function ResolvePanel({
                 ))}
               </NativeSelect>
             </div>
-            <div className="space-y-1">
-              <label htmlFor="category-resolve-branch" className="text-xs font-medium text-slate-600">
+            <div className="space-y-1.5">
+              <Label htmlFor="category-resolve-branch">
                 Branch ID (optional)
-              </label>
-              <Input id="category-resolve-branch"
+              </Label>
+              <Input
+                id="category-resolve-branch"
                 value={form.branch_id}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, branch_id: e.target.value }))
                 }
               />
             </div>
-            <div className="space-y-1">
-              <label htmlFor="category-resolve-department" className="text-xs font-medium text-slate-600">
+            <div className="space-y-1.5">
+              <Label htmlFor="category-resolve-department">
                 Department ID (optional)
-              </label>
-              <Input id="category-resolve-department"
+              </Label>
+              <Input
+                id="category-resolve-department"
                 value={form.department_id}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, department_id: e.target.value }))
@@ -696,25 +679,19 @@ function ResolvePanel({
               />
             </div>
           </div>
-          <Button
-            size="sm"
-            onClick={resolve}
-            disabled={loading || !form.company_user_id}
-          >
+          <Button onClick={resolve} disabled={loading || !form.company_user_id}>
             {loading ? 'Resolving…' : 'Resolve'}
           </Button>
           {result ? (
-            <pre className="text-xs bg-slate-800 text-green-300 p-3 rounded overflow-x-auto">
+            <pre className="overflow-x-auto rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800">
               {JSON.stringify(result, null, 2)}
             </pre>
           ) : null}
-        </div>
+        </CardContent>
       )}
-    </div>
+    </Card>
   );
 }
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function CategoryAccessPage() {
   const { hasPermission } = useAuthStore();
@@ -722,25 +699,22 @@ export function CategoryAccessPage() {
   const { data: categories = [] } = useAllActiveCategories();
 
   return (
-    <div className="p-6 space-y-6">
-      <PageHeader
-        title="Category Access Control"
-        description="Grant or restrict insurance category access for branches, departments, and users"
-      />
+    <div className="space-y-5">
+      <PageHeader title="Category access" />
 
       <Tabs defaultValue="branch">
         <TabsList>
-          <TabsTrigger value="branch">Branch Access</TabsTrigger>
-          <TabsTrigger value="department">Department Access</TabsTrigger>
-          <TabsTrigger value="user">User Access</TabsTrigger>
+          <TabsTrigger value="branch">Branches</TabsTrigger>
+          <TabsTrigger value="department">Departments</TabsTrigger>
+          <TabsTrigger value="user">Users</TabsTrigger>
         </TabsList>
-        <TabsContent value="branch" className="mt-6">
+        <TabsContent value="branch" className="mt-4">
           <BranchTab canManage={canManage} categories={categories} />
         </TabsContent>
-        <TabsContent value="department" className="mt-6">
+        <TabsContent value="department" className="mt-4">
           <DepartmentTab canManage={canManage} categories={categories} />
         </TabsContent>
-        <TabsContent value="user" className="mt-6">
+        <TabsContent value="user" className="mt-4">
           <UserTab canManage={canManage} categories={categories} />
         </TabsContent>
       </Tabs>

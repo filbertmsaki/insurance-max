@@ -73,10 +73,18 @@ function formatDate(value?: string | null) {
 
 function statusVariant(status?: string | null) {
   const normalized = status?.toUpperCase();
-  if (['ACTIVE', 'PAID', 'PUBLISHED', 'INVOICED', 'CLOSED'].includes(normalized ?? '')) {
+  if (
+    ['ACTIVE', 'PAID', 'PUBLISHED', 'INVOICED', 'CLOSED'].includes(
+      normalized ?? '',
+    )
+  ) {
     return 'success' as const;
   }
-  if (['OVERDUE', 'SUSPENDED', 'VOID', 'CANCELLED', 'FAILED'].includes(normalized ?? '')) {
+  if (
+    ['OVERDUE', 'SUSPENDED', 'VOID', 'CANCELLED', 'FAILED'].includes(
+      normalized ?? '',
+    )
+  ) {
     return 'danger' as const;
   }
   if (['DRAFT', 'OPEN', 'TRIALING', 'PENDING'].includes(normalized ?? '')) {
@@ -85,7 +93,10 @@ function statusVariant(status?: string | null) {
   return 'muted' as const;
 }
 
-function money(value: string | number | null | undefined, currency?: string | null) {
+function money(
+  value: string | number | null | undefined,
+  currency?: string | null,
+) {
   return formatMoney(value ?? 0, currency ?? undefined);
 }
 
@@ -145,7 +156,8 @@ export function SaasBillingPage() {
   });
   const invoicesTable = useServerTable<SaasInvoice, StatusFilterKey>({
     queryKey: ['platform', 'saas', 'invoices'],
-    fetcher: (params, signal) => saasBillingApi.listInvoicesPage(params, signal),
+    fetcher: (params, signal) =>
+      saasBillingApi.listInvoicesPage(params, signal),
     filterKeys: STATUS_FILTER_KEYS,
     defaultSortBy: 'created_at',
     enabled: tab === 'invoices',
@@ -170,7 +182,8 @@ export function SaasBillingPage() {
   });
   const adjustmentsQuery = useQuery({
     queryKey: ['platform', 'saas', 'adjustments', dialog.invoice?.id],
-    queryFn: () => saasBillingApi.listInvoiceAdjustments(dialog.invoice?.id ?? ''),
+    queryFn: () =>
+      saasBillingApi.listInvoiceAdjustments(dialog.invoice?.id ?? ''),
     enabled: Boolean(dialog.invoice?.id),
   });
 
@@ -238,7 +251,8 @@ export function SaasBillingPage() {
   });
 
   const voidMutation = useMutation({
-    mutationFn: () => saasBillingApi.voidInvoice(dialog.invoice?.id ?? '', voidReason),
+    mutationFn: () =>
+      saasBillingApi.voidInvoice(dialog.invoice?.id ?? '', voidReason),
     onSuccess: () => {
       setDialog(emptyDialog);
       setVoidReason('');
@@ -286,7 +300,9 @@ export function SaasBillingPage() {
       key: 'invoice_no',
       header: 'Invoice',
       sortable: true,
-      cell: (invoice) => <span className="font-medium">{invoice.invoice_no}</span>,
+      cell: (invoice) => (
+        <span className="font-medium">{invoice.invoice_no}</span>
+      ),
     },
     {
       key: 'status',
@@ -496,7 +512,6 @@ export function SaasBillingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Platform"
         title="SaaS Billing"
         description="Run platform billing, review subscriptions, issue invoices, and manage owner-controlled invoice adjustments."
         action={
@@ -560,72 +575,54 @@ export function SaasBillingPage() {
         </TabsList>
 
         <TabsContent value="invoices">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Invoices</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                {...invoicesTable.tableProps}
-                columns={invoiceColumns}
-                searchPlaceholder="Search invoices…"
-                filters={tableFilters(invoicesTable.state.filters, [
-                  {
-                    key: 'status',
-                    label: 'Status',
-                    options: INVOICE_STATUS_OPTIONS,
-                  },
-                ])}
-                emptyMessage="No records found"
-              />
-            </CardContent>
-          </Card>
+          <DataTable
+            title="Invoices"
+            {...invoicesTable.tableProps}
+            columns={invoiceColumns}
+            searchPlaceholder="Search invoices…"
+            filters={tableFilters(invoicesTable.state.filters, [
+              {
+                key: 'status',
+                label: 'Status',
+                options: INVOICE_STATUS_OPTIONS,
+              },
+            ])}
+            emptyMessage="No records found"
+          />
         </TabsContent>
 
         <TabsContent value="cycles">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Billing Cycles</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                {...cyclesTable.tableProps}
-                columns={cycleColumns}
-                searchPlaceholder="Search cycles…"
-                filters={tableFilters(cyclesTable.state.filters, [
-                  {
-                    key: 'status',
-                    label: 'Status',
-                    options: CYCLE_STATUS_OPTIONS,
-                  },
-                ])}
-                emptyMessage="No records found"
-              />
-            </CardContent>
-          </Card>
+          <DataTable
+            title="Billing Cycles"
+            {...cyclesTable.tableProps}
+            columns={cycleColumns}
+            searchPlaceholder="Search cycles…"
+            filters={tableFilters(cyclesTable.state.filters, [
+              {
+                key: 'status',
+                label: 'Status',
+                options: CYCLE_STATUS_OPTIONS,
+              },
+            ])}
+            emptyMessage="No records found"
+          />
         </TabsContent>
 
         <TabsContent value="subscriptions">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Subscriptions</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                {...subscriptionsTable.tableProps}
-                columns={subscriptionColumns}
-                searchPlaceholder="Search subscriptions…"
-                filters={tableFilters(subscriptionsTable.state.filters, [
-                  {
-                    key: 'status',
-                    label: 'Status',
-                    options: SUBSCRIPTION_STATUS_OPTIONS,
-                  },
-                ])}
-                emptyMessage="No records found"
-              />
-            </CardContent>
-          </Card>
+          <DataTable
+            title="Subscriptions"
+            {...subscriptionsTable.tableProps}
+            columns={subscriptionColumns}
+            searchPlaceholder="Search subscriptions…"
+            filters={tableFilters(subscriptionsTable.state.filters, [
+              {
+                key: 'status',
+                label: 'Status',
+                options: SUBSCRIPTION_STATUS_OPTIONS,
+              },
+            ])}
+            emptyMessage="No records found"
+          />
         </TabsContent>
 
         <TabsContent value="plans">
@@ -650,7 +647,9 @@ export function SaasBillingPage() {
                     <TableRow key={plan.id}>
                       <TableCell>
                         <div className="font-medium">{plan.name}</div>
-                        <div className="text-xs text-slate-500">{plan.code}</div>
+                        <div className="text-xs text-slate-500">
+                          {plan.code}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <Badge variant={statusVariant(plan.status)}>
@@ -658,7 +657,9 @@ export function SaasBillingPage() {
                         </Badge>
                       </TableCell>
                       <TableCell>{plan.billing_interval}</TableCell>
-                      <TableCell>{money(plan.base_price, plan.currency)}</TableCell>
+                      <TableCell>
+                        {money(plan.base_price, plan.currency)}
+                      </TableCell>
                       <TableCell>{plan.trial_days} days</TableCell>
                       <TableCell>
                         v{formatNumber(plan.current_version_number, 0)}
@@ -673,7 +674,10 @@ export function SaasBillingPage() {
         </TabsContent>
       </Tabs>
 
-      <Dialog open={Boolean(dialog.mode)} onOpenChange={(open) => !open && setDialog(emptyDialog)}>
+      <Dialog
+        open={Boolean(dialog.mode)}
+        onOpenChange={(open) => !open && setDialog(emptyDialog)}
+      >
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>
@@ -753,7 +757,10 @@ export function SaasBillingPage() {
                   onValueChange={(value) =>
                     setAdjustmentForm((current) => ({
                       ...current,
-                      adjustment_type: value as 'CREDIT' | 'DEBIT' | 'WRITE_OFF',
+                      adjustment_type: value as
+                        | 'CREDIT'
+                        | 'DEBIT'
+                        | 'WRITE_OFF',
                     }))
                   }
                 >
@@ -844,8 +851,12 @@ function MetricCard({
   return (
     <Card>
       <CardContent className="py-4">
-        <div className="text-xs font-medium uppercase text-slate-500">{label}</div>
-        <div className="mt-2 text-2xl font-semibold text-slate-800">{value}</div>
+        <div className="text-xs font-medium uppercase text-slate-500">
+          {label}
+        </div>
+        <div className="mt-2 text-2xl font-semibold text-slate-800">
+          {value}
+        </div>
       </CardContent>
     </Card>
   );
@@ -885,13 +896,7 @@ function AdjustmentRow({
   );
 }
 
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-2">
       <Label>{label}</Label>
@@ -903,7 +908,10 @@ function Field({
 function EmptyRow({ colSpan }: { colSpan: number }) {
   return (
     <TableRow>
-      <TableCell colSpan={colSpan} className="py-8 text-center text-sm text-slate-500">
+      <TableCell
+        colSpan={colSpan}
+        className="py-8 text-center text-sm text-slate-500"
+      >
         No records found
       </TableCell>
     </TableRow>

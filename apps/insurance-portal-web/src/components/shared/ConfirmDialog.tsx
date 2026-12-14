@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { buttonVariants } from '@/components/ui/button';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -44,7 +45,7 @@ export function ConfirmDialog({
             disabled={loading}
             className={
               variant === 'destructive'
-                ? 'bg-red-600 hover:bg-red-700'
+                ? buttonVariants({ variant: 'destructive' })
                 : undefined
             }
           >

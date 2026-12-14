@@ -22,10 +22,9 @@ export function CustomersPage() {
   const [restoreItem, setRestoreItem] = useState<CustomerRecord | null>(null);
 
   return (
-    <div>
+    <>
       <CustomersTable
         title="Customers"
-        description="Manage your company customer database"
         breadcrumb={[
           { label: 'Motor Insurance', href: '/apps/motor' },
           { label: 'Customers' },
@@ -54,9 +53,9 @@ export function CustomersPage() {
       <ConfirmDialog
         open={!!deleteItem}
         onOpenChange={(open) => !open && setDeleteItem(null)}
-        title="Delete Customer"
-        description="This will soft-delete the customer record."
-        confirmLabel="Delete Customer"
+        title="Delete customer?"
+        description="The customer record will be removed from the active list. It can be restored later."
+        confirmLabel="Delete customer"
         loading={deleteMutation.isPending}
         onConfirm={() => {
           if (deleteItem) {
@@ -70,9 +69,10 @@ export function CustomersPage() {
       <ConfirmDialog
         open={!!restoreItem}
         onOpenChange={(open) => !open && setRestoreItem(null)}
-        title="Restore Customer"
-        description="This will restore the customer record and make it active again."
-        confirmLabel="Restore Customer"
+        variant="default"
+        title="Restore customer?"
+        description="The customer will become active again."
+        confirmLabel="Restore customer"
         loading={restoreMutation.isPending}
         onConfirm={() => {
           if (restoreItem) {
@@ -82,6 +82,6 @@ export function CustomersPage() {
           }
         }}
       />
-    </div>
+    </>
   );
 }

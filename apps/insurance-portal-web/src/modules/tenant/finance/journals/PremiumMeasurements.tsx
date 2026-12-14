@@ -1,3 +1,12 @@
+import {
+  Table,
+  TableCaption,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -76,13 +85,17 @@ export function PremiumMeasurements({
         <Field label="Invoice number or ID" value={lookup} change={setLookup} />
         <Button>Find memoranda</Button>
       </form>
-      {memos.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(memos.error)}</p>}
+      {memos.isError && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(memos.error)}
+        </p>
+      )}
       {memos.data && (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <caption>Latest premium billing memoranda</caption>
-            <thead>
-              <tr>
+          <Table className="w-full text-left text-sm">
+            <TableCaption>Latest premium billing memoranda</TableCaption>
+            <TableHeader>
+              <TableRow>
                 {[
                   'Date',
                   'Invoice',
@@ -91,31 +104,31 @@ export function PremiumMeasurements({
                   'Memorandum ID and hash',
                   'Measurement movements',
                 ].map((h) => (
-                  <th scope="col" key={h}>
+                  <TableHead scope="col" key={h}>
                     {h}
-                  </th>
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {memos.data.map((m) => (
-                <tr key={m.id}>
-                  <td>{m.date}</td>
-                  <td>{m.reference}</td>
-                  <td>{m.event}</td>
-                  <td>
+                <TableRow key={m.id}>
+                  <TableCell>{m.date}</TableCell>
+                  <TableCell>{m.reference}</TableCell>
+                  <TableCell>{m.event}</TableCell>
+                  <TableCell>
                     {m.amount} {m.currency}
-                  </td>
-                  <td className="break-all">
+                  </TableCell>
+                  <TableCell className="break-all">
                     {m.id}
                     <br />
                     {m.hash}
-                  </td>
-                  <td>{m.movements}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell>{m.movements}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {!memos.data.length && (
             <p>No premium memoranda match this book and invoice.</p>
           )}
@@ -151,7 +164,11 @@ export function PremiumMeasurements({
           </Button>
         </form>
       )}
-      {submit.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(submit.error)}</p>}
+      {submit.isError && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(submit.error)}
+        </p>
+      )}
       {submit.isSuccess && (
         <p role="status">
           {submit.data.state === 'NO_MOVEMENT'

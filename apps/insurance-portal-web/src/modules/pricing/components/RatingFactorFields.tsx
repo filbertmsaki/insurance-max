@@ -162,7 +162,7 @@ export function RatingFactorFields({
               {requiredFactor.is_required ? (
                 <span className="ml-0.5 text-red-500">*</span>
               ) : null}
-              <span className="ml-1 font-mono text-[10px] text-slate-400">
+              <span className="ml-1 font-mono text-xs text-slate-400">
                 ({requiredFactor.factor.code})
               </span>
             </label>

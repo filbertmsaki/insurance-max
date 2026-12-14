@@ -135,7 +135,7 @@ export function UserCreateWizard({ options }: { options: UserAccessOptions }) {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <QuotationJourneyProgress
         steps={steps.map((id) => ({ id, ...STEP_META[id] }))}
         currentStep={current}

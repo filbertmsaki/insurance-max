@@ -1,3 +1,11 @@
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { allowsAddons } from '../utils/addonVisibility';
 import { WizardSectionTitle } from '@/modules/tenant/quotations/wizard/components/WizardSectionTitle';
 import {
@@ -409,59 +417,65 @@ function FleetVehicleEditor({
   return (
     <div className="space-y-6">
       <div className="space-y-4">
-        {!hideVehicleLookup && <>
-        <WizardSectionTitle className="text-sm font-semibold text-slate-900">
-          Find or select a vehicle
-        </WizardSectionTitle>
-        <VehicleLookup
-          initialCategory={item.motor_dtl.motor_category}
-          onFound={(details) => {
-            const current = form.getValues(`fleet.items.${index}.motor_dtl`);
-            const same = details.chassis_no
-              ? current.chassis_number === details.chassis_no
-              : current.registration_number === details.registration_no;
-            form.setValue(
-              `fleet.items.${index}.motor_dtl`,
-              {
-                ...(same ? current : createEmptyFleetItemRow().motor_dtl),
-                ...toFleetMotorDetails(details),
-              },
-              { shouldDirty: true, shouldValidate: true },
-            );
-            setVehicleRevision((value) => value + 1);
-          }}
-        />
-        {vehicleOptions.length > 0 && (
-          <div className="space-y-1">
-            <Label htmlFor={`fleet-saved-vehicle-${index}`}>
-              Use a saved vehicle
-            </Label>
-            <Select
-              onValueChange={(vehicleId) => {
-                const vehicle = vehicleOptions.find(
-                  (item) => item.id === vehicleId,
+        {!hideVehicleLookup && (
+          <>
+            <WizardSectionTitle className="text-sm font-semibold text-slate-900">
+              Find or select a vehicle
+            </WizardSectionTitle>
+            <VehicleLookup
+              initialCategory={item.motor_dtl.motor_category}
+              onFound={(details) => {
+                const current = form.getValues(
+                  `fleet.items.${index}.motor_dtl`,
                 );
-                if (vehicle) {
-                  fillFromExistingVehicle(vehicle);
-                  setVehicleRevision((value) => value + 1);
-                }
+                const same = details.chassis_no
+                  ? current.chassis_number === details.chassis_no
+                  : current.registration_number === details.registration_no;
+                form.setValue(
+                  `fleet.items.${index}.motor_dtl`,
+                  {
+                    ...(same ? current : createEmptyFleetItemRow().motor_dtl),
+                    ...toFleetMotorDetails(details),
+                  },
+                  { shouldDirty: true, shouldValidate: true },
+                );
+                setVehicleRevision((value) => value + 1);
               }}
-            >
-              <SelectTrigger id={`fleet-saved-vehicle-${index}`}>
-                <SelectValue placeholder="Select vehicle" />
-              </SelectTrigger>
-              <SelectContent>
-                {vehicleOptions.map((vehicle) => (
-                  <SelectItem key={vehicle.id} value={vehicle.id}>
-                    {vehicle.registration_no || vehicle.chassis_no || 'Vehicle'}{' '}
-                    · {vehicle.make} {vehicle.model}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+            />
+            {vehicleOptions.length > 0 && (
+              <div className="space-y-1">
+                <Label htmlFor={`fleet-saved-vehicle-${index}`}>
+                  Use a saved vehicle
+                </Label>
+                <Select
+                  onValueChange={(vehicleId) => {
+                    const vehicle = vehicleOptions.find(
+                      (item) => item.id === vehicleId,
+                    );
+                    if (vehicle) {
+                      fillFromExistingVehicle(vehicle);
+                      setVehicleRevision((value) => value + 1);
+                    }
+                  }}
+                >
+                  <SelectTrigger id={`fleet-saved-vehicle-${index}`}>
+                    <SelectValue placeholder="Select vehicle" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {vehicleOptions.map((vehicle) => (
+                      <SelectItem key={vehicle.id} value={vehicle.id}>
+                        {vehicle.registration_no ||
+                          vehicle.chassis_no ||
+                          'Vehicle'}{' '}
+                        · {vehicle.make} {vehicle.model}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </>
         )}
-        </>}
         {renderVehicleDetails ? (
           <div key={vehicleRevision}>
             {renderVehicleDetails(index, vehicleRevision)}
@@ -631,7 +645,7 @@ function FleetVehicleEditor({
 
           {visibleRequiredFactors.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-medium text-slate-500">
                 Underwriting Details
               </p>
               <RatingFactorFields
@@ -889,30 +903,40 @@ function FleetVehicleTable({
       )}
       {/* Tablet and desktop */}
       <div className="hidden overflow-x-auto rounded-lg border border-slate-200 md:block">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs text-slate-500">
-            <tr>
-              <th className="px-3 py-2 font-medium">#</th>
-              <th className="px-3 py-2 font-medium">Registration</th>
-              <th className="px-3 py-2 font-medium">Make / model</th>
-              <th className="px-3 py-2 font-medium">Year</th>
-              <th className="px-3 py-2 text-right font-medium">Sum insured</th>
-              <th className="px-3 py-2 text-right font-medium">Premium</th>
-              <th className="px-3 py-2 font-medium">Status</th>
-              <th className="px-3 py-2">
+        <Table className="w-full text-sm">
+          <TableHeader className="bg-slate-50 text-left text-xs text-slate-500">
+            <TableRow>
+              <TableHead className="px-3 py-2 font-medium">#</TableHead>
+              <TableHead className="px-3 py-2 font-medium">
+                Registration
+              </TableHead>
+              <TableHead className="px-3 py-2 font-medium">
+                Make / model
+              </TableHead>
+              <TableHead className="px-3 py-2 font-medium">Year</TableHead>
+              <TableHead className="px-3 py-2 text-right font-medium">
+                Sum insured
+              </TableHead>
+              <TableHead className="px-3 py-2 text-right font-medium">
+                Premium
+              </TableHead>
+              <TableHead className="px-3 py-2 font-medium">Status</TableHead>
+              <TableHead className="px-3 py-2">
                 <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="divide-y divide-slate-100">
             {visibleRows.map(({ key, index, item }) => {
               const motor = item.motor_dtl;
               const summary = summarizeFleetItem(item);
               const message = lookupMessages[item.risks_covered[0]?.client_ref];
               return (
-                <tr key={key}>
-                  <td className="px-3 py-2 text-slate-500">{index + 1}</td>
-                  <td className="px-3 py-2">
+                <TableRow key={key}>
+                  <TableCell className="px-3 py-2 text-slate-500">
+                    {index + 1}
+                  </TableCell>
+                  <TableCell className="px-3 py-2">
                     <p className="font-medium text-slate-900">
                       {motor.registration_number || motor.chassis_number || '—'}
                     </p>
@@ -921,28 +945,28 @@ function FleetVehicleTable({
                         {message}
                       </p>
                     )}
-                  </td>
-                  <td className="px-3 py-2 text-slate-700">
+                  </TableCell>
+                  <TableCell className="px-3 py-2 text-slate-700">
                     {[motor.make, motor.model].filter(Boolean).join(' ') || '—'}
-                  </td>
-                  <td className="px-3 py-2 text-slate-700">
+                  </TableCell>
+                  <TableCell className="px-3 py-2 text-slate-700">
                     {motor.year_of_manufacture || '—'}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
+                  </TableCell>
+                  <TableCell className="px-3 py-2 text-right tabular-nums">
                     {formatMoney(summary.sumInsured, currency)}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
+                  </TableCell>
+                  <TableCell className="px-3 py-2 text-right tabular-nums">
                     {formatMoney(summary.premium, currency)}
-                  </td>
-                  <td className="px-3 py-2">
+                  </TableCell>
+                  <TableCell className="px-3 py-2">
                     <FleetVehicleStatus issueCount={summary.issueCount} />
-                  </td>
-                  <td className="px-3 py-2">{actions(index)}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="px-3 py-2">{actions(index)}</TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
 
       {/* Mobile */}
@@ -2043,13 +2067,26 @@ export function MotorFleetDetailsStep({
     // The schema checks fleet items in a root-level refinement, which Zod
     // skips while another step has invalid fields, so re-check here too.
     const issues = getVehicleIssues(form.getValues(path));
-    const normalizeIdentifier = (value: string) => value.trim().toUpperCase().replace(/[\s-]/g, '');
+    const normalizeIdentifier = (value: string) =>
+      value.trim().toUpperCase().replace(/[\s-]/g, '');
     const current = form.getValues(path).motor_dtl;
-    const others = form.getValues('fleet.items').filter((_, index) => index !== editingVehicle.index);
-    for (const [key, label] of [['registration_number', 'Registration number'], ['chassis_number', 'Vehicle chassis number']] as const) {
+    const others = form
+      .getValues('fleet.items')
+      .filter((_, index) => index !== editingVehicle.index);
+    for (const [key, label] of [
+      ['registration_number', 'Registration number'],
+      ['chassis_number', 'Vehicle chassis number'],
+    ] as const) {
       const identifier = normalizeIdentifier(current[key]);
-      if (identifier && others.some((other) => normalizeIdentifier(other.motor_dtl[key]) === identifier)) {
-        issues.push(`${label} is already used by another vehicle in this fleet`);
+      if (
+        identifier &&
+        others.some(
+          (other) => normalizeIdentifier(other.motor_dtl[key]) === identifier,
+        )
+      ) {
+        issues.push(
+          `${label} is already used by another vehicle in this fleet`,
+        );
       }
     }
     if (fieldsValid && issues.length === 0) {
@@ -2081,7 +2118,11 @@ export function MotorFleetDetailsStep({
             onDuplicateVehicle(index);
             setVehicleErrors([]);
             setShowVehicleValidationErrors(false);
-            setEditingVehicle({ index: index + 1, isNew: true, snapshot: null });
+            setEditingVehicle({
+              index: index + 1,
+              isNew: true,
+              snapshot: null,
+            });
           },
           removeVehicle: onRemoveVehicle,
         })
@@ -2150,7 +2191,7 @@ export function MotorFleetDetailsStep({
             </div>
           )}
           {showEmptyState ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-8 text-center sm:px-8">
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 px-4 py-8 text-center sm:px-8">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-primary shadow-sm ring-1 ring-slate-200">
                 <Truck className="h-6 w-6" aria-hidden="true" />
               </div>
@@ -2226,22 +2267,26 @@ export function MotorFleetDetailsStep({
         onOpenChange={(open) => {
           if (!open) cancelVehicleDialog();
         }}
-        title={<>{dialogTitle}
-              {editingVehicle &&
-              (form.getValues(
-                `fleet.items.${editingVehicle.index}.motor_dtl.registration_number`,
-              ) ||
-                form.getValues(
-                  `fleet.items.${editingVehicle.index}.motor_dtl.chassis_number`,
-                ))
-                ? ' · ' +
-                  (form.getValues(
-                    `fleet.items.${editingVehicle!.index}.motor_dtl.registration_number`,
-                  ) ||
-                    form.getValues(
-                      `fleet.items.${editingVehicle!.index}.motor_dtl.chassis_number`,
-                    ))
-                : ''}</>}
+        title={
+          <>
+            {dialogTitle}
+            {editingVehicle &&
+            (form.getValues(
+              `fleet.items.${editingVehicle.index}.motor_dtl.registration_number`,
+            ) ||
+              form.getValues(
+                `fleet.items.${editingVehicle.index}.motor_dtl.chassis_number`,
+              ))
+              ? ' · ' +
+                (form.getValues(
+                  `fleet.items.${editingVehicle!.index}.motor_dtl.registration_number`,
+                ) ||
+                  form.getValues(
+                    `fleet.items.${editingVehicle!.index}.motor_dtl.chassis_number`,
+                  ))
+              : ''}
+          </>
+        }
         bodyId="fleet-vehicle-editor"
         errors={vehicleErrors}
         onErrorClick={focusVehicleIssue}
@@ -2254,23 +2299,23 @@ export function MotorFleetDetailsStep({
         onPrimary={() => void confirmVehicleDialog()}
       >
         {editingVehicle && (
-              <FleetVehicleEditor
-                form={form}
-                riskOptions={riskOptions}
-                vehicleOptions={vehicleOptions}
-                index={editingVehicle.index}
-                calculationErrorMessage={
-                  calculationErrorMessage ??
-                  (ruleExplanation.isError
-                    ? 'Could not load the selected risk rate. Try calculating again.'
-                    : null)
-                }
-                showVehicleValidationErrors={showVehicleValidationErrors}
-                showSumInsured={showSumInsured}
-                renderVehicleDetails={renderVehicleDetails}
-                hideVehicleLookup={hideVehicleLookup}
-              />
-            )}
+          <FleetVehicleEditor
+            form={form}
+            riskOptions={riskOptions}
+            vehicleOptions={vehicleOptions}
+            index={editingVehicle.index}
+            calculationErrorMessage={
+              calculationErrorMessage ??
+              (ruleExplanation.isError
+                ? 'Could not load the selected risk rate. Try calculating again.'
+                : null)
+            }
+            showVehicleValidationErrors={showVehicleValidationErrors}
+            showSumInsured={showSumInsured}
+            renderVehicleDetails={renderVehicleDetails}
+            hideVehicleLookup={hideVehicleLookup}
+          />
+        )}
       </VehicleFormDialog>
     </>
   );

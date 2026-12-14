@@ -1,3 +1,13 @@
+import {
+  Table,
+  TableCaption,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableFooter,
+} from '@/components/ui/table';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -210,25 +220,25 @@ export function TrialBalancePanel({
               accounts · evidence {visible.evidenceHash.slice(0, 16)}…
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <caption className="sr-only">
+              <Table className="w-full text-left text-sm">
+                <TableCaption className="sr-only">
                   Trial balance for {scope.book_code}
-                </caption>
-                <thead>
-                  <tr className="border-b">
+                </TableCaption>
+                <TableHeader>
+                  <TableRow className="border-b">
                     {['Account', 'Opening', 'Debit', 'Credit', 'Closing'].map(
                       (name) => (
-                        <th className="p-2" scope="col" key={name}>
+                        <TableHead className="p-2" scope="col" key={name}>
                           {name}
-                        </th>
+                        </TableHead>
                       ),
                     )}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {visible.rows.map((row) => (
-                    <tr className="border-b" key={row.accountCode}>
-                      <td className="p-2">
+                    <TableRow className="border-b" key={row.accountCode}>
+                      <TableCell className="p-2">
                         <Button
                           variant="link"
                           onClick={() => {
@@ -238,26 +248,26 @@ export function TrialBalancePanel({
                         >
                           {row.accountCode}
                         </Button>
-                      </td>
-                      <td className="p-2">{row.opening}</td>
-                      <td className="p-2">{row.debit}</td>
-                      <td className="p-2">{row.credit}</td>
-                      <td className="p-2">{row.closing}</td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="p-2">{row.opening}</TableCell>
+                      <TableCell className="p-2">{row.debit}</TableCell>
+                      <TableCell className="p-2">{row.credit}</TableCell>
+                      <TableCell className="p-2">{row.closing}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-                <tfoot>
-                  <tr className="font-semibold">
-                    <th className="p-2" scope="row">
+                </TableBody>
+                <TableFooter>
+                  <TableRow className="font-semibold">
+                    <TableHead className="p-2" scope="row">
                       Period totals
-                    </th>
-                    <td />
-                    <td className="p-2">{visible.totalDebit}</td>
-                    <td className="p-2">{visible.totalCredit}</td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
+                    </TableHead>
+                    <TableCell />
+                    <TableCell className="p-2">{visible.totalDebit}</TableCell>
+                    <TableCell className="p-2">{visible.totalCredit}</TableCell>
+                    <TableCell />
+                  </TableRow>
+                </TableFooter>
+              </Table>
             </div>
             {accountCode && account.isError ? (
               <Alert variant="destructive">
@@ -281,12 +291,12 @@ export function TrialBalancePanel({
                   {account.data.closing} {account.data.currency}
                 </p>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <caption className="sr-only">
+                  <Table className="w-full text-left text-sm">
+                    <TableCaption className="sr-only">
                       Account transaction lines
-                    </caption>
-                    <thead>
-                      <tr>
+                    </TableCaption>
+                    <TableHeader>
+                      <TableRow>
                         {[
                           'Date',
                           'Journal',
@@ -296,15 +306,15 @@ export function TrialBalancePanel({
                           'Credit',
                           'Running balance',
                         ].map((h) => (
-                          <th scope="col" className="p-2" key={h}>
+                          <TableHead scope="col" className="p-2" key={h}>
                             {h}
-                          </th>
+                          </TableHead>
                         ))}
-                      </tr>
-                    </thead>
-                    <tbody>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {account.data.lines.map((line) => (
-                        <tr
+                        <TableRow
                           key={line.journalId + '/' + line.lineKey}
                           className="border-t"
                         >
@@ -320,14 +330,14 @@ export function TrialBalancePanel({
                             line.credit,
                             line.runningBalance,
                           ].map((v, i) => (
-                            <td className="p-2" key={i}>
+                            <TableCell className="p-2" key={i}>
                               {v}
-                            </td>
+                            </TableCell>
                           ))}
-                        </tr>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
                 <div className="flex gap-2">
                   <Button

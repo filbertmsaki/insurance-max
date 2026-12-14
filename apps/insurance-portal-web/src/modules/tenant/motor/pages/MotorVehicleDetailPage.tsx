@@ -1,13 +1,8 @@
+import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  History,
-  Pencil,
-  RotateCcw,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+import { History, Pencil, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -42,7 +37,7 @@ function Row({
 export function MotorVehicleDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: vehicle, isLoading } = useMotorVehicle(id);
+  const { data: vehicle, isLoading, isError, refetch } = useMotorVehicle(id);
   usePageTitle(vehicle && `Vehicle ${vehicle.registration_no ?? vehicle.id}`);
   const { data: versions = [] } = useMotorVehicleVersions(id);
   const { data: auditHistory = [] } = useMotorVehicleAuditHistory(id);
@@ -55,7 +50,7 @@ export function MotorVehicleDetailPage() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
+        <PageHeader title="Vehicle" />
         <Skeleton className="h-[500px] w-full" />
       </div>
     );
@@ -63,73 +58,62 @@ export function MotorVehicleDetailPage() {
 
   if (!vehicle) {
     return (
-      <div className="text-center py-24 text-slate-500">
-        <p className="font-medium">Vehicle not found</p>
-        <Button
-          variant="link"
-          onClick={() => navigate('/apps/underwrite/motor/vehicles')}
-        >
-          Back to Vehicles
-        </Button>
+      <div className="space-y-5">
+        <PageHeader title="Vehicle" />
+        {isError ? (
+          <ErrorState
+            title="Unable to load vehicle"
+            onRetry={() => void refetch()}
+          />
+        ) : (
+          <EmptyState title="Vehicle not found" />
+        )}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate('/apps/underwrite/motor/vehicles')}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-900">
-                {vehicle.registration_no ?? vehicle.id}
-              </h1>
-              <MotorStatusBadge status={vehicle.status} />
-            </div>
-            <p className="text-sm text-slate-500">
-              {vehicle.customer
-                ? getCustomerDisplayName(vehicle.customer)
-                : vehicle.customer_id}
-            </p>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              navigate(`/apps/underwrite/motor/vehicles/${vehicle.id}/edit`)
-            }
-          >
-            <Pencil className="mr-1.5 h-3.5 w-3.5" />
-            Edit
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Archive
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setRestoreOpen(true)}
-            disabled={vehicle.status === 'ACTIVE'}
-          >
-            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-            Restore
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={vehicle.registration_no ?? 'Vehicle'}
+        meta={
+          vehicle.customer
+            ? getCustomerDisplayName(vehicle.customer)
+            : vehicle.customer_id
+        }
+        status={<MotorStatusBadge status={vehicle.status} />}
+        action={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                navigate(`/apps/underwrite/motor/vehicles/${vehicle.id}/edit`)
+              }
+            >
+              <Pencil className="mr-1.5 h-3.5 w-3.5" />
+              Edit
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Archive
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRestoreOpen(true)}
+              disabled={vehicle.status === 'ACTIVE'}
+            >
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+              Restore
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

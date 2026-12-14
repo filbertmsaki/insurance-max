@@ -1,3 +1,4 @@
+import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/components/shared/detailFormat';
@@ -17,12 +18,10 @@ export function CashVerificationPanel({
 }) {
   const pending = verification.status === 'PENDING';
   return (
-    <div
-      className={
-        pending
-          ? 'flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm'
-          : 'flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm'
-      }
+    <Alert
+      role="status"
+      variant={pending ? 'warning' : 'success'}
+      className="flex flex-wrap items-center justify-between gap-3"
     >
       <div>
         <p className="font-medium text-slate-900">
@@ -30,7 +29,7 @@ export function CashVerificationPanel({
             ? 'Cash recorded automatically — pending verification'
             : 'Cash verified'}
         </p>
-        <p className="text-slate-600">
+        <p className="text-slate-700">
           Recorded when quotation {verification.quotation_no ?? ''} was
           completed
           {verification.rule_name ? ` (rule “${verification.rule_name}”)` : ''}.{' '}
@@ -48,7 +47,7 @@ export function CashVerificationPanel({
           {isVerifying ? 'Verifying…' : 'Verify cash'}
         </Button>
       )}
-    </div>
+    </Alert>
   );
 }
 

@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileUp, Loader2 } from 'lucide-react';
@@ -137,7 +138,7 @@ export function NonMotorDocumentsStep({
                   </div>
                   {canUpload && (
                     <>
-                      <input
+                      <Input
                         ref={(element) => {
                           inputs.current[requirement.code] = element;
                         }}

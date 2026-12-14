@@ -7,10 +7,9 @@ import {
   useServerTable,
   type Column,
 } from '@/components/data-table';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import type { CommunicationThreadRecord } from '@/modules/tenant/engagement/api';
-import { formatDateTime, statusTone } from '@/modules/tenant/engagement/utils';
+import { formatDateTime } from '@/modules/tenant/engagement/utils';
 
 import { portalApi, type PortalAudience } from '../api';
 
@@ -23,7 +22,7 @@ const STATUS_OPTIONS = [
 ];
 
 export function PortalMessagesPage({ audience }: { audience: PortalAudience }) {
-  const basePath = `/${audience}/messages`;
+  const basePath = `/apps/${audience}/messages`;
 
   const { tableProps, state } = useServerTable<
     CommunicationThreadRecord,
@@ -42,7 +41,7 @@ export function PortalMessagesPage({ audience }: { audience: PortalAudience }) {
       header: 'Thread',
       sortable: true,
       cell: (thread) => (
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           <Link
             to={`${basePath}/${thread.id}`}
             className="font-medium text-slate-900 hover:text-blue-700"
@@ -64,11 +63,7 @@ export function PortalMessagesPage({ audience }: { audience: PortalAudience }) {
       header: 'Status',
       cell: (thread) => {
         const status = thread.closed_at ? 'CLOSED' : 'OPEN';
-        return (
-          <Badge variant="outline" className={statusTone(status)}>
-            {status}
-          </Badge>
-        );
+        return <StatusBadge status={status} />;
       },
     },
     {
@@ -80,29 +75,18 @@ export function PortalMessagesPage({ audience }: { audience: PortalAudience }) {
   ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Customer portal"
-        title="Messages"
-        description="Communication threads shared to this portal account."
-      />
+    <div className="space-y-5">
+      <PageHeader title="Messages" />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Conversation list</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search conversations…"
-            filters={tableFilters(state.filters, [
-              { key: 'status', label: 'Status', options: STATUS_OPTIONS },
-            ])}
-            emptyMessage="No conversations. Threads will appear here when the insurer opens communication with this portal account."
-          />
-        </CardContent>
-      </Card>
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search conversations…"
+        filters={tableFilters(state.filters, [
+          { key: 'status', label: 'Status', options: STATUS_OPTIONS },
+        ])}
+        emptyMessage="No conversations yet."
+      />
     </div>
   );
 }

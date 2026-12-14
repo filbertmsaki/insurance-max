@@ -8,7 +8,10 @@ import {
   type Column,
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import {
+  StatusBadge,
+  humanizeStatus,
+} from '@/components/shared/StatusBadge';
 import { complaintsApi } from '../api';
 import type { ComplaintRecord } from '../types';
 import { complaintTone, formatComplaintDate } from '../utils';
@@ -75,32 +78,26 @@ export function ComplaintsPage() {
       header: 'Status',
       sortable: true,
       cell: (row) => (
-        <Badge variant="outline" className={complaintTone(row.status)}>
-          {row.status}
-        </Badge>
+        <StatusBadge status={row.status} tone={complaintTone(row.status)} />
       ),
     },
     {
       key: 'priority',
       header: 'Priority',
       sortable: true,
-      cell: (row) => row.priority,
+      cell: (row) => humanizeStatus(row.priority),
     },
     {
       key: 'due',
-      header: 'Resolution Due',
+      header: 'Resolution due',
       sortable: true,
       cell: (row) => formatComplaintDate(row.resolution_due_at),
     },
   ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Complaints"
-        title="Complaint Workbench"
-        description="Manage acknowledgements, assignments, resolution, escalation, appeals, and customer-visible comments."
-      />
+    <div>
+      <PageHeader title="Complaints" />
       <DataTable
         {...tableProps}
         columns={columns}

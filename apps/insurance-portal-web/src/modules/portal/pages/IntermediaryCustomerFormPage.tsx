@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { ErrorState } from '@/components/shared/ContentStates';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { CustomerForm } from '@/modules/tenant/customers/components/CustomerForm';
 import { buildCustomerPayload } from '@/modules/tenant/customers/schemas';
 import type { CustomerFormValues } from '@/modules/tenant/customers/types';
@@ -66,77 +67,65 @@ export function IntermediaryCustomerFormPage() {
     onError: (error) => toast.error(getApiErrorMessage(error)),
   });
 
-  const title = isEdit ? 'Edit Customer' : 'New Customer';
-  const description = useMemo(
-    () =>
-      isEdit
-        ? 'Update a customer owned by your intermediary company.'
-        : 'Add a customer to your intermediary portfolio.',
-    [isEdit],
-  );
+  const title = isEdit ? 'Edit customer' : 'New customer';
 
   if (isEdit && customerQuery.isError) {
     return (
-      <ErrorState
-        description="This customer could not be loaded for editing."
-        onRetry={() => {
-          void customerQuery.refetch();
-        }}
-      />
+      <div className="space-y-5">
+        <PageHeader title={title} />
+        <ErrorState
+          title="Unable to load customer"
+          description="This customer could not be loaded for editing."
+          onRetry={() => {
+            void customerQuery.refetch();
+          }}
+        />
+      </div>
     );
   }
 
   if (isEdit && customerQuery.isLoading) {
     return (
-      <EmptyState
-        title="Loading customer"
-        description="The customer form will appear in a moment."
-      />
+      <div className="space-y-5">
+        <PageHeader title={title} />
+        <Skeleton className="h-96 w-full" />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <ConfirmDialog
         open={archiveOpen}
         onOpenChange={setArchiveOpen}
-        title="Archive Customer"
+        title="Archive customer?"
         description="This removes the customer from active intermediary portfolio views. It will fail if the customer still has active insured assets."
         confirmLabel="Archive"
         loading={archiveMutation.isPending}
         onConfirm={() => archiveMutation.mutate()}
       />
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Button asChild variant="ghost" size="icon">
-            <Link to={backPath}>
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <PageHeader
-            eyebrow="Intermediary Portal"
-            title={title}
-            description={description}
-          />
-        </div>
-
-        {isEdit ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setArchiveOpen(true)}
-          >
-            <Trash2 className="h-4 w-4" />
-            Archive
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title={title}
+        meta={isEdit ? customerQuery.data?.customer_no : undefined}
+        action={
+          isEdit ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setArchiveOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Archive
+            </Button>
+          ) : null
+        }
+      />
 
       <CustomerForm
         customer={customerQuery.data ?? null}
         isPending={saveMutation.isPending}
-        submitLabel={isEdit ? 'Update Customer' : 'Create Customer'}
+        submitLabel={isEdit ? 'Update customer' : 'Create customer'}
         onSubmit={(values) => saveMutation.mutate(values)}
       />
     </div>

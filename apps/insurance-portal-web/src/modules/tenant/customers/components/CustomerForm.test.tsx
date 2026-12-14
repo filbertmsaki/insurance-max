@@ -31,7 +31,7 @@ describe('CustomerForm edit values', () => {
 
     await waitFor(() => {
       const gender = screen.getByRole('combobox', { name: 'Gender' });
-      const idType = screen.getByRole('combobox', { name: 'ID Type' });
+      const idType = screen.getByRole('combobox', { name: 'ID type' });
       expect(gender.parentElement?.querySelector('select')).toHaveValue('F');
       expect(idType.parentElement?.querySelector('select')).toHaveValue('3');
       expect(gender).toHaveTextContent('Female');
@@ -52,7 +52,7 @@ describe('CustomerForm edit values', () => {
         screen.getByRole('combobox', { name: 'Gender' }),
       ).toHaveTextContent('Male');
       expect(
-        screen.getByRole('combobox', { name: 'ID Type' }),
+        screen.getByRole('combobox', { name: 'ID type' }),
       ).toHaveTextContent('National Identification Number (NIN)');
     });
   });

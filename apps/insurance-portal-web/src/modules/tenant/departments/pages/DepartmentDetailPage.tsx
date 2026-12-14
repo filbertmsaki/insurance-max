@@ -1,25 +1,14 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  Building2,
-  ArrowLeft,
-  Pencil,
-  Trash2,
-  Power,
-  PowerOff,
-  MapPin,
-} from 'lucide-react';
+import { Pencil, Trash2, Power, PowerOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { EmptyState } from '@/components/shared/ContentStates';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import {
   DepartmentForm,
   type DepartmentFormValues,
@@ -33,18 +22,6 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { branchesApi } from '@/modules/tenant/branches/api/branches';
 import { usePageTitle } from '@/modules/shared/meta/page-title';
-
-function StatusBadge({ status }: { status: string }) {
-  return status === 'active' ? (
-    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-      Active
-    </Badge>
-  ) : (
-    <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100">
-      Inactive
-    </Badge>
-  );
-}
 
 export function DepartmentDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -66,7 +43,7 @@ export function DepartmentDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-64 w-full" />
       </div>
@@ -75,13 +52,19 @@ export function DepartmentDetailPage() {
 
   if (!department) {
     return (
-      <div className="text-center py-24 text-slate-500">
-        <Building2 className="h-12 w-12 mx-auto mb-3 text-slate-300" />
-        <p className="font-medium">Department not found</p>
-        <Button variant="link" onClick={() => navigate('/apps/departments')}>
-          Back to Departments
-        </Button>
-      </div>
+      <Card>
+        <EmptyState
+          title="Department not found"
+          action={
+            <Button
+              variant="outline"
+              onClick={() => navigate('/apps/departments')}
+            >
+              Back to departments
+            </Button>
+          }
+        />
+      </Card>
     );
   }
 
@@ -97,133 +80,87 @@ export function DepartmentDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-        <div className="flex items-center gap-3 flex-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate('/apps/departments')}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div className="h-10 w-10 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
-            <Building2 className="h-5 w-5 text-blue-600" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-900">
-                {department.name}
-              </h1>
-              <StatusBadge status={department.status} />
-            </div>
-            <code className="text-xs text-slate-400">{department.code}</code>
-          </div>
-        </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={department.name}
+        status={<StatusBadge status={department.status} />}
+        meta={department.code}
+        action={
+          <>
+            <Button
+              variant="outline"
+              onClick={() =>
+                statusMutation.mutate({
+                  departmentId: department.id,
+                  status:
+                    department.status === 'active' ? 'inactive' : 'active',
+                })
+              }
+              disabled={statusMutation.isPending}
+            >
+              {department.status === 'active' ? (
+                <>
+                  <PowerOff className="h-4 w-4" aria-hidden="true" />
+                  Deactivate
+                </>
+              ) : (
+                <>
+                  <Power className="h-4 w-4" aria-hidden="true" />
+                  Activate
+                </>
+              )}
+            </Button>
+            <Button variant="outline" onClick={() => setEditOpen(true)}>
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              Edit
+            </Button>
+            <Button variant="danger-outline" onClick={() => setDeleteOpen(true)}>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Delete
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="outline"
-            size="sm"
-            className={
-              department.status === 'active'
-                ? 'text-amber-600 border-amber-200 hover:bg-amber-50'
-                : 'text-green-600 border-green-200 hover:bg-green-50'
-            }
-            onClick={() =>
-              statusMutation.mutate({
-                departmentId: department.id,
-                status: department.status === 'active' ? 'inactive' : 'active',
-              })
-            }
-            disabled={statusMutation.isPending}
-          >
-            {department.status === 'active' ? (
-              <>
-                <PowerOff className="mr-1.5 h-3.5 w-3.5" />
-                Deactivate
-              </>
-            ) : (
-              <>
-                <Power className="mr-1.5 h-3.5 w-3.5" />
-                Activate
-              </>
-            )}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-            <Pencil className="mr-1.5 h-3.5 w-3.5" />
-            Edit
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Delete
-          </Button>
-        </div>
-      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SectionCard title="Details">
+          <KeyValueGrid
+            columns={2}
+            items={[
+              { label: 'Name', value: department.name },
+              { label: 'Code', value: department.code },
+              {
+                label: 'Status',
+                value: <StatusBadge status={department.status} />,
+              },
+              {
+                label: 'Created',
+                value: new Date(department.created_at).toLocaleString(),
+              },
+              {
+                label: 'Description',
+                value: department.description || '—',
+              },
+            ]}
+          />
+        </SectionCard>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Department Information</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0 space-y-3 text-sm">
-            <div className="flex items-start gap-3">
-              <span className="text-slate-500 min-w-28">Name</span>
-              <span className="text-slate-900">{department.name}</span>
-            </div>
-            <div className="flex items-start gap-3">
-              <span className="text-slate-500 min-w-28">Code</span>
-              <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">
-                {department.code}
-              </code>
-            </div>
-            <div className="flex items-start gap-3">
-              <span className="text-slate-500 min-w-28">Status</span>
-              <StatusBadge status={department.status} />
-            </div>
-            <div className="flex items-start gap-3">
-              <span className="text-slate-500 min-w-28">Created</span>
-              <span className="text-slate-900">
-                {new Date(department.created_at).toLocaleString()}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Branches</CardTitle>
-            <CardDescription>
-              Branches this department operates in. With none selected it is
-              company-wide.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-0">
-            {department.branches?.length ? (
-              <ul className="space-y-1.5">
-                {department.branches.map((branch) => (
-                  <li
-                    key={branch.id}
-                    className="flex items-center gap-2 text-sm text-slate-700"
-                  >
-                    <MapPin className="h-4 w-4 text-slate-400" />
-                    <span>
-                      {branch.name} ({branch.code})
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-slate-400 py-4">
-                Company-wide (all branches)
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        <SectionCard title="Branches">
+          {department.branches?.length ? (
+            <ul className="divide-y divide-slate-100 text-sm text-slate-700">
+              {department.branches.map((branch) => (
+                <li key={branch.id} className="py-2 first:pt-0 last:pb-0">
+                  {branch.name}{' '}
+                  <span className="text-slate-500">({branch.code})</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-slate-500">
+              Company-wide (all branches)
+            </p>
+          )}
+        </SectionCard>
       </div>
 
       <DepartmentForm
@@ -238,9 +175,9 @@ export function DepartmentDetailPage() {
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete Department"
-        description={`This will permanently delete "${department.name}" and cannot be undone.`}
-        confirmLabel="Delete Department"
+        title="Delete department?"
+        description={`This permanently deletes "${department.name}" and cannot be undone.`}
+        confirmLabel="Delete department"
         loading={deleteMutation.isPending}
         onConfirm={() =>
           deleteMutation.mutate(department.id, {

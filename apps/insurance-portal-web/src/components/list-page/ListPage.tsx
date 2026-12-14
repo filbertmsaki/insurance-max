@@ -10,8 +10,6 @@ import type { ListPageProps, RowActionHelpers } from './types';
 import { useListData } from './useListData';
 import { useListState } from './useListState';
 
-const FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
-
 function useDensity(): [Density, (density: Density) => void] {
   const userId = useAuthStore((s) => s.user?.id ?? 'anonymous');
   const storageKey = `list-density:${userId}`;
@@ -109,10 +107,7 @@ export function ListPage<T>(props: ListPageProps<T>) {
   const typeLabel = `${noun.one.charAt(0).toUpperCase()}${noun.one.slice(1)} type`;
 
   return (
-    <div
-      className="text-[#1B1F2E] max-md:-mx-3 max-md:-mt-1 max-md:pt-0 max-md:min-h-full max-md:bg-[#F4F5F9] max-md:px-4"
-      style={{ fontFamily: FONT, fontVariantNumeric: 'tabular-nums' }}
-    >
+    <div className="space-y-5 text-slate-900 tabular-nums">
       <ListHeader
         title={title}
         description={description}
@@ -122,7 +117,7 @@ export function ListPage<T>(props: ListPageProps<T>) {
       />
 
       {summaryChips?.length ? (
-        <div className="mb-3">
+        <div>
           <SummaryChips
             chips={summaryChips}
             counts={data.summary}
@@ -141,7 +136,6 @@ export function ListPage<T>(props: ListPageProps<T>) {
           typeChips={typeChips}
           typeLabel={typeLabel}
           filters={filters}
-          sheetExtras={headerExtras}
           resultLabel={
             data.loading
               ? 'Show results'
@@ -170,7 +164,7 @@ export function ListPage<T>(props: ListPageProps<T>) {
       {/* Tablet (768–1023px) and desktop (≥1024px) */}
       <section
         aria-label={`${title} table`}
-        className="overflow-hidden rounded-xl border border-[#E6E8EF] bg-white max-md:hidden"
+        className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm max-md:hidden"
       >
         <ListToolbar
           state={list}

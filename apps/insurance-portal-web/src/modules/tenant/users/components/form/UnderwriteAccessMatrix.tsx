@@ -1,3 +1,13 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { Badge } from '@/components/ui/badge';
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { useMemo } from 'react';
 import {
   UNDERWRITE_COVER_ACTIONS,
@@ -9,7 +19,6 @@ import {
   underwriteCoverGrantSource,
   underwriteCoverPermission,
 } from '@insurance-max/contracts';
-import { cn } from '@/lib/utils';
 
 /** Base permission each cover action also needs (the API checks both). */
 const BASE_PERMISSION: Partial<Record<UnderwriteActionValue, string[]>> = {
@@ -75,7 +84,7 @@ export function UnderwriteAccessMatrix({
 
   const cell = (cover: UnderwriteCover, action: UnderwriteActionValue) => {
     if (!underwriteCoverActions(cover).includes(action)) {
-      return <span className="text-slate-300">—</span>;
+      return <span className="text-slate-500">—</span>;
     }
     const own = underwriteCoverPermission(cover, action);
     const source = underwriteCoverGrantSource(held, cover, action);
@@ -84,29 +93,24 @@ export function UnderwriteAccessMatrix({
       const ownHeld = held.has(own);
       const inherited = source === 'LINE' && !ownHeld;
       return (
-        <input
-          type="checkbox"
+        <Checkbox
           aria-label={label}
-          className="h-4 w-4 accent-blue-600"
           checked={ownHeld || inherited}
           disabled={inherited}
           title={inherited ? 'Included in the line grant' : undefined}
-          onChange={(event) => onToggle(own, event.target.checked)}
+          onCheckedChange={(checked) => onToggle(own, checked === true)}
         />
       );
     }
     return (
-      <span
+      <Badge
         aria-label={`${label}: ${source ?? 'not granted'}`}
-        className={cn(
-          'inline-block rounded px-1.5 py-0.5 text-[10px] font-medium',
-          source === 'COVER' && 'bg-blue-100 text-blue-800',
-          source === 'LINE' && 'bg-emerald-100 text-emerald-800',
-          !source && 'text-slate-300',
-        )}
+        variant={
+          source === 'COVER' ? 'info' : source === 'LINE' ? 'success' : 'muted'
+        }
       >
         {source === 'COVER' ? 'Cover' : source === 'LINE' ? 'Line' : '—'}
-      </span>
+      </Badge>
     );
   };
 
@@ -123,37 +127,40 @@ export function UnderwriteAccessMatrix({
         </p>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="text-slate-500">
-              <th className="px-3 py-2 font-medium">Cover</th>
+        <Table className="w-full text-left text-xs">
+          <TableHeader>
+            <TableRow className="text-slate-500">
+              <TableHead className="px-3 py-2 font-medium">Cover</TableHead>
               {UNDERWRITE_COVER_ACTIONS.map((action) => (
-                <th key={action} className="px-2 py-2 text-center font-medium">
+                <TableHead
+                  key={action}
+                  className="px-2 py-2 text-center font-medium"
+                >
                   {SHORT_LABEL[action]}
-                </th>
+                </TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+            </TableRow>
+          </TableHeader>
+          <TableBody className="divide-y divide-slate-100">
             {UNDERWRITE_COVERS.map((definition) => (
-              <tr key={definition.cover}>
-                <th scope="row" className="px-3 py-2 font-normal">
+              <TableRow key={definition.cover}>
+                <TableHead scope="row" className="px-3 py-2 font-normal">
                   <span className="block font-medium text-slate-800">
                     {definition.label}
                   </span>
-                  <span className="block text-[11px] text-slate-500">
+                  <span className="block text-xs text-slate-500">
                     {definition.description}
                   </span>
-                </th>
+                </TableHead>
                 {UNDERWRITE_COVER_ACTIONS.map((action) => (
-                  <td key={action} className="px-2 py-2 text-center">
+                  <TableCell key={action} className="px-2 py-2 text-center">
                     {cell(definition.cover, action)}
-                  </td>
+                  </TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       {missingBase.length > 0 && (
         <ul

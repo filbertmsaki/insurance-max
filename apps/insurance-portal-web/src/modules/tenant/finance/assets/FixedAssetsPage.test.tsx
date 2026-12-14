@@ -126,7 +126,7 @@ it('shows the outstanding class valuation members to a read-only reviewer', asyn
   fireEvent.click(
     await screen.findByRole('button', { name: 'Class revaluation' }),
   );
-  expect(screen.getByText('PARTIAL')).toBeInTheDocument();
+  expect(screen.getByText('Partial')).toBeInTheDocument();
   expect(screen.getByText('AST-000002')).toBeInTheDocument();
   expect(
     screen.queryByRole('button', { name: 'Prepare class valuation' }),

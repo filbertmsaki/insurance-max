@@ -26,10 +26,10 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Header } from '@/components/layout/Header';
-import { PageTitleBar } from '@/components/layout/PageTitleBar';
+import { BreadcrumbContext, type Crumb } from '@/components/layout/breadcrumbs';
+import { useAppBarState } from '@/components/layout/app-bar/appBarStore';
 import { SidebarBrand, SidebarSectionTitle } from '@/components/layout/Sidebar';
 import { sidebarLinkClass } from '@/components/layout/sidebar-styles';
-import { APP_NAME } from '@/modules/shared/config';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 
@@ -76,7 +76,8 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
 
   const user = useAuthStore((state) => state.user);
   const company = useAuthStore((state) => state.company);
-  const basePath = `/${audience}`;
+  const basePath = `/apps/${audience}`;
+  const { config } = useAppBarState();
   const audienceLabel = audience === 'customer' ? 'Customer' : 'Intermediary';
   const items = [
     {
@@ -198,15 +199,23 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
         location.pathname === item.to ||
         location.pathname.startsWith(item.to + '/'),
     );
-  const crumbs = [
-    `${audienceLabel} Portal`,
-    ...(activeItem ? [activeItem.label] : []),
-    ...(activeItem && location.pathname !== activeItem.to ? ['Details'] : []),
+  const isBelowItem = !!activeItem && location.pathname !== activeItem.to;
+  const crumbs: Crumb[] = [
+    { label: `${audienceLabel} Portal` },
+    ...(activeItem
+      ? [
+          {
+            label: activeItem.label,
+            to: isBelowItem ? activeItem.to : undefined,
+          },
+        ]
+      : []),
+    ...(isBelowItem ? [{ label: 'Details' }] : []),
   ];
 
   const sidebar = (mobile: boolean) => (
-    <aside className="flex h-full w-[250px] flex-col bg-vz-sidebar">
-      <div className="flex h-[70px] shrink-0 items-center px-5">
+    <aside className="flex h-full w-[250px] flex-col bg-sidebar">
+      <div className="flex h-15 shrink-0 items-center px-5">
         <SidebarBrand
           subtitle={
             company?.name ?? user?.companyName ?? `${audienceLabel} Portal`
@@ -216,7 +225,7 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
           <button
             onClick={() => setMobileOpen(false)}
             aria-label="Close menu"
-            className="ml-auto rounded-md p-1.5 text-vz-sidebar-item transition-colors hover:bg-white/10 hover:text-white"
+            className="ml-auto rounded-md p-1.5 text-sidebar-item transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -253,7 +262,7 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="flex h-dvh overflow-hidden bg-vz-body">
+      <div className="flex h-dvh overflow-hidden bg-canvas">
         <div className="hidden shrink-0 lg:flex">{sidebar(false)}</div>
 
         {/* ── Mobile overlay + drawer ── */}
@@ -268,6 +277,7 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
           aria-hidden
         />
         <div
+          inert={!mobileOpen}
           className={cn(
             'fixed inset-y-0 left-0 z-50 transition-transform duration-300 ease-in-out lg:hidden',
             mobileOpen ? 'translate-x-0' : '-translate-x-full',
@@ -279,6 +289,9 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <Header
             onToggleSidebar={() => setMobileOpen((open) => !open)}
+            mobileTitle={
+              config?.title ?? activeItem?.label ?? `${audienceLabel} portal`
+            }
             profilePath={`${basePath}/profile`}
             notificationsPath={`${basePath}/notifications`}
             hideSwitchers
@@ -287,16 +300,11 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
             ref={mainRef}
             className="vz-main flex min-h-0 flex-1 flex-col overflow-y-auto"
           >
-            <PageTitleBar crumbs={crumbs} />
-            <div className="w-full flex-1 px-3 py-5 sm:px-5 lg:px-6 lg:py-6">
-              <Outlet />
+            <div className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-5 lg:px-6">
+              <BreadcrumbContext.Provider value={crumbs}>
+                <Outlet />
+              </BreadcrumbContext.Provider>
             </div>
-            <footer className="flex shrink-0 flex-col gap-1 px-3 py-4 text-[13px] text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5 lg:px-6">
-              <span>
-                {new Date().getFullYear()} © {APP_NAME}.
-              </span>
-              <span className="hidden sm:inline">Secure self-service</span>
-            </footer>
           </main>
         </div>
       </div>

@@ -1,8 +1,8 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
-  ArrowLeft,
   Mail,
   Phone,
   Shield,
@@ -20,6 +20,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { ErrorState, EmptyState } from '@/components/shared/ContentStates';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
@@ -52,7 +54,7 @@ export function UserDetailPage() {
   const canManageDataScope = hasPermission('users:manage-data-scope');
 
   // ── Data ─────────────────────────────────────────────────────────────────
-  const { data: user, isLoading } = useUser(id);
+  const { data: user, isLoading, isError, refetch } = useUser(id);
   usePageTitle(user && `User ${user.first_name} ${user.last_name}`);
 
   // ── Dialog state ─────────────────────────────────────────────────────────
@@ -66,14 +68,28 @@ export function UserDetailPage() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-48" />
+        <PageHeader title="User" />
         <Skeleton className="h-32 w-full" />
         <Skeleton className="h-64 w-full" />
       </div>
     );
   }
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="User" />
+        {isError ? (
+          <ErrorState
+            title="Unable to load user"
+            onRetry={() => void refetch()}
+          />
+        ) : (
+          <EmptyState title="User not found" />
+        )}
+      </div>
+    );
+  }
 
   const fullName = `${user.first_name} ${user.last_name}`;
   const currentDataScope = user.quotation_policy_data_scope ?? 'USER';
@@ -83,53 +99,50 @@ export function UserDetailPage() {
   );
 
   return (
-    <div>
-      {/* ── Header ── */}
-      <div className="flex items-center gap-3 mb-6">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/users')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <h1 className="text-2xl font-semibold text-slate-900">{fullName}</h1>
-        <StatusBadge status={user.status} />
-        <div className="ml-auto flex gap-2">
-          {canManageDataScope && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                navigate(`/apps/users/${user.id}/edit?tab=data_access`)
-              }
-            >
-              <Shield className="mr-2 h-4 w-4" /> Data scope
-            </Button>
-          )}
-          {canUpdate && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate(`/apps/users/${user.id}/edit`)}
-            >
-              <Pencil className="mr-2 h-4 w-4" /> Edit
-            </Button>
-          )}
-          {canAssignRole && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate(`/apps/users/${user.id}/edit?tab=roles`)}
-            >
-              <ShieldCheck className="mr-2 h-4 w-4" /> Roles and permissions
-            </Button>
-          )}
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={fullName}
+        meta={user.user_no}
+        status={<StatusBadge status={user.status} />}
+        action={
+          <>
+            {canManageDataScope && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  navigate(`/apps/users/${user.id}/edit?tab=data_access`)
+                }
+              >
+                <Shield className="mr-2 h-4 w-4" /> Data scope
+              </Button>
+            )}
+            {canUpdate && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/apps/users/${user.id}/edit`)}
+              >
+                <Pencil className="mr-2 h-4 w-4" /> Edit
+              </Button>
+            )}
+            {canAssignRole && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  navigate(`/apps/users/${user.id}/edit?tab=roles`)
+                }
+              >
+                <ShieldCheck className="mr-2 h-4 w-4" /> Roles and permissions
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {/* ── Profile card ── */}
-      <Card className="mb-6">
+      {/* Profile card ── */}
+      <Card>
         <CardContent className="pt-6">
           <div className="flex items-start gap-4">
             <Avatar className="h-16 w-16">
@@ -139,7 +152,6 @@ export function UserDetailPage() {
               </AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
-              <h2 className="text-xl font-semibold">{fullName}</h2>
               <div className="flex flex-wrap gap-4 mt-2 text-sm text-slate-500">
                 <span className="flex items-center gap-1">
                   <Mail className="h-4 w-4" /> {user.email}
@@ -168,108 +180,92 @@ export function UserDetailPage() {
 
         {/* Overview tab */}
         <TabsContent value="overview" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Account Details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {[
-                  { label: 'User Number', value: user.user_no ?? '—' },
-                  {
-                    label: 'Status',
-                    value: <StatusBadge status={user.status} />,
-                  },
-                  {
-                    label: 'Email verified',
-                    value: user.is_email_verified ? (
-                      <span className="flex items-center gap-1 text-green-600">
-                        <CheckCircle2 className="h-4 w-4" /> Verified
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1 text-red-500">
-                        <XCircle className="h-4 w-4" /> Not verified
-                      </span>
-                    ),
-                  },
-                  {
-                    label: 'Phone verified',
-                    value: user.is_phone_verified ? (
-                      <span className="flex items-center gap-1 text-green-600">
-                        <CheckCircle2 className="h-4 w-4" /> Verified
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1 text-red-500">
-                        <XCircle className="h-4 w-4" /> Not verified
-                      </span>
-                    ),
-                  },
-                  {
-                    label: 'Quotation & Policy Scope',
-                    value: DATA_SCOPE_LABELS[currentDataScope],
-                  },
-                  {
-                    label: 'Insurance channel selection',
-                    value: (
-                      <span className="flex items-center gap-2">
-                        {hasInsuranceChannelAccess ? 'Granted' : 'Not granted'}
-                        {canManageDataScope && (
-                          <Button
-                            variant="link"
-                            size="sm"
-                            className="h-auto p-0"
-                            disabled={insuranceChannelMutation.isPending}
-                            onClick={() =>
-                              id &&
-                              insuranceChannelMutation.mutate({
-                                id,
-                                granted: !hasInsuranceChannelAccess,
-                              })
-                            }
-                          >
-                            {hasInsuranceChannelAccess ? 'Remove' : 'Grant'}
-                          </Button>
-                        )}
-                      </span>
-                    ),
-                  },
-                  {
-                    label: 'Last login',
-                    value: user.last_login_at
-                      ? format(
-                          new Date(user.last_login_at),
-                          'MMM d, yyyy HH:mm',
-                        )
-                      : 'Never',
-                  },
-                  { label: 'Last login IP', value: user.last_login_ip ?? '—' },
-                  {
-                    label: 'Failed login attempts',
-                    value: String(user.failed_login_attempts),
-                  },
-                  {
-                    label: 'Locked until',
-                    value: user.locked_until
-                      ? format(new Date(user.locked_until), 'MMM d, yyyy HH:mm')
-                      : '—',
-                  },
-                  {
-                    label: 'Member since',
-                    value: format(new Date(user.created_at), 'MMM d, yyyy'),
-                  },
-                ].map((item) => (
-                  <div key={item.label}>
-                    <dt className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                      {item.label}
-                    </dt>
-                    <dd className="mt-1 text-sm text-slate-900">
-                      {item.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </CardContent>
-          </Card>
+          <SectionCard title="Account details">
+            <KeyValueGrid
+              columns={2}
+              items={[
+                { label: 'User Number', value: user.user_no ?? '—' },
+                {
+                  label: 'Status',
+                  value: <StatusBadge status={user.status} />,
+                },
+                {
+                  label: 'Email verified',
+                  value: user.is_email_verified ? (
+                    <span className="flex items-center gap-1 text-green-600">
+                      <CheckCircle2 className="h-4 w-4" /> Verified
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 text-red-500">
+                      <XCircle className="h-4 w-4" /> Not verified
+                    </span>
+                  ),
+                },
+                {
+                  label: 'Phone verified',
+                  value: user.is_phone_verified ? (
+                    <span className="flex items-center gap-1 text-green-600">
+                      <CheckCircle2 className="h-4 w-4" /> Verified
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 text-red-500">
+                      <XCircle className="h-4 w-4" /> Not verified
+                    </span>
+                  ),
+                },
+                {
+                  label: 'Quotation & Policy Scope',
+                  value: DATA_SCOPE_LABELS[currentDataScope],
+                },
+                {
+                  label: 'Insurance channel selection',
+                  value: (
+                    <span className="flex items-center gap-2">
+                      {hasInsuranceChannelAccess ? 'Granted' : 'Not granted'}
+                      {canManageDataScope && (
+                        <Button
+                          variant="link"
+                          size="sm"
+                          className="h-auto p-0"
+                          disabled={insuranceChannelMutation.isPending}
+                          onClick={() =>
+                            id &&
+                            insuranceChannelMutation.mutate({
+                              id,
+                              granted: !hasInsuranceChannelAccess,
+                            })
+                          }
+                        >
+                          {hasInsuranceChannelAccess ? 'Remove' : 'Grant'}
+                        </Button>
+                      )}
+                    </span>
+                  ),
+                },
+                {
+                  label: 'Last login',
+                  value: user.last_login_at
+                    ? format(new Date(user.last_login_at), 'MMM d, yyyy HH:mm')
+                    : 'Never',
+                },
+                { label: 'Last login IP', value: user.last_login_ip ?? '—' },
+                {
+                  label: 'Failed login attempts',
+                  value: String(user.failed_login_attempts),
+                },
+                {
+                  label: 'Locked until',
+                  value: user.locked_until
+                    ? format(new Date(user.locked_until), 'MMM d, yyyy HH:mm')
+                    : '—',
+                },
+                {
+                  label: 'Member since',
+                  value: format(new Date(user.created_at), 'MMM d, yyyy'),
+                },
+              ]}
+            />
+          </SectionCard>
         </TabsContent>
 
         {/* Roles & Permissions tab */}
@@ -282,7 +278,7 @@ export function UserDetailPage() {
             </CardHeader>
             <CardContent>
               {!user.roles?.length ? (
-                <p className="text-sm text-slate-400">No roles assigned</p>
+                <p className="text-sm text-slate-500">No roles assigned</p>
               ) : (
                 <div className="space-y-2">
                   {user.roles.map((role) => (
@@ -300,6 +296,7 @@ export function UserDetailPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={`Revoke ${role.display_name ?? role.name}`}
                           onClick={() => setRevokeRoleId(role.id)}
                           className="text-red-500 hover:text-red-600 hover:bg-red-50"
                         >
@@ -371,8 +368,8 @@ export function UserDetailPage() {
       <ConfirmDialog
         open={!!revokeRoleId}
         onOpenChange={(o) => !o && setRevokeRoleId(null)}
-        title="Revoke Role"
-        description="Are you sure you want to revoke this role from the user?"
+        title="Revoke role?"
+        description="This user will lose the permissions granted by this role."
         confirmLabel="Revoke"
         onConfirm={() => {
           if (!id || !revokeRoleId) return;

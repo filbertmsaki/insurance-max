@@ -148,7 +148,6 @@ export function ClaimsDashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Claims"
         title="Claims dashboard"
         action={
           <div className="flex flex-wrap items-end gap-2 text-xs text-slate-500">

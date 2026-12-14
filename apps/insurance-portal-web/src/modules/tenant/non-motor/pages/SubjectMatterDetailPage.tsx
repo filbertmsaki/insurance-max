@@ -1,6 +1,8 @@
+import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -28,7 +30,12 @@ function Row({
 export function SubjectMatterDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: subjectMatter, isLoading } = useSubjectMatter(id);
+  const {
+    data: subjectMatter,
+    isLoading,
+    isError,
+    refetch,
+  } = useSubjectMatter(id);
   usePageTitle(
     subjectMatter &&
       `Subject Matter ${subjectMatter.subject_code ?? subjectMatter.id}`,
@@ -39,7 +46,7 @@ export function SubjectMatterDetailPage() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
+        <PageHeader title="Subject matter" />
         <Skeleton className="h-[500px] w-full" />
       </div>
     );
@@ -47,66 +54,55 @@ export function SubjectMatterDetailPage() {
 
   if (!subjectMatter) {
     return (
-      <div className="text-center py-24 text-slate-500">
-        <p className="font-medium">Subject matter not found</p>
-        <Button
-          variant="link"
-          onClick={() => navigate('/apps/underwrite/non-motor/risks')}
-        >
-          Back to Subject Matters
-        </Button>
+      <div className="space-y-5">
+        <PageHeader title="Subject matter" />
+        {isError ? (
+          <ErrorState
+            title="Unable to load subject matter"
+            onRetry={() => void refetch()}
+          />
+        ) : (
+          <EmptyState title="Subject matter not found" />
+        )}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate('/apps/underwrite/non-motor/risks')}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-900">
-                {subjectMatter.subject_code ?? subjectMatter.id}
-              </h1>
-              <SubjectMatterStatusBadge status={subjectMatter.status} />
-            </div>
-            <p className="text-sm text-slate-500">
-              {subjectMatter.customer
-                ? getCustomerDisplayName(subjectMatter.customer)
-                : subjectMatter.customer_id}
-            </p>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              navigate(
-                `/apps/underwrite/non-motor/risks/${subjectMatter.id}/edit`,
-              )
-            }
-          >
-            <Pencil className="mr-1.5 h-3.5 w-3.5" />
-            Edit
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Delete
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={subjectMatter.subject_code ?? 'Subject matter'}
+        meta={
+          subjectMatter.customer
+            ? getCustomerDisplayName(subjectMatter.customer)
+            : subjectMatter.customer_id
+        }
+        status={<SubjectMatterStatusBadge status={subjectMatter.status} />}
+        action={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                navigate(
+                  `/apps/underwrite/non-motor/risks/${subjectMatter.id}/edit`,
+                )
+              }
+            >
+              <Pencil className="mr-1.5 h-3.5 w-3.5" />
+              Edit
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Delete
+            </Button>
+          </>
+        }
+      />
 
       <Card>
         <CardHeader className="pb-2">

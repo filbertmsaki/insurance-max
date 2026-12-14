@@ -146,7 +146,6 @@ function ClaimWizardView({ existing }: { existing: ClaimDetail | null }) {
     <div ref={containerRef} className="pb-8">
       <div className="mx-auto flex w-full max-w-[1380px] flex-col gap-5">
         <PageHeader
-          eyebrow="Claims"
           title={existing ? `Edit claim ${existing.claim_no}` : 'New claim'}
         />
 

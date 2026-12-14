@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useSearchParams } from 'react-router-dom';
 import { useFinanceReportFilters, useFinanceView } from '../use-finance-view';
 import {
@@ -8,6 +9,11 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { StaticTable, ViewTab, ViewTabs } from '../pages/workspace-ui';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { apiClient } from '@/modules/shared/api/client';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
@@ -31,33 +37,35 @@ import {
   type FaDocument,
 } from './asset-model';
 const url = '/tenant/finance/fixed-assets';
-function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th className="border-b p-2" key={h}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j} className="border-b p-2">
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows.length && <p className="p-2 text-sm">No matching records.</p>}
-    </div>
+function Table({
+  head,
+  rows,
+  title,
+  action,
+  bare = false,
+}: {
+  head: string[];
+  rows: ReactNode[][];
+  title?: string;
+  action?: ReactNode;
+  /** Render without a card, for tables inside an existing section. */
+  bare?: boolean;
+}) {
+  const table = (
+    <StaticTable columns={head} rows={rows} empty="No matching records." />
+  );
+  if (bare)
+    return (
+      <div className="overflow-hidden rounded-md border border-slate-200">
+        {table}
+      </div>
+    );
+  return title ? (
+    <SectionCard title={title} action={action} flush>
+      {table}
+    </SectionCard>
+  ) : (
+    <Card className="overflow-hidden">{table}</Card>
   );
 }
 export function FixedAssetsPage() {
@@ -83,11 +91,12 @@ export function FixedAssetsPage() {
   });
   return (
     <main className="space-y-5">
-      <PageHeader
-        title="Fixed assets"
-        description="Asset register, depreciation and lease accounting"
-      />
-      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
+      <PageHeader title="Fixed assets" />
+      {books.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(books.error)}
+        </p>
+      )}
       {active && books.data?.length ? (
         <FinanceBookWorkspace books={books.data}>
           {(s) => (
@@ -102,7 +111,11 @@ export function FixedAssetsPage() {
           )}
         </FinanceBookWorkspace>
       ) : books.isLoading ? (
-        <p role="status">Loading accounting books…</p>
+        <Skeleton
+          role="status"
+          aria-label="Loading accounting books"
+          className="h-64 w-full"
+        />
       ) : active && !books.error ? (
         <FinanceBookEmpty />
       ) : null}
@@ -179,12 +192,16 @@ function Workspace({
   const { view: tab, openView: T, action } = useFinanceView(tabs);
   const form = Object.hasOwn(operations, action) ? (action as Kind) : 'ACQUIRE';
   if (!w)
-    return (
-      <p role={query.error ? 'alert' : 'status'}>
-        {query.error
-          ? getApiErrorMessage(query.error)
-          : 'Loading fixed assets…'}
+    return query.error ? (
+      <p role="alert" className="finance-form-error">
+        {getApiErrorMessage(query.error)}
       </p>
+    ) : (
+      <Skeleton
+        role="status"
+        aria-label="Loading fixed assets"
+        className="h-96 w-full"
+      />
     );
   const fmt = (n: string | number) => format(n, w.scale),
     asset = w.assets.find((a) => a.code === code);
@@ -194,25 +211,27 @@ function Workspace({
     mutation.reset();
   };
   return (
-    <section className="space-y-4">
-      <nav aria-label="Fixed asset workspace" className="flex flex-wrap gap-2">
+    <section className="space-y-5">
+      <ViewTabs label="Fixed asset workspace">
         {tabs.map((t) => (
-          <Button
-            key={t}
-            variant={t === tab ? 'default' : 'outline'}
-            onClick={() => change(t)}
-          >
+          <ViewTab key={t} active={t === tab} onClick={() => change(t)}>
             {t}
-          </Button>
+          </ViewTab>
         ))}
-      </nav>
+      </ViewTabs>
       {mutation.error && (
-        <p role="alert" className="finance-form-error">{getApiErrorMessage(mutation.error)}</p>
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(mutation.error)}
+        </p>
       )}
-      {notice && <p role="status" className="finance-form-success">{notice}</p>}
+      {notice && (
+        <p role="status" className="finance-form-success">
+          {notice}
+        </p>
+      )}
       {tab === 'Asset register' && (
         <>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-3">
             <Field
               label="Register as of"
               type="date"
@@ -248,8 +267,8 @@ function Workspace({
           ].map(({ title, rows }) =>
             rows?.length ? (
               <section key={title} aria-label={title}>
-                <h2 className="font-semibold">{title}</h2>
                 <Table
+                  title={title}
                   head={['Asset', 'Finance review']}
                   rows={rows.map((x) => [
                     <button className="underline" onClick={() => C(x.code)}>
@@ -261,7 +280,9 @@ function Workspace({
               </section>
             ) : null,
           )}
-          <Field label="Find an asset" value={search} change={S} />
+          <div className="max-w-sm">
+            <Field label="Find an asset" value={search} change={S} />
+          </div>
           <Table
             head={[
               'Asset',
@@ -284,38 +305,33 @@ function Workspace({
                 </button>,
                 a.name,
                 a.location,
-                a.status,
+                <StatusBadge status={a.status} />,
                 fmt(a.status === 'ACQUIRED' ? a.sourceCost : a.cost),
                 fmt(a.accumulated),
                 fmt(carrying(a)),
               ])}
           />
           {asset && (
-            <article className="space-y-3 rounded border p-4">
-              <h2 className="text-lg font-semibold">{asset.name}</h2>
-              <Table
-                head={[
-                  'Category',
-                  'Group',
-                  'Serial',
-                  'Custodian',
-                  'Available for use',
-                  'Depreciated through',
-                  'Maintenance due',
-                  'Last verification',
-                ]}
-                rows={[
-                  [
-                    asset.category,
-                    asset.group,
-                    asset.serial,
-                    w.staff.find((s) => s.id === asset.custodian)?.label,
-                    asset.inService,
-                    asset.through,
-                    asset.maintenance?.due,
-                    asset.verified &&
+            <SectionCard title={asset.name} contentClassName="space-y-4">
+              <KeyValueGrid
+                columns={4}
+                items={[
+                  { label: 'Category', value: asset.category },
+                  { label: 'Group', value: asset.group },
+                  { label: 'Serial', value: asset.serial },
+                  {
+                    label: 'Custodian',
+                    value: w.staff.find((s) => s.id === asset.custodian)?.label,
+                  },
+                  { label: 'Available for use', value: asset.inService },
+                  { label: 'Depreciated through', value: asset.through },
+                  { label: 'Maintenance due', value: asset.maintenance?.due },
+                  {
+                    label: 'Last verification',
+                    value:
+                      asset.verified &&
                       asset.verified.date + ' · ' + asset.verified.result,
-                  ],
+                  },
                 ]}
               />
               {w.documents.some(
@@ -324,9 +340,12 @@ function Workspace({
                   d.kind === 'ASSIGN' &&
                   d.state === 'POSTED',
               ) && (
-                <details>
-                  <summary>Custody history</summary>
+                <details className="text-sm">
+                  <summary className="cursor-pointer font-medium text-slate-900">
+                    Custody history
+                  </summary>
                   <Table
+                    bare
                     head={[
                       'Effective date',
                       'Reference',
@@ -352,19 +371,22 @@ function Workspace({
               )}
               {asset.verified &&
                 ['MISSING', 'DAMAGED'].includes(asset.verified.result) && (
-                  <p role="status">
-                    Verification follow-up required ? {asset.verified.note}
+                  <p
+                    role="status"
+                    className="rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-sm text-amber-800"
+                  >
+                    Verification follow-up required · {asset.verified.note}
                   </p>
                 )}
               {asset.verified?.resolves && (
                 <p>
-                  Follow-up to {asset.verified.resolves} ? {asset.verified.note}
+                  Follow-up to {asset.verified.resolves} · {asset.verified.note}
                 </p>
               )}
               {asset.exemption && (
                 <p>
                   {asset.exemption.basis.replace('_', ' ')} lease through{' '}
-                  {asset.exemption.end} ? Recorded rent {w.currency}{' '}
+                  {asset.exemption.end} · Recorded rent {w.currency}{' '}
                   {fmt(asset.exemption.expense)}
                 </p>
               )}
@@ -395,11 +417,12 @@ function Workspace({
                       revising the depreciation estimate.
                     </p>
                   )}
-                  <h3>
+                  <h3 className="text-sm font-semibold text-slate-900">
                     Lease schedule · {w.currency} {fmt(asset.lease.liability)}{' '}
                     outstanding
                   </h3>
                   <Table
+                    bare
                     head={[
                       'Due',
                       'Opening',
@@ -430,6 +453,7 @@ function Workspace({
                 </>
               )}
               <Table
+                bare
                 head={['Date', 'Operation', 'Reference', 'Status']}
                 rows={w.documents
                   .filter((d) => d.code === asset.code && !d.plan.master)
@@ -437,60 +461,59 @@ function Workspace({
                     d.effective_date,
                     operations[d.kind],
                     d.reference,
-                    d.state,
+                    <StatusBadge status={d.state} />,
                   ])}
               />
-            </article>
+            </SectionCard>
           )}
         </>
       )}
       {tab === 'Setup' && (
-        <>
-          {prepare && (
-            <div className="flex gap-2">
-              {(['GROUP', 'LOCATION', 'CATEGORY'] as const).map((k) => (
-                <Button
-                  variant="outline"
-                  key={k}
-                  onClick={() => {
-                    change('New document', k);
-                  }}
-                >
-                  New {k.toLowerCase()}
-                </Button>
-              ))}
-            </div>
-          )}
-          <Table
-            head={[
-              'Type',
-              'Code',
-              'Name',
-              'Effective',
-              'Status',
-              'Policy or branch',
-            ]}
-            rows={w.documents
-              .filter((d) => d.plan.master)
-              .map((d) => [
-                operations[d.kind],
-                d.code,
-                d.plan.master!.name,
-                d.effective_date,
-                d.state,
-                d.plan.master!.policy
-                  ? [
-                      d.plan.master!.policy.method,
-                      d.plan.master!.policy.life + ' months',
-                      d.plan.master!.policy.model,
-                    ].join(' · ')
-                  : d.plan.master!.branch,
-              ])}
-          />
-        </>
+        <Table
+          title="Groups, locations and categories"
+          action={
+            prepare &&
+            (['GROUP', 'LOCATION', 'CATEGORY'] as const).map((k) => (
+              <Button
+                size="sm"
+                variant="outline"
+                key={k}
+                onClick={() => {
+                  change('New document', k);
+                }}
+              >
+                New {k.toLowerCase()}
+              </Button>
+            ))
+          }
+          head={[
+            'Type',
+            'Code',
+            'Name',
+            'Effective',
+            'Status',
+            'Policy or branch',
+          ]}
+          rows={w.documents
+            .filter((d) => d.plan.master)
+            .map((d) => [
+              operations[d.kind],
+              d.code,
+              d.plan.master!.name,
+              d.effective_date,
+              <StatusBadge status={d.state} />,
+              d.plan.master!.policy
+                ? [
+                    d.plan.master!.policy.method,
+                    d.plan.master!.policy.life + ' months',
+                    d.plan.master!.policy.model,
+                  ].join(' · ')
+                : d.plan.master!.branch,
+            ])}
+        />
       )}
       {tab === 'New document' && prepare && (
-        <>
+        <Card className="space-y-5 p-5">
           <AssetForm
             initial={form}
             onKindChange={(kind) => change('New document', kind)}
@@ -500,12 +523,14 @@ function Workspace({
             save={save}
             busy={mutation.isPending}
           />
-          <ApEvidenceUpload
-            companyId={company}
-            refresh={refresh}
-            documentType="FIXED_ASSET_EVIDENCE"
-          />
-        </>
+          <div className="finance-form-section">
+            <ApEvidenceUpload
+              companyId={company}
+              refresh={refresh}
+              documentType="FIXED_ASSET_EVIDENCE"
+            />
+          </div>
+        </Card>
       )}
       {tab === 'Review and history' && (
         <Review
@@ -529,7 +554,9 @@ function Workspace({
         <>
           <ValuationProgress valuations={w.valuations} />
           {prepare && (
-            <ClassRevaluation w={w} save={save} busy={mutation.isPending} />
+            <SectionCard title="Class revaluation">
+              <ClassRevaluation w={w} save={save} busy={mutation.isPending} />
+            </SectionCard>
           )}
         </>
       )}
@@ -569,7 +596,7 @@ function Review({
       decision === 'post' ? {} : { reason },
     ).catch(() => {});
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <Table
         head={[
           'Document',
@@ -591,14 +618,15 @@ function Review({
           r.code,
           operations[r.kind],
           r.effective_date,
-          r.state,
+          <StatusBadge status={r.state} />,
         ])}
       />
       {d && (
-        <div className="space-y-3 rounded border p-4">
-          <h2 className="font-semibold">
-            {operations[d.kind]} · {d.code}
-          </h2>
+        <SectionCard
+          title={operations[d.kind] + ' · ' + d.code}
+          action={<StatusBadge status={d.state} />}
+          contentClassName="space-y-3 text-sm text-slate-700"
+        >
           <p>
             {d.reference} · {w.currency} {format(d.plan.amount, w.scale)} ·{' '}
             {d.state}
@@ -611,7 +639,7 @@ function Review({
           {d.input.note && <p>{d.input.note}</p>}
           {d.reason && <p>Decision · {d.reason}</p>}
           {d.journal_id && <p>Posted journal · {d.journal_id}</p>}
-          <dl className="grid gap-2 text-sm md:grid-cols-3">
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-3">
             {Object.entries(d.input)
               .filter(
                 ([k, v]) =>
@@ -629,10 +657,10 @@ function Review({
               )
               .map(([k, v]) => (
                 <div key={k}>
-                  <dt className="font-medium">
+                  <dt className="text-xs font-medium text-slate-500">
                     {k.replace(/([a-z])([A-Z])/g, '$1 $2')}
                   </dt>
-                  <dd>
+                  <dd className="mt-0.5 break-words text-slate-900">
                     {typeof v === 'object'
                       ? Object.entries(v)
                           .map(([key, x]) => key + ' = ' + x)
@@ -644,6 +672,7 @@ function Review({
           </dl>
           {d.plan.lines.length > 0 && (
             <Table
+              bare
               head={['Posting role', 'Debit', 'Credit', 'Branch']}
               rows={d.plan.lines.map((l) => [
                 l.role,
@@ -654,7 +683,7 @@ function Review({
             />
           )}
           {(d.state === 'PENDING' || d.state === 'APPROVED') && (
-            <div className="flex flex-wrap items-end gap-2">
+            <div className="finance-form-section flex flex-wrap items-end gap-2">
               <Field label="Decision reason" value={reason} change={R} />
               {review &&
                 d.state === 'PENDING' &&
@@ -686,7 +715,7 @@ function Review({
               )}
             </div>
           )}
-        </div>
+        </SectionCard>
       )}
     </div>
   );
@@ -697,27 +726,25 @@ function ValuationProgress({
   valuations?: Register['valuations'];
 }) {
   return (
-    <>
-      <h2 className="font-semibold">Class valuation completion</h2>
-      <Table
-        head={[
-          'Reference',
-          'Class',
-          'Effective date',
-          'State',
-          'Posted / total',
-          'Outstanding assets',
-        ]}
-        rows={valuations.map((v) => [
-          v.reference,
-          v.category,
-          v.effective_date,
-          v.state,
-          v.posted + ' / ' + v.total,
-          v.outstanding.join(', '),
-        ])}
-      />
-    </>
+    <Table
+      title="Class valuation completion"
+      head={[
+        'Reference',
+        'Class',
+        'Effective date',
+        'State',
+        'Posted / total',
+        'Outstanding assets',
+      ]}
+      rows={valuations.map((v) => [
+        v.reference,
+        v.category,
+        v.effective_date,
+        <StatusBadge status={v.state} />,
+        v.posted + ' / ' + v.total,
+        v.outstanding.join(', '),
+      ])}
+    />
   );
 }
 function Depreciation({
@@ -753,25 +780,29 @@ function Depreciation({
     }
   };
   return (
-    <div className="space-y-4">
-      <h2 className="font-semibold">Straight-line depreciation calculator</h2>
-      <div className="grid gap-3 md:grid-cols-3">
-        <Field label="Acquisition cost" value={cost} change={C} />
-        <Field label="Residual value" value={residual} change={R} />
-        <Field label="Useful life in years" value={life} change={L} />
-      </div>
-      {Number(cost) >= 0 &&
-        Number(residual) >= 0 &&
-        Number(life) > 0 &&
-        annual >= 0 &&
-        Number.isFinite(annual) && (
-          <p>
-            Annual depreciation {w.currency} {format(annual, w.scale)} · Monthly
-            depreciation {w.currency} {format(annual / 12, w.scale)}
-          </p>
-        )}
-      <h2 className="font-semibold">Next charges</h2>
+    <div className="space-y-5">
+      <SectionCard
+        title="Straight-line depreciation calculator"
+        contentClassName="space-y-3"
+      >
+        <div className="grid gap-4 md:grid-cols-3">
+          <Field label="Acquisition cost" value={cost} change={C} />
+          <Field label="Residual value" value={residual} change={R} />
+          <Field label="Useful life in years" value={life} change={L} />
+        </div>
+        {Number(cost) >= 0 &&
+          Number(residual) >= 0 &&
+          Number(life) > 0 &&
+          annual >= 0 &&
+          Number.isFinite(annual) && (
+            <p className="text-sm text-slate-700">
+              Annual depreciation {w.currency} {format(annual, w.scale)} ·
+              Monthly depreciation {w.currency} {format(annual / 12, w.scale)}
+            </p>
+          )}
+      </SectionCard>
       <Table
+        title="Next charges"
         head={['Asset', 'Through', 'Depreciation (' + w.currency + ')']}
         rows={w.depreciation.map((d) => [
           d.code,
@@ -780,43 +811,50 @@ function Depreciation({
         ])}
       />
       {prepare && (
-        <div className="space-y-3">
-          <Field
-            label="Depreciation run date"
-            type="date"
-            value={date}
-            change={(v) => {
-              D(v);
-              S([]);
-              K(crypto.randomUUID());
-            }}
-          />
-          <Field label="Run reference" value={ref} change={F} />
-          {eligible.map((x) => (
-            <label key={x.code} className="mr-4 inline-flex gap-2">
-              <input
-                className="finance-choice-control"
-                type="checkbox"
-                checked={codes.includes(x.code)}
-                onChange={(e) =>
-                  S(
-                    e.target.checked
-                      ? [...codes, x.code]
-                      : codes.filter((c) => c !== x.code),
-                  )
-                }
-              />
-              {x.code}
-            </label>
-          ))}
+        <SectionCard title="Depreciation run" contentClassName="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Depreciation run date"
+              type="date"
+              value={date}
+              change={(v) => {
+                D(v);
+                S([]);
+                K(crypto.randomUUID());
+              }}
+            />
+            <Field label="Run reference" value={ref} change={F} />
+          </div>
+          {eligible.length > 0 && (
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {eligible.map((x) => (
+                <label key={x.code} className="inline-flex gap-2">
+                  <Checkbox
+                    className="finance-choice-control"
+                    checked={codes.includes(x.code)}
+                    onCheckedChange={(checked) =>
+                      S(
+                        checked === true
+                          ? [...codes, x.code]
+                          : codes.filter((c) => c !== x.code),
+                      )
+                    }
+                  />
+                  {x.code}
+                </label>
+              ))}
+            </div>
+          )}
           <DocumentField w={{ documents: w.evidence }} value={ev} change={E} />
-          <Button
-            disabled={busy || !ev || !ref.trim() || !codes.length}
-            onClick={() => void execute()}
-          >
-            Prepare selected charges
-          </Button>
-        </div>
+          <div className="flex justify-end">
+            <Button
+              disabled={busy || !ev || !ref.trim() || !codes.length}
+              onClick={() => void execute()}
+            >
+              Prepare selected charges
+            </Button>
+          </div>
+        </SectionCard>
       )}
     </div>
   );
@@ -868,8 +906,8 @@ function Reports({
         carrying(a),
       ]) ?? [];
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end gap-4">
         <Field label="From" type="date" value={from} change={F} />
         <Field label="Through" type="date" value={to} change={T} />
         {r && (
@@ -884,9 +922,15 @@ function Reports({
         )}
       </div>
       {from > to && (
-        <p role="alert" className="finance-form-error">Choose an end date on or after the start.</p>
+        <p role="alert" className="finance-form-error">
+          Choose an end date on or after the start.
+        </p>
       )}
-      {report.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(report.error)}</p>}
+      {report.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(report.error)}
+        </p>
+      )}
       {r && (
         <>
           <Table
@@ -906,10 +950,10 @@ function Reports({
               ],
             ]}
           />
-          <Table head={columns} rows={rows} />
+          <Table title="Asset register" head={columns} rows={rows} />
           <ValuationProgress valuations={r.valuations} />
-          <h2 className="font-semibold">Period movements</h2>
           <Table
+            title="Period movements"
             head={[
               'Date',
               'Asset',
@@ -927,8 +971,8 @@ function Reports({
               x.journal_id,
             ])}
           />
-          <h2 className="font-semibold">General ledger reconciliation</h2>
           <Table
+            title="General ledger reconciliation"
             head={['Control account', 'Register', 'Ledger', 'Difference']}
             rows={r.reconciliation.map((x) => [
               x.account,

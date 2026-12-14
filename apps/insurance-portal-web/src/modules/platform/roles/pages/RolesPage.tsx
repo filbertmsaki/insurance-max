@@ -85,7 +85,7 @@ function groupPermissions(
 function RoleTypeBadge({ role }: { role: Role }) {
   if (role.is_system_generated) {
     return (
-      <Badge className="gap-1 bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-100">
+      <Badge className="gap-1 bg-primary-100 text-primary-700 border-primary-200 hover:bg-primary-100">
         <Lock className="h-3 w-3" />
         System
       </Badge>
@@ -127,7 +127,7 @@ function ViewPermissionsDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent side="right" size="md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-blue-500" />
@@ -159,7 +159,7 @@ function ViewPermissionsDialog({
           <div className="space-y-4 max-h-80 overflow-y-auto pr-1">
             {Object.entries(groups).map(([group, perms]) => (
               <div key={group}>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+                <p className="text-xs font-semibold text-slate-500 mb-2">
                   {group}
                 </p>
                 <div className="space-y-1">
@@ -179,7 +179,7 @@ function ViewPermissionsDialog({
                           <code className="text-xs text-slate-400">
                             {p.name}
                           </code>
-                          <Badge variant="outline" className="text-[10px]">
+                          <Badge variant="outline" className="text-xs">
                             {scope ?? 'Membership scope'}
                           </Badge>
                         </div>
@@ -323,7 +323,7 @@ function RoleFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpen}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent side="right" size="lg">
         <DialogHeader>
           <DialogTitle>{editRole ? 'Edit Role' : 'Create Role'}</DialogTitle>
           <DialogDescription>
@@ -400,7 +400,7 @@ function RoleFormDialog({
                 name="is_system_generated"
                 render={({ field }) => (
                   <FormItem>
-                    <div className="flex items-center gap-3 rounded-md border border-purple-100 bg-purple-50 px-4 py-3">
+                    <div className="flex items-center gap-3 rounded-md border border-primary-100 bg-primary-50 px-4 py-3">
                       <FormControl>
                         <Switch
                           checked={field.value ?? false}
@@ -501,7 +501,7 @@ function RoleFormDialog({
                             }
                             className="h-3.5 w-3.5"
                           />
-                          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                          <span className="text-xs font-semibold text-slate-500 ">
                             {group}
                           </span>
                           <span className="text-xs text-slate-400 ml-auto">

@@ -14,9 +14,13 @@ import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 export function SessionGate() {
   const { pathname } = useLocation();
   const accessToken = useAuthStore((state) => state.accessToken);
-  const setAuthorizationContext = useAuthStore((state) => state.setAuthorizationContext);
+  const setAuthorizationContext = useAuthStore(
+    (state) => state.setAuthorizationContext,
+  );
   const [confirmed, setConfirmed] = useState(false);
-  const [result, setResult] = useState<{ key: string; ok: boolean } | null>(null);
+  const [result, setResult] = useState<{ key: string; ok: boolean } | null>(
+    null,
+  );
   const [attempt, setAttempt] = useState(0);
   // A refreshed access token does not need a new check; only page changes and retries do.
   const hasToken = Boolean(accessToken);
@@ -26,17 +30,22 @@ export function SessionGate() {
     let cancelled = false;
     if (!hasToken) return;
 
-    void authorizationApi.getContext().then((context) => {
-      if (!cancelled) {
-        setAuthorizationContext(context);
-        setConfirmed(true);
-        setResult({ key, ok: true });
-      }
-    }).catch(() => {
-      if (!cancelled) setResult({ key, ok: false });
-    });
+    void authorizationApi
+      .getContext()
+      .then((context) => {
+        if (!cancelled) {
+          setAuthorizationContext(context);
+          setConfirmed(true);
+          setResult({ key, ok: true });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setResult({ key, ok: false });
+      });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [key, hasToken, setAuthorizationContext]);
 
   const pending = !result || result.key !== key;
@@ -60,15 +69,19 @@ function InitialLoadingScreen() {
   return (
     <GateScreen role="status">
       <div className="relative mx-auto h-16 w-16">
-        <span className="absolute inset-0 rounded-full border-4 border-blue-100" aria-hidden="true" />
-        <span className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-blue-600 motion-reduce:animate-none" aria-hidden="true" />
+        <span
+          className="absolute inset-0 rounded-full border-4 border-blue-100"
+          aria-hidden="true"
+        />
+        <span
+          className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-blue-600 motion-reduce:animate-none"
+          aria-hidden="true"
+        />
         <span className="absolute inset-0 flex items-center justify-center text-blue-600">
           <ShieldCheck className="h-7 w-7" aria-hidden="true" />
         </span>
       </div>
-      <h1 className="mt-6 text-lg font-semibold text-slate-900">
-        Loading…
-      </h1>
+      <h1 className="mt-6 text-lg font-semibold text-slate-900">Loading…</h1>
       <p className="mt-1.5 text-sm text-slate-500">
         Getting everything ready for you.
       </p>
@@ -86,12 +99,13 @@ function InitialErrorScreen({ onRetry }: { onRetry: () => void }) {
         Something went wrong
       </h1>
       <p className="mt-1.5 text-sm text-slate-500">
-        We couldn&apos;t load your account. Please check your connection and try again.
+        We couldn&apos;t load your account. Please check your connection and try
+        again.
       </p>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+        className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
       >
         <RotateCw className="h-4 w-4" aria-hidden="true" />
         Retry
@@ -101,15 +115,27 @@ function InitialErrorScreen({ onRetry }: { onRetry: () => void }) {
 }
 
 /** Full-screen translucent backdrop with a frosted card, shared by the first-load states. */
-function GateScreen({ role, children }: { role: 'status' | 'alert'; children: ReactNode }) {
+function GateScreen({
+  role,
+  children,
+}: {
+  role: 'status' | 'alert';
+  children: ReactNode;
+}) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-slate-100/60 px-6 backdrop-blur-sm">
-      <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-blue-200/40 blur-3xl" />
-      <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-indigo-200/40 blur-3xl" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-blue-200/40 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-indigo-200/40 blur-3xl"
+      />
       <div
         role={role}
         aria-live={role === 'alert' ? 'assertive' : 'polite'}
-        className="relative w-full max-w-xs rounded-3xl border border-white/60 bg-white/70 px-8 py-10 text-center shadow-xl shadow-slate-900/5 backdrop-blur-md"
+        className="relative w-full max-w-xs rounded-lg border border-white/60 bg-white/70 px-8 py-10 text-center shadow-xl shadow-slate-900/5 backdrop-blur-md"
       >
         {children}
       </div>
@@ -135,10 +161,15 @@ function BackgroundErrorBanner({ onRetry }: { onRetry: () => void }) {
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-60 flex justify-center px-4">
       <div
         role="alert"
-        className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/60 bg-white/85 py-2.5 pl-4 pr-2.5 text-sm shadow-lg shadow-slate-900/10 backdrop-blur-md"
+        className="pointer-events-auto flex items-center gap-3 rounded-lg border border-white/60 bg-white/85 py-2.5 pl-4 pr-2.5 text-sm shadow-lg shadow-slate-900/10 backdrop-blur-md"
       >
-        <WifiOff className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-        <span className="text-slate-700">Connection problem. Some information may be out of date.</span>
+        <WifiOff
+          className="h-4 w-4 shrink-0 text-amber-600"
+          aria-hidden="true"
+        />
+        <span className="text-slate-700">
+          Connection problem. Some information may be out of date.
+        </span>
         <button
           type="button"
           onClick={onRetry}

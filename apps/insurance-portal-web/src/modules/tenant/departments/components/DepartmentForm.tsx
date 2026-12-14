@@ -76,15 +76,15 @@ export function DepartmentForm({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent side="right" size="md">
         <DialogHeader>
           <DialogTitle>
-            {editing ? 'Edit Department' : 'Create Department'}
+            {editing ? 'Edit department' : 'New department'}
           </DialogTitle>
           <DialogDescription>
             {editing
-              ? 'Update the department identity and the branches it operates in.'
-              : 'Add a new department for the current company.'}
+              ? 'Update the name, branches and description.'
+              : 'Add a department to this company.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -96,7 +96,7 @@ export function DepartmentForm({
                 form.reset();
               }
             })}
-            className="space-y-5"
+            className="space-y-4"
           >
             <FormField
               control={form.control}
@@ -104,7 +104,7 @@ export function DepartmentForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Department Name <span className="text-red-500">*</span>
+                    Name <span className="text-red-500">*</span>
                   </FormLabel>
                   <FormControl>
                     <Input placeholder="Claims Department" {...field} />
@@ -116,11 +116,9 @@ export function DepartmentForm({
 
             {editing && (
               <div className="space-y-2">
-                <p className="text-sm font-medium">Department Code</p>
+                <p className="text-sm font-medium">Code</p>
                 <Input value={editing.code} readOnly disabled />
-                <p className="text-xs text-slate-500">
-                  Generated automatically and unique within the company.
-                </p>
+                <p className="text-xs text-slate-500">Generated automatically.</p>
               </div>
             )}
 
@@ -139,8 +137,7 @@ export function DepartmentForm({
                   <FormItem>
                     <FormLabel>Branches</FormLabel>
                     <p className="text-xs text-slate-500">
-                      Select every branch this department operates in. Leave
-                      all unchecked to make it company-wide.
+                      Leave all unchecked to make it company-wide.
                     </p>
                     {branchOptions.length ? (
                       <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-slate-200 p-2">
@@ -162,7 +159,7 @@ export function DepartmentForm({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-sm text-slate-400">
+                      <p className="text-sm text-slate-500">
                         No branches available — the department will be
                         company-wide.
                       </p>
@@ -204,8 +201,8 @@ export function DepartmentForm({
                 {isPending
                   ? 'Saving...'
                   : editing
-                    ? 'Save Changes'
-                    : 'Create Department'}
+                    ? 'Save changes'
+                    : 'Create department'}
               </Button>
             </DialogFooter>
           </form>

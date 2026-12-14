@@ -52,11 +52,11 @@ export function ListMessage({
         className,
       )}
     >
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#EEF0F4] text-[#4A5165]">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-700">
         <Icon className="h-6 w-6" aria-hidden />
       </span>
-      <p className="mt-3 text-[15px] font-semibold text-[#1B1F2E]">{title}</p>
-      <p className="mt-1 max-w-sm text-sm text-[#5B6275]">{body}</p>
+      <p className="mt-3 text-[15px] font-semibold text-slate-900">{title}</p>
+      <p className="mt-1 max-w-sm text-sm text-slate-600">{body}</p>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         {variant === 'error' && onRetry ? (
           <Button type="button" variant="outline" onClick={onRetry}>

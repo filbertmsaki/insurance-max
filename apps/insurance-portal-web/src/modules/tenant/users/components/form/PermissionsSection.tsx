@@ -188,7 +188,7 @@ export function PermissionsSection({
       <div className="space-y-5">
         {grouped.map(([category, permissions]) => (
           <div key={category}>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <p className="mb-2 text-xs font-semibold text-slate-500">
               {categoryLabel(category)}
             </p>
             <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
@@ -211,17 +211,17 @@ export function PermissionsSection({
                     badges={
                       <>
                         {fromRole && (
-                          <Badge variant="info" className="text-[10px]">
+                          <Badge variant="info" className="text-xs">
                             From role
                           </Badge>
                         )}
                         {removed && (
-                          <Badge variant="warning" className="text-[10px]">
+                          <Badge variant="warning" className="text-xs">
                             Removed for this user
                           </Badge>
                         )}
                         {grant && !fromRole && (
-                          <Badge variant="primary" className="text-[10px]">
+                          <Badge variant="primary" className="text-xs">
                             Extra
                           </Badge>
                         )}

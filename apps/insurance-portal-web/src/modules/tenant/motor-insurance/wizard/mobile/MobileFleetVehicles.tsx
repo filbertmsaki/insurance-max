@@ -53,17 +53,23 @@ export function MobileFleetVehicles({
       factorContext={wizard.factorContext}
       hideVehicleLookup={hideVehicleLookup}
       shortTermVehicleDefaults={hideVehicleLookup}
-      mobileList={({ rows, openNewVehicle, openVehicle, duplicateVehicle, removeVehicle }) => (
+      mobileList={({
+        rows,
+        openNewVehicle,
+        openVehicle,
+        duplicateVehicle,
+        removeVehicle,
+      }) => (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-[17px] font-bold text-[#1B1F2E]">Vehicles</h2>
-            <span className="text-[13px] text-[#5B6275]">
+            <h2 className="text-[17px] font-bold text-slate-900">Vehicles</h2>
+            <span className="text-[13px] text-slate-600">
               {rows.length} vehicle{rows.length === 1 ? '' : 's'}
             </span>
           </div>
 
           {rows.length > 0 && (
-            <ul className="divide-y divide-[#E6E8EF] overflow-hidden rounded-2xl border border-[#E6E8EF] bg-white">
+            <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
               {rows.map(({ key, index, item }) => {
                 const motor = item.motor_dtl;
                 const complete = getVehicleIssues(item).length === 0;
@@ -76,31 +82,52 @@ export function MobileFleetVehicles({
                 return (
                   <li key={key}>
                     <div className="flex items-center">
-                    <button
-                      type="button"
-                      onClick={() => openVehicle(index)}
-                      aria-label={`Vehicle ${index + 1}: ${name}, ${identifier}, ${complete ? 'complete' : 'details needed'}`}
-                      className="mq-raw flex min-h-[68px] min-w-0 flex-1 items-center gap-3 px-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3B4A8C]"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#ECEEF5] text-[13px] font-semibold text-[#3B4A8C]"
+                      <button
+                        type="button"
+                        onClick={() => openVehicle(index)}
+                        aria-label={`Vehicle ${index + 1}: ${name}, ${identifier}, ${complete ? 'complete' : 'details needed'}`}
+                        className="mq-raw flex min-h-[68px] min-w-0 flex-1 items-center gap-3 px-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-600"
                       >
-                        {index + 1}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold text-[#1B1F2E]">
-                          {name}
+                        <span
+                          aria-hidden="true"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[13px] font-semibold text-primary-600"
+                        >
+                          {index + 1}
                         </span>
-                        <span className="block truncate text-[13px] text-[#5B6275]">
-                          {identifier}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-semibold text-slate-900">
+                            {name}
+                          </span>
+                          <span className="block truncate text-[13px] text-slate-600">
+                            {identifier}
+                          </span>
                         </span>
-                      </span>
-                      {!complete && <StatusBadge complete={false} />}
-                    </button>
-                    <button type="button" aria-label={`Edit vehicle ${index + 1}`} className="flex h-11 w-11 shrink-0 items-center justify-center text-[#5B6275]" onClick={() => openVehicle(index)}><Pencil className="h-5 w-5" aria-hidden="true" /></button>
-                    <button type="button" aria-label={`Duplicate vehicle ${index + 1}`} className="flex h-11 w-11 shrink-0 items-center justify-center text-[#5B6275]" onClick={() => duplicateVehicle(index)}><Copy className="h-5 w-5" aria-hidden="true" /></button>
-                    <button type="button" aria-label={`Remove vehicle ${index + 1}`} className="flex h-11 w-11 shrink-0 items-center justify-center text-[#B42318]" onClick={() => removeVehicle(index)}><Trash2 className="h-5 w-5" aria-hidden="true" /></button>
+                        {!complete && <StatusBadge complete={false} />}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Edit vehicle ${index + 1}`}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center text-slate-600"
+                        onClick={() => openVehicle(index)}
+                      >
+                        <Pencil className="h-5 w-5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Duplicate vehicle ${index + 1}`}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center text-slate-600"
+                        onClick={() => duplicateVehicle(index)}
+                      >
+                        <Copy className="h-5 w-5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove vehicle ${index + 1}`}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center text-danger"
+                        onClick={() => removeVehicle(index)}
+                      >
+                        <Trash2 className="h-5 w-5" aria-hidden="true" />
+                      </button>
                     </div>
                   </li>
                 );
@@ -111,7 +138,7 @@ export function MobileFleetVehicles({
           <button
             type="button"
             onClick={openNewVehicle}
-            className="mq-raw flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#3B4A8C] bg-white text-[15px] font-semibold text-[#3B4A8C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B4A8C]"
+            className="mq-raw flex h-[52px] w-full items-center justify-center gap-2 rounded-lg border border-dashed border-primary-600 bg-white text-[15px] font-semibold text-primary-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
           >
             <Plus className="h-5 w-5" aria-hidden="true" />
             Add vehicle
@@ -121,7 +148,7 @@ export function MobileFleetVehicles({
             <p
               role="status"
               data-mq-error
-              className="rounded-xl bg-[#FDEFD9] px-3 py-2 text-[13px] text-[#8A4B08]"
+              className="rounded-lg bg-warning-bg px-3 py-2 text-[13px] text-warning"
             >
               A fleet needs at least {FLEET_MINIMUM_VEHICLES} vehicles
             </p>

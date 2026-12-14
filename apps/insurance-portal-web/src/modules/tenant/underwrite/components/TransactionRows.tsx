@@ -377,7 +377,7 @@ export function TiraRows({
         <span className="whitespace-nowrap">{row.reference_no}</span>
       ),
       secondary: (row) => (
-        <ToneBadge tone="neutral" icon={null} className="text-[11px] leading-4">
+        <ToneBadge tone="neutral" icon={null}>
           {tiraKindLabel(row)}
         </ToneBadge>
       ),
@@ -407,7 +407,7 @@ export function TiraRows({
       hideOnTablet: true,
       className: 'min-w-[140px]',
       cell: (row) => (
-        <span className="font-mono text-xs text-[#5B6275]">
+        <span className="font-mono text-xs text-slate-600">
           {row.tira_request_id || '—'}
         </span>
       ),

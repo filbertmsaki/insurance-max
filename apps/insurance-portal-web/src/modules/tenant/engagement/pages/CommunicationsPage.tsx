@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { MessagesSquare } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -12,7 +12,13 @@ import {
   type Column,
 } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -57,7 +63,7 @@ const columns: Column<CommunicationThreadRecord>[] = [
     hideOnMobile: true,
     cell: (thread) => (
       <>
-        {thread.resource_type ?? '-'}
+        {thread.resource_type ?? '—'}
         {thread.resource_id ? (
           <div className="text-xs text-slate-500">{thread.resource_id}</div>
         ) : null}
@@ -75,6 +81,7 @@ const columns: Column<CommunicationThreadRecord>[] = [
 export function CommunicationsPage() {
   const queryClient = useQueryClient();
   const [subject, setSubject] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
 
   const { tableProps, state } = useServerTable<
     CommunicationThreadRecord,
@@ -92,6 +99,7 @@ export function CommunicationsPage() {
     onSuccess: () => {
       toast.success('Communication thread created');
       setSubject('');
+      setCreateOpen(false);
       queryClient.invalidateQueries({
         queryKey: ['engagement', 'communications', 'threads'],
       });
@@ -99,19 +107,33 @@ export function CommunicationsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        eyebrow="Engagement"
         title="Communications"
-        description="Threaded communication history with controlled follow-up from internal teams."
+        action={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New thread
+          </Button>
+        }
       />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">New thread</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="flex-1 space-y-2">
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search threads…"
+        filters={tableFilters(state.filters, [
+          { key: 'state', label: 'State', options: THREAD_STATE_OPTIONS },
+        ])}
+        emptyMessage="No communication threads yet"
+      />
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>New thread</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
             <Label htmlFor="thread-subject">Subject</Label>
             <Input
               id="thread-subject"
@@ -119,34 +141,19 @@ export function CommunicationsPage() {
               onChange={(event) => setSubject(event.target.value)}
             />
           </div>
-          <Button
-            onClick={() => createMutation.mutate()}
-            disabled={createMutation.isPending}
-          >
-            Create thread
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <MessagesSquare className="h-4 w-4 text-blue-600" />
-            Threads
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search threads…"
-            filters={tableFilters(state.filters, [
-              { key: 'state', label: 'State', options: THREAD_STATE_OPTIONS },
-            ])}
-            emptyMessage="No communication threads yet"
-          />
-        </CardContent>
-      </Card>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => createMutation.mutate()}
+              disabled={createMutation.isPending}
+            >
+              Create thread
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

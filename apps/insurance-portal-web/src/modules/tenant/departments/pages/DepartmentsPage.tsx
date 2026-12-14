@@ -1,17 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Plus,
-  Pencil,
-  Power,
-  PowerOff,
-  Trash2,
-  Building2,
-  MapPin,
-} from 'lucide-react';
+import { Plus, Pencil, Power, PowerOff, Trash2, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   DataTable,
   tableFilters,
@@ -20,6 +11,7 @@ import {
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { branchesApi } from '@/modules/tenant/branches/api/branches';
 import {
@@ -44,18 +36,6 @@ const DEPARTMENT_STATUS_OPTIONS = [
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
 ];
-
-function StatusBadge({ status }: { status: string }) {
-  return status === 'active' ? (
-    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-      Active
-    </Badge>
-  ) : (
-    <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100">
-      Inactive
-    </Badge>
-  );
-}
 
 export function DepartmentsPage() {
   const navigate = useNavigate();
@@ -96,14 +76,9 @@ export function DepartmentsPage() {
       header: 'Department',
       sortable: true,
       cell: (row) => (
-        <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-md bg-blue-100 flex items-center justify-center shrink-0">
-            <Building2 className="h-4 w-4 text-blue-600" />
-          </div>
-          <div>
-            <p className="font-medium text-slate-900">{row.name}</p>
-            <code className="text-xs text-slate-400">{row.code}</code>
-          </div>
+        <div>
+          <p className="font-medium text-slate-900">{row.name}</p>
+          <p className="text-xs text-slate-500">{row.code}</p>
         </div>
       ),
     },
@@ -118,22 +93,19 @@ export function DepartmentsPage() {
       header: 'Branches',
       cell: (row) =>
         row.branches?.length ? (
-          <div className="flex items-center gap-1.5 text-sm text-slate-600">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-            <span className="line-clamp-1">
-              {row.branches.map((branch) => branch.name).join(', ')}
-            </span>
-          </div>
+          <span className="line-clamp-1 text-sm text-slate-600">
+            {row.branches.map((branch) => branch.name).join(', ')}
+          </span>
         ) : (
-          <span className="text-sm text-slate-400">Company-wide</span>
+          <span className="text-sm text-slate-500">Company-wide</span>
         ),
     },
     {
       key: 'description',
       header: 'Description',
       cell: (row) => (
-        <span className="text-sm text-slate-500 line-clamp-1">
-          {row.description ?? <span className="text-slate-300">—</span>}
+        <span className="line-clamp-1 text-sm text-slate-500">
+          {row.description || '—'}
         </span>
       ),
     },
@@ -151,8 +123,8 @@ export function DepartmentsPage() {
 
   const rowActions = [
     {
-      label: 'View Details',
-      icon: Building2,
+      label: 'View details',
+      icon: Eye,
       onClick: (row: DepartmentRecord) =>
         navigate(`/apps/departments/${row.id}`),
     },
@@ -220,7 +192,6 @@ export function DepartmentsPage() {
     <div>
       <PageHeader
         title="Departments"
-        description="Manage departments and their branch assignments"
         action={
           canCreate ? (
             <Button
@@ -229,8 +200,8 @@ export function DepartmentsPage() {
                 setDialogOpen(true);
               }}
             >
-              <Plus className="mr-2 h-4 w-4" />
-              Create Department
+              <Plus className="h-4 w-4" />
+              New department
             </Button>
           ) : undefined
         }
@@ -274,9 +245,9 @@ export function DepartmentsPage() {
       <ConfirmDialog
         open={!!deleteItem}
         onOpenChange={(o) => !o && setDeleteItem(null)}
-        title="Delete Department"
-        description="This will permanently delete the department and cannot be undone."
-        confirmLabel="Delete Department"
+        title="Delete department?"
+        description="This permanently deletes the department and cannot be undone."
+        confirmLabel="Delete department"
         loading={deleteMutation.isPending}
         onConfirm={() => {
           if (deleteItem) {

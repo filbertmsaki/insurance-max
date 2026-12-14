@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Eye, GitBranch, Power, PowerOff, Trash2 } from 'lucide-react';
+import { Plus, Eye, Power, PowerOff, Trash2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -9,11 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -34,6 +32,7 @@ import {
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   branchesKeys,
   useCreateBranch,
@@ -86,21 +85,7 @@ type CreateFormValues = z.infer<typeof createSchema>;
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-      {children}
-    </p>
-  );
-}
-
-function BranchStatusBadge({ status }: { status: string }) {
-  return status === 'active' ? (
-    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-      Active
-    </Badge>
-  ) : (
-    <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100">
-      Inactive
-    </Badge>
+    <h3 className="mb-3 text-sm font-semibold text-slate-900">{children}</h3>
   );
 }
 
@@ -142,28 +127,23 @@ function CreateBranchDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent side="right" size="lg">
         <DialogHeader>
-          <DialogTitle>Create New Branch</DialogTitle>
-          <DialogDescription>
-            Add a new branch to this company. Address and contact details can be
-            filled in now or updated later.
-          </DialogDescription>
+          <DialogTitle>Create branch</DialogTitle>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* ── Branch identity ── */}
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
             <div>
-              <SectionLabel>Branch Identity</SectionLabel>
-              <div className="grid grid-cols-2 gap-4">
+              <SectionLabel>Branch identity</SectionLabel>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="name"
                   render={({ field }) => (
-                    <FormItem className="col-span-2">
+                    <FormItem className="sm:col-span-2">
                       <FormLabel>
-                        Branch Name <span className="text-red-500">*</span>
+                        Branch name <span className="text-red-600">*</span>
                       </FormLabel>
                       <FormControl>
                         <Input
@@ -181,7 +161,7 @@ function CreateBranchDialog({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Branch Code <span className="text-red-500">*</span>
+                        Branch code <span className="text-red-600">*</span>
                       </FormLabel>
                       <FormControl>
                         <Input placeholder="DAR-MAIN" {...field} />
@@ -193,16 +173,14 @@ function CreateBranchDialog({
               </div>
             </div>
 
-            <Separator />
-
-            <div>
-              <SectionLabel>Branch Role</SectionLabel>
+            <div className="border-t border-slate-200 pt-5">
+              <SectionLabel>Branch role</SectionLabel>
               <FormField
                 control={form.control}
                 name="is_head_office"
                 render={({ field }) => (
                   <FormItem>
-                    <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <label className="flex items-start gap-3 rounded-md border border-slate-200 p-3">
                       <FormControl>
                         <Checkbox
                           checked={field.value ?? false}
@@ -227,12 +205,9 @@ function CreateBranchDialog({
               />
             </div>
 
-            <Separator />
-
-            {/* ── Contact ── */}
-            <div>
+            <div className="border-t border-slate-200 pt-5">
               <SectionLabel>Contact</SectionLabel>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="email"
@@ -266,17 +241,14 @@ function CreateBranchDialog({
               </div>
             </div>
 
-            <Separator />
-
-            {/* ── Address ── */}
-            <div>
+            <div className="border-t border-slate-200 pt-5">
               <SectionLabel>Address</SectionLabel>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="address_street"
                   render={({ field }) => (
-                    <FormItem className="col-span-2">
+                    <FormItem className="sm:col-span-2">
                       <FormLabel>Street</FormLabel>
                       <FormControl>
                         <Input placeholder="123 Uhuru Street" {...field} />
@@ -329,7 +301,7 @@ function CreateBranchDialog({
                   name="address_postal_code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Postal Code</FormLabel>
+                      <FormLabel>Postal code</FormLabel>
                       <FormControl>
                         <Input placeholder="11101" {...field} />
                       </FormControl>
@@ -350,7 +322,7 @@ function CreateBranchDialog({
                 Cancel
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? 'Creating…' : 'Create Branch'}
+                {isPending ? 'Creating…' : 'Create branch'}
               </Button>
             </DialogFooter>
           </form>
@@ -391,21 +363,12 @@ export function BranchesListPage() {
       header: 'Branch',
       sortable: true,
       cell: (r) => (
-        <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-md bg-indigo-100 flex items-center justify-center shrink-0">
-            <GitBranch className="h-4 w-4 text-indigo-600" />
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium text-slate-900">{r.name}</p>
+            {r.is_head_office && <Badge variant="outline">HQ</Badge>}
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-medium text-slate-900">{r.name}</p>
-              {r.is_head_office && (
-                <Badge variant="outline" className="text-[10px]">
-                  HQ
-                </Badge>
-              )}
-            </div>
-            <code className="text-xs text-slate-400">{r.code}</code>
-          </div>
+          <code className="text-xs text-slate-500">{r.code}</code>
         </div>
       ),
     },
@@ -413,7 +376,7 @@ export function BranchesListPage() {
       key: 'status',
       header: 'Status',
       sortable: true,
-      cell: (r) => <BranchStatusBadge status={r.status} />,
+      cell: (r) => <StatusBadge status={r.status} />,
     },
     {
       key: 'email',
@@ -429,7 +392,7 @@ export function BranchesListPage() {
             {r.email}
           </a>
         ) : (
-          <span className="text-slate-400 text-sm">—</span>
+          '—'
         ),
     },
     {
@@ -454,7 +417,7 @@ export function BranchesListPage() {
 
   const rowActions = [
     {
-      label: 'View Details',
+      label: 'View details',
       icon: Eye,
       onClick: (r: Branch) => navigate(`/apps/branches/${r.id}`),
     },
@@ -504,14 +467,13 @@ export function BranchesListPage() {
   }
 
   return (
-    <div>
+    <div className="space-y-5">
       <PageHeader
         title="Branches"
-        description="Manage all branches across the platform"
         action={
           <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create Branch
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Create branch
           </Button>
         }
       />
@@ -537,9 +499,9 @@ export function BranchesListPage() {
       <ConfirmDialog
         open={!!deleteId}
         onOpenChange={(o) => !o && setDeleteId(null)}
-        title="Delete Branch"
+        title="Delete branch?"
         description="This will permanently delete the branch and all its user assignments. This action cannot be undone."
-        confirmLabel="Delete Branch"
+        confirmLabel="Delete branch"
         onConfirm={() =>
           deleteMutation.mutate(deleteId!, {
             onSuccess: () => setDeleteId(null),

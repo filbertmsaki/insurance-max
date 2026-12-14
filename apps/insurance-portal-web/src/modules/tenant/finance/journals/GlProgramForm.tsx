@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dimensions, DocumentField, Field, Lines } from './GlFields';
@@ -502,15 +503,14 @@ export function GlProgramForm({ w, canPrepare, canReview, busy, send }: Props) {
                 />
               )}
               <label>
-                <input
+                <Checkbox
                   className="finance-choice-control"
-                  type="checkbox"
                   checked={item.resolved}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     set(
                       'exceptions',
                       exceptions.map((x, j) =>
-                        i === j ? { ...x, resolved: e.target.checked } : x,
+                        i === j ? { ...x, resolved: checked === true } : x,
                       ),
                     )
                   }

@@ -130,18 +130,17 @@ function QuotationTypeChooser() {
       <AppBarConfig
         variant="inner"
         title="New motor quotation"
-        subtitle="Underwrite · Motor"
         onBack={() => navigate(motorInsurancePaths.quotations)}
       />
       <div
-        className="fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden bg-[#F4F5F9] font-[Inter,system-ui,sans-serif] text-[#1B1F2E] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden bg-canvas font-[Inter,system-ui,sans-serif] text-slate-900 md:hidden"
         style={{ top: APP_BAR_HEIGHT_CSS }}
       >
         <main className="flex min-h-0 flex-1 flex-col px-4 pt-4">
           <h2 className="shrink-0 text-xl font-bold leading-7">
             What would you like to insure?
           </h2>
-          <p className="mt-1 shrink-0 text-sm leading-5 text-[#5B6275]">
+          <p className="mt-1 shrink-0 text-sm leading-5 text-slate-600">
             Choose one option to continue.
           </p>
           <div
@@ -157,10 +156,10 @@ function QuotationTypeChooser() {
                 <label
                   key={option.type}
                   className={cn(
-                    'relative flex min-h-[96px] cursor-pointer items-center gap-3 rounded-2xl border-2 bg-white px-3 py-2',
+                    'relative flex min-h-[96px] cursor-pointer items-center gap-3 rounded-lg border-2 bg-white px-3 py-2',
                     isSelected
-                      ? 'border-[#3B4A8C] bg-[#F5F6FC]'
-                      : 'border-[#E6E8EF]',
+                      ? 'border-primary-600 bg-primary-50'
+                      : 'border-slate-200',
                   )}
                 >
                   <Radio
@@ -172,10 +171,10 @@ function QuotationTypeChooser() {
                   />
                   <span
                     className={cn(
-                      'relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl',
+                      'relative flex h-14 w-14 shrink-0 items-center justify-center rounded-lg',
                       isSelected
-                        ? 'bg-[#3B4A8C] text-white'
-                        : 'bg-[#ECEEF5] text-[#3B4A8C]',
+                        ? 'bg-primary-600 text-white'
+                        : 'bg-slate-100 text-primary-600',
                     )}
                   >
                     <Icon className="h-7 w-7" aria-hidden="true" />
@@ -184,17 +183,17 @@ function QuotationTypeChooser() {
                     <span className="block text-[17px] font-bold leading-5">
                       {option.label}
                     </span>
-                    <span className="mt-0.5 block line-clamp-3 text-sm leading-[18px] text-[#5B6275]">
+                    <span className="mt-0.5 block line-clamp-3 text-sm leading-[18px] text-slate-600">
                       {description}
                     </span>
                   </span>
                   <span
                     aria-hidden="true"
                     className={cn(
-                      'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#3B4A8C]',
+                      'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-600',
                       isSelected
-                        ? 'border-[#3B4A8C] bg-[#3B4A8C] text-white'
-                        : 'border-[#5B6275]',
+                        ? 'border-primary-600 bg-primary-600 text-white'
+                        : 'border-slate-600',
                     )}
                   >
                     {isSelected && <Check className="h-4 w-4" />}
@@ -204,7 +203,7 @@ function QuotationTypeChooser() {
             })}
           </div>
         </main>
-        <div className="shrink-0 border-t border-[#E6E8EF] bg-white px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
+        <div className="shrink-0 border-t border-slate-200 bg-white px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
           <button
             type="button"
             disabled={!chosen}
@@ -213,7 +212,7 @@ function QuotationTypeChooser() {
               chosen &&
               navigate(motorInsurancePaths.quotationCreate(chosen.type))
             }
-            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-lg bg-[#3B4A8C] text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B4A8C] disabled:cursor-not-allowed disabled:bg-[#767D90]"
+            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-lg bg-primary-600 text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:cursor-not-allowed disabled:bg-slate-500"
           >
             {chosen ? `Continue with ${chosen.label}` : 'Select an option'}
           </button>
@@ -221,7 +220,6 @@ function QuotationTypeChooser() {
       </div>
       <div className="hidden h-[calc(100dvh-14rem)] min-h-88 w-full flex-col gap-3 md:flex sm:h-auto sm:min-h-0 sm:gap-4">
         <QuotationPageHeader
-          eyebrow="Underwrite · Motor"
           title="New motor quotation"
           backLabel="Back to motor quotations"
           onBack={() => navigate(motorInsurancePaths.quotations)}

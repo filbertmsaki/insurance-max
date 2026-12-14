@@ -4,14 +4,14 @@ import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 import { engagementApi } from '../api';
-import { formatDateTime, statusTone } from '../utils';
+import { engagementTone, formatDateTime } from '../utils';
 import { usePageTitle } from '@/modules/shared/meta/page-title';
 
 export function SignatureRequestDetailPage() {
@@ -68,16 +68,19 @@ export function SignatureRequestDetailPage() {
   const request = requestQuery.data;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Engagement"
         title={request?.request_no ?? 'Signature request'}
-        description="Participants, public signing tokens, and request events."
+        status={
+          request ? (
+            <StatusBadge
+              status={request.status}
+              tone={engagementTone(request.status)}
+            />
+          ) : undefined
+        }
         action={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => sendMutation.mutate()}>
-              Send
-            </Button>
+          <>
             <Button variant="outline" onClick={() => remindMutation.mutate()}>
               Remind
             </Button>
@@ -87,104 +90,83 @@ export function SignatureRequestDetailPage() {
             >
               Reconcile
             </Button>
-          </div>
+            <Button onClick={() => sendMutation.mutate()}>Send</Button>
+          </>
         }
       />
 
       {request ? (
         <>
-          <div className="grid gap-4 md:grid-cols-4">
-            {[
-              ['Status', request.status],
-              ['Provider', request.signature_provider],
-              ['Created', formatDateTime(request.created_at)],
-              ['Expires', formatDateTime(request.expires_at)],
-            ].map(([label, value]) => (
-              <Card
-                key={label}
-                className="rounded-xl border-slate-200 shadow-sm"
-              >
-                <CardContent className="pt-5">
-                  <div className="text-xs uppercase tracking-[0.12em] text-slate-500">
-                    {label}
-                  </div>
-                  <div className="mt-2">
-                    <Badge
-                      variant="outline"
-                      className={statusTone(String(value))}
-                    >
-                      {value}
-                    </Badge>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <SectionCard title="Details">
+            <KeyValueGrid
+              columns={4}
+              items={[
+                {
+                  label: 'Status',
+                  value: (
+                    <StatusBadge
+                      status={request.status}
+                      tone={engagementTone(request.status)}
+                    />
+                  ),
+                },
+                { label: 'Provider', value: request.signature_provider },
+                { label: 'Created', value: formatDateTime(request.created_at) },
+                { label: 'Expires', value: formatDateTime(request.expires_at) },
+              ]}
+            />
+          </SectionCard>
 
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-base">Participants</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {(request.participants ?? []).map((participant) => (
-                <div
-                  key={participant.id}
-                  className="rounded-lg border border-slate-200 p-4"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="font-medium text-slate-900">
+          <SectionCard title="Participants" flush>
+            {(request.participants ?? []).length ? (
+              <ul className="divide-y divide-slate-100">
+                {(request.participants ?? []).map((participant) => (
+                  <li
+                    key={participant.id}
+                    className="flex items-center justify-between gap-3 px-5 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900">
                         {participant.name}
-                      </div>
-                      <div className="text-xs text-slate-500">
+                      </p>
+                      <p className="text-xs text-slate-500">
                         {participant.email ??
                           participant.phone ??
                           participant.participant_type}
-                      </div>
+                      </p>
                     </div>
-                    <Badge
-                      variant="outline"
-                      className={statusTone(participant.status)}
-                    >
-                      {participant.status}
-                    </Badge>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+                    <StatusBadge
+                      status={participant.status}
+                      tone={engagementTone(participant.status)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-5 py-6 text-sm text-slate-500">
+                No participants.
+              </p>
+            )}
+          </SectionCard>
 
           {issuedTokens.length ? (
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Public signing links
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <SectionCard title="Public signing links" flush>
+              <ul className="divide-y divide-slate-100">
                 {issuedTokens.map((item) => (
-                  <div
-                    key={item.participant_id}
-                    className="rounded-lg border border-slate-200 p-4 text-sm"
-                  >
-                    <div className="font-medium text-slate-900">
-                      {item.name}
-                    </div>
-                    <div className="mt-1 break-all text-slate-600">
+                  <li key={item.participant_id} className="px-5 py-3 text-sm">
+                    <p className="font-medium text-slate-900">{item.name}</p>
+                    <p className="mt-0.5 break-all text-slate-600">
                       {window.location.origin}/signatures/respond/{item.token}
-                    </div>
-                  </div>
+                    </p>
+                  </li>
                 ))}
-              </CardContent>
-            </Card>
+              </ul>
+            </SectionCard>
           ) : null}
 
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-base">Cancel request</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-2">
+          <SectionCard title="Cancel request" className="max-w-3xl">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1 space-y-2">
                 <Label htmlFor="cancel-reason">Reason</Label>
                 <Input
                   id="cancel-reason"
@@ -192,11 +174,14 @@ export function SignatureRequestDetailPage() {
                   onChange={(e) => setCancelReason(e.target.value)}
                 />
               </div>
-              <Button variant="outline" onClick={() => cancelMutation.mutate()}>
+              <Button
+                variant="danger-outline"
+                onClick={() => cancelMutation.mutate()}
+              >
                 Cancel request
               </Button>
-            </CardContent>
-          </Card>
+            </div>
+          </SectionCard>
         </>
       ) : null}
     </div>

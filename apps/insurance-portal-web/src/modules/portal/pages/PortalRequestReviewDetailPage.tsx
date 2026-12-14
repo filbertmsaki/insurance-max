@@ -1,15 +1,19 @@
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, Download, FileText } from 'lucide-react';
+import { CheckCircle2, Download } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { ErrorState } from '@/components/shared/ContentStates';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import {
+  StatusBadge,
+  humanizeStatus,
+  type StatusTone,
+} from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -19,9 +23,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { formatDateTime, statusTone } from '@/modules/tenant/engagement/utils';
+import { formatDateTime } from '@/modules/tenant/engagement/utils';
 import { getApiErrorMessage } from '@/lib/api-error';
 
 import {
@@ -136,18 +140,18 @@ export function PortalRequestReviewDetailPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link to="/apps/portal-requests">
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Link>
-      </Button>
-
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Portal Requests"
-        title={text(record?.request_no) ?? 'Request Review'}
-        description={text(record?.subject) ?? 'Review portal submission'}
+        title={text(record?.request_no) ?? 'Request review'}
+        meta={text(record?.subject) ?? undefined}
+        status={
+          record ? (
+            <StatusBadge
+              status={status(record)}
+              tone={requestTone(status(record))}
+            />
+          ) : undefined
+        }
       />
 
       {query.isError ? (
@@ -158,117 +162,87 @@ export function PortalRequestReviewDetailPage() {
           }}
         />
       ) : !record ? (
-        <EmptyState
-          title="Loading request"
-          description="The request will appear once loaded."
-        />
+        <div className="space-y-5">
+          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
       ) : (
         <>
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <FileText className="h-4 w-4 text-slate-500" />
-                Summary
-              </CardTitle>
-              <Badge variant="outline" className={statusTone(status(record))}>
-                {status(record)}
-              </Badge>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {fields.map((field) => (
-                  <div key={field.label} className="min-w-0">
-                    <div className="text-xs font-medium uppercase text-slate-500">
-                      {field.label}
-                    </div>
-                    <div className="mt-1 break-words text-sm text-slate-950">
-                      {field.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <SectionCard title="Summary">
+            <KeyValueGrid items={fields} />
+          </SectionCard>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Review Decision</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form className="space-y-4" onSubmit={submitTransition}>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <SectionCard title="Review decision">
+              <form className="space-y-4" onSubmit={submitTransition}>
+                <div className="space-y-2">
+                  <Label htmlFor="portal-request-status">Status</Label>
+                  <Select
+                    value={nextStatus}
+                    onValueChange={(value) =>
+                      setNextStatus(value as PortalRequestStatus)
+                    }
+                  >
+                    <SelectTrigger id="portal-request-status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {reviewStatuses.map((item) => (
+                        <SelectItem key={item} value={item}>
+                          {humanizeStatus(item)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="portal-request-reason">Reason</Label>
+                  <Textarea
+                    id="portal-request-reason"
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    placeholder="Required when requesting information or rejecting."
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={transitionMutation.isPending}>
+                    Apply decision
+                  </Button>
+                </div>
+              </form>
+            </SectionCard>
+
+            <SectionCard title="Complete request">
+              <form className="space-y-4" onSubmit={submitCompletion}>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label>Status</Label>
-                    <Select
-                      value={nextStatus}
-                      onValueChange={(value) =>
-                        setNextStatus(value as PortalRequestStatus)
+                    <Label htmlFor="portal-result-type">Result type</Label>
+                    <Input
+                      id="portal-result-type"
+                      value={completion.result_type}
+                      onChange={(event) =>
+                        setCompletion((current) => ({
+                          ...current,
+                          result_type: event.target.value,
+                        }))
                       }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {reviewStatuses.map((item) => (
-                          <SelectItem key={item} value={item}>
-                            {item.replace(/_/g, ' ')}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="portal-request-reason">Reason</Label>
-                    <Textarea
-                      id="portal-request-reason"
-                      value={reason}
-                      onChange={(event) => setReason(event.target.value)}
-                      placeholder="Required when requesting information or rejecting."
+                      placeholder="CLAIM, RECEIPT, ENDORSEMENT"
                     />
                   </div>
-                  <Button type="submit" disabled={transitionMutation.isPending}>
-                    Apply Decision
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Complete Request</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form className="space-y-4" onSubmit={submitCompletion}>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="portal-result-type">Result type</Label>
-                      <Input
-                        id="portal-result-type"
-                        value={completion.result_type}
-                        onChange={(event) =>
-                          setCompletion((current) => ({
-                            ...current,
-                            result_type: event.target.value,
-                          }))
-                        }
-                        placeholder="CLAIM, RECEIPT, ENDORSEMENT"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="portal-result-id">Result ID</Label>
-                      <Input
-                        id="portal-result-id"
-                        value={completion.result_id}
-                        onChange={(event) =>
-                          setCompletion((current) => ({
-                            ...current,
-                            result_id: event.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
                   <div className="space-y-2">
+                    <Label htmlFor="portal-result-id">Result ID</Label>
+                    <Input
+                      id="portal-result-id"
+                      value={completion.result_id}
+                      onChange={(event) =>
+                        setCompletion((current) => ({
+                          ...current,
+                          result_id: event.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
                     <Label htmlFor="portal-result-ref">Result reference</Label>
                     <Input
                       id="portal-result-ref"
@@ -282,7 +256,7 @@ export function PortalRequestReviewDetailPage() {
                       placeholder="Official receipt, claim, endorsement, or renewal reference"
                     />
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2 sm:col-span-2">
                     <Label htmlFor="portal-complete-reason">Note</Label>
                     <Textarea
                       id="portal-complete-reason"
@@ -295,33 +269,21 @@ export function PortalRequestReviewDetailPage() {
                       }
                     />
                   </div>
+                </div>
+                <div className="flex justify-end">
                   <Button type="submit" disabled={completeMutation.isPending}>
-                    <CheckCircle2 className="h-4 w-4" />
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     Complete
                   </Button>
-                </form>
-              </CardContent>
-            </Card>
+                </div>
+              </form>
+            </SectionCard>
           </div>
 
           {paymentProof ? (
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Payment Proof</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {flattenRecord(paymentProof).map((field) => (
-                    <div key={field.label}>
-                      <div className="text-xs font-medium uppercase text-slate-500">
-                        {field.label}
-                      </div>
-                      <div className="mt-1 text-sm text-slate-950">
-                        {field.value}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+            <SectionCard title="Payment proof">
+              <div className="space-y-4">
+                <KeyValueGrid items={flattenRecord(paymentProof)} />
                 <div className="space-y-2">
                   <Label htmlFor="payment-review-reason">Review note</Label>
                   <Textarea
@@ -330,46 +292,47 @@ export function PortalRequestReviewDetailPage() {
                     onChange={(event) => setPaymentReason(event.target.value)}
                   />
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    onClick={() => paymentMutation.mutate('VERIFIED')}
-                    disabled={paymentMutation.isPending}
-                  >
-                    Verify Proof
-                  </Button>
+                <div className="flex flex-wrap justify-end gap-2">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => paymentMutation.mutate('REJECTED')}
                     disabled={paymentMutation.isPending}
                   >
-                    Reject Proof
+                    Reject proof
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => paymentMutation.mutate('VERIFIED')}
+                    disabled={paymentMutation.isPending}
+                  >
+                    Verify proof
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
           ) : null}
 
           {attachments.length > 0 ? (
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Attachments</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <SectionCard title="Attachments" flush>
+              <ul className="divide-y divide-slate-200">
                 {attachments.map((attachment) => (
-                  <div
+                  <li
                     key={String(attachment.id)}
-                    className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div>
-                      <div className="text-sm font-medium text-slate-950">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-slate-900">
                         {text(attachment.original_file_name) ?? 'Attachment'}
                       </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {text(attachment.document_type)} -{' '}
-                        {text(attachment.mime_type)} -{' '}
-                        {date(attachment.created_at)}
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {[
+                          text(attachment.document_type),
+                          text(attachment.mime_type),
+                          date(attachment.created_at),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </div>
                     </div>
                     <Button
@@ -383,48 +346,51 @@ export function PortalRequestReviewDetailPage() {
                         )
                       }
                     >
-                      <Download className="h-4 w-4" />
+                      <Download className="h-4 w-4" aria-hidden="true" />
                       Download
                     </Button>
-                  </div>
+                  </li>
                 ))}
-              </CardContent>
-            </Card>
+              </ul>
+            </SectionCard>
           ) : null}
 
           {events.length > 0 ? (
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Timeline</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-0">
+            <SectionCard title="Timeline" flush>
+              <ol className="divide-y divide-slate-200">
                 {events.map((event, index) => (
-                  <div key={String(event.id ?? index)}>
-                    <div className="py-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">
-                          {text(event.new_status) ?? 'UPDATE'}
-                        </Badge>
-                        <span className="text-xs text-slate-500">
-                          {date(event.created_at)}
-                        </span>
-                      </div>
-                      {text(event.message) ? (
-                        <div className="mt-2 text-sm text-slate-700">
-                          {text(event.message)}
-                        </div>
-                      ) : null}
+                  <li key={String(event.id ?? index)} className="px-5 py-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge
+                        status={text(event.new_status) ?? 'UPDATE'}
+                        tone={
+                          text(event.new_status)
+                            ? requestTone(text(event.new_status)!)
+                            : 'muted'
+                        }
+                      />
+                      <span className="text-xs text-slate-500">
+                        {date(event.created_at)}
+                      </span>
                     </div>
-                    {index < events.length - 1 ? <Separator /> : null}
-                  </div>
+                    {text(event.message) ? (
+                      <p className="mt-1.5 text-sm text-slate-700">
+                        {text(event.message)}
+                      </p>
+                    ) : null}
+                  </li>
                 ))}
-              </CardContent>
-            </Card>
+              </ol>
+            </SectionCard>
           ) : null}
         </>
       )}
     </div>
   );
+}
+
+function requestTone(value: string): StatusTone | undefined {
+  return value === 'ADDITIONAL_INFO_REQUIRED' ? 'warning' : undefined;
 }
 
 const hiddenFields = new Set([
@@ -439,7 +405,7 @@ function flattenRecord(record: Record<string, unknown>) {
   return Object.entries(record)
     .filter(([key, value]) => !hiddenFields.has(key) && value !== null)
     .map(([key, value]) => ({
-      label: key.replace(/_/g, ' '),
+      label: humanizeStatus(key),
       value: display(value),
     }))
     .filter((field) => field.value !== '-');
@@ -477,7 +443,7 @@ function text(value: unknown) {
 }
 
 function date(value: unknown) {
-  return value ? formatDateTime(String(value)) : '-';
+  return value ? formatDateTime(String(value)) : null;
 }
 
 function arrayOfObjects(value: unknown): Array<Record<string, unknown>> {

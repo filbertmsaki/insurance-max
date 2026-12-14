@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { Copy, Eye, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
@@ -30,6 +29,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { PageHeader } from '@/components/shared/PageHeader';
+import {
+  StatusBadge,
+  humanizeStatus,
+  type StatusTone,
+} from '@/components/shared/StatusBadge';
 import { DataTable, tableFilters, type Column } from '@/components/data-table';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
@@ -54,22 +58,14 @@ const PRORATION_METHODS: PricingProrationMethod[] = [
   'MONTHLY_12',
 ];
 
-const STATUS_STYLES: Record<PricingRateBookStatus, string> = {
-  DRAFT: 'bg-slate-100 text-slate-600 border-slate-200',
-  UNDER_REVIEW: 'bg-blue-50 text-blue-700 border-blue-200',
-  APPROVED: 'bg-amber-50 text-amber-700 border-amber-200',
-  PUBLISHED: 'bg-green-50 text-green-700 border-green-200',
-  RETIRED: 'bg-slate-100 text-slate-400 border-slate-200',
-  REJECTED: 'bg-red-50 text-red-700 border-red-200',
+const STATUS_TONES: Record<PricingRateBookStatus, StatusTone> = {
+  DRAFT: 'muted',
+  UNDER_REVIEW: 'info',
+  APPROVED: 'warning',
+  PUBLISHED: 'success',
+  RETIRED: 'muted',
+  REJECTED: 'danger',
 };
-
-function StatusBadge({ status }: { status: PricingRateBookStatus }) {
-  return (
-    <Badge variant="outline" className={`text-[10px] ${STATUS_STYLES[status]}`}>
-      {status.replace('_', ' ')}
-    </Badge>
-  );
-}
 
 const createSchema = z.object({
   product_id: z.string().min(1, 'Product is required'),
@@ -197,7 +193,7 @@ export function RateBooksPage() {
     },
     {
       key: 'product_version',
-      header: 'Product Version',
+      header: 'Product version',
       className: 'text-xs text-slate-500',
       defaultVisible: false,
       cell: (rb) =>
@@ -211,7 +207,7 @@ export function RateBooksPage() {
     },
     {
       key: 'effective_from',
-      header: 'Effective Period',
+      header: 'Effective period',
       sortable: true,
       className: 'text-xs text-slate-500',
       cell: (rb) => `${rb.effective_from} → ${rb.effective_to ?? 'open'}`,
@@ -220,11 +216,13 @@ export function RateBooksPage() {
       key: 'status',
       header: 'Status',
       sortable: true,
-      cell: (rb) => <StatusBadge status={rb.status} />,
+      cell: (rb) => (
+        <StatusBadge status={rb.status} tone={STATUS_TONES[rb.status]} />
+      ),
     },
     {
       key: 'calculation_version',
-      header: 'Calc. Version',
+      header: 'Calc. version',
       className: 'text-xs text-slate-500',
       cell: (rb) => rb.calculation_version,
     },
@@ -243,14 +241,13 @@ export function RateBooksPage() {
   }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Pricing Rate Books"
-        description="Versioned, lifecycle-controlled rate books bound to a published product definition"
+        title="Rate books"
         action={
           canManage ? (
             <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" /> New Rate Book
+              <Plus className="h-4 w-4" aria-hidden="true" /> New rate book
             </Button>
           ) : undefined
         }
@@ -261,7 +258,7 @@ export function RateBooksPage() {
         columns={columns}
         rowKey={(rb) => rb.id}
         searchPlaceholder="Search code, name, version or product"
-        emptyMessage='No rate books yet. Click "New Rate Book" to create one.'
+        emptyMessage="No rate books yet"
         onRowClick={(rb) =>
           navigate(`/apps/product-engine/rate-books/${rb.id}`)
         }
@@ -280,8 +277,8 @@ export function RateBooksPage() {
             label: 'Status',
             placeholder: 'All statuses',
             options: (
-              Object.keys(STATUS_STYLES) as PricingRateBookStatus[]
-            ).map((s) => ({ value: s, label: s.replace('_', ' ') })),
+              Object.keys(STATUS_TONES) as PricingRateBookStatus[]
+            ).map((s) => ({ value: s, label: humanizeStatus(s) })),
           },
         ])}
         rowActions={[
@@ -302,9 +299,9 @@ export function RateBooksPage() {
       />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent side="right" size="lg">
           <DialogHeader>
-            <DialogTitle>New Rate Book</DialogTitle>
+            <DialogTitle>New rate book</DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -346,7 +343,7 @@ export function RateBooksPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Published Product Version{' '}
+                      Published product version{' '}
                       <span className="text-red-500">*</span>
                     </FormLabel>
                     <Select
@@ -361,7 +358,7 @@ export function RateBooksPage() {
                       </FormControl>
                       <SelectContent>
                         {publishedVersions.length === 0 ? (
-                          <div className="px-2 py-1.5 text-xs text-slate-400">
+                          <div className="px-2 py-1.5 text-xs text-slate-500">
                             No published versions for this product
                           </div>
                         ) : (
@@ -377,7 +374,7 @@ export function RateBooksPage() {
                   </FormItem>
                 )}
               />
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="code"
@@ -425,7 +422,7 @@ export function RateBooksPage() {
                   </FormItem>
                 )}
               />
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="currency_code"
@@ -440,14 +437,14 @@ export function RateBooksPage() {
                   )}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="effective_from"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Effective From <span className="text-red-500">*</span>
+                        Effective from <span className="text-red-500">*</span>
                       </FormLabel>
                       <FormControl>
                         <Input type="date" {...field} />
@@ -461,7 +458,7 @@ export function RateBooksPage() {
                   name="effective_to"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Effective To</FormLabel>
+                      <FormLabel>Effective to</FormLabel>
                       <FormControl>
                         <Input type="date" {...field} />
                       </FormControl>
@@ -470,17 +467,17 @@ export function RateBooksPage() {
                   )}
                 />
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-4">
-                <p className="text-sm font-medium text-slate-900">
-                  Calculation Controls
+              <div className="space-y-4 border-t border-slate-200 pt-4">
+                <p className="text-[15px] font-semibold text-slate-900">
+                  Calculation controls
                 </p>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="rounding_mode"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Rounding Mode</FormLabel>
+                        <FormLabel>Rounding mode</FormLabel>
                         <Select
                           value={field.value}
                           onValueChange={field.onChange}
@@ -507,7 +504,7 @@ export function RateBooksPage() {
                     name="rounding_increment"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Rounding Increment</FormLabel>
+                        <FormLabel>Rounding increment</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -529,7 +526,7 @@ export function RateBooksPage() {
                   name="proration_method"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Proration Method</FormLabel>
+                      <FormLabel>Proration method</FormLabel>
                       <Select
                         value={field.value}
                         onValueChange={field.onChange}

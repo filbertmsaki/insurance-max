@@ -446,7 +446,6 @@ export function ClaimsConfigurationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Claims"
         title="Claims configuration"
         action={
           <Button onClick={() => setEditing('new')}>

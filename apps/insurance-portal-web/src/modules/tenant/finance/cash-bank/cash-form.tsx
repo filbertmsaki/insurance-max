@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useRef, useState } from 'react';
 import Decimal from 'decimal.js';
 import { useQuery } from '@tanstack/react-query';
@@ -723,19 +724,21 @@ export function CashForm({
           if (k === 'entries' || k === 'lines') {
             const selected = f[k]?.split(',').filter(Boolean) ?? [];
             return (
-              <fieldset key={k} className="finance-form-section space-y-2 sm:col-span-2">
+              <fieldset
+                key={k}
+                className="finance-form-section space-y-2 sm:col-span-2"
+              >
                 <legend>{labels[k]}</legend>
                 {(k === 'lines' ? f.entry : f.line) ? (
                   (choices(k) ?? []).map((o) => (
                     <label className="block text-sm" key={o.value}>
-                      <input
+                      <Checkbox
                         className="finance-choice-control"
-                        type="checkbox"
                         checked={selected.includes(o.value)}
-                        onChange={(e) =>
+                        onCheckedChange={(checked) =>
                           change(
                             k,
-                            (e.target.checked
+                            (checked === true
                               ? [...selected, o.value]
                               : selected.filter((x) => x !== o.value)
                             ).join(','),
@@ -753,7 +756,14 @@ export function CashForm({
                   </p>
                 )}
                 {k === 'lines' && splitEntry && (
-                  <p role={splitExceeded ? 'alert' : 'status'} className={splitExceeded ? 'finance-form-error' : 'text-sm text-muted-foreground'}>
+                  <p
+                    role={splitExceeded ? 'alert' : 'status'}
+                    className={
+                      splitExceeded
+                        ? 'finance-form-error'
+                        : 'text-sm text-muted-foreground'
+                    }
+                  >
                     {splitExceeded
                       ? 'Selected lines exceed the outstanding amount.'
                       : splitEntry.currency +
@@ -886,7 +896,9 @@ export function CashForm({
         </p>
       )}
       {kind === 'ACCOUNT' && cutover.error && (
-        <p role="alert" className="finance-form-error">{getApiErrorMessage(cutover.error)}</p>
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(cutover.error)}
+        </p>
       )}
       {kind === 'ACCOUNT' && cutover.data && (
         <div className="space-y-2">
@@ -931,7 +943,11 @@ export function CashForm({
         refresh={refresh}
         documentType="CASH_BANK_EVIDENCE"
       />
-      {fileError && <p role="alert" className="finance-form-error">{fileError}</p>}
+      {fileError && (
+        <p role="alert" className="finance-form-error">
+          {fileError}
+        </p>
+      )}
       <Button
         disabled={
           busy ||

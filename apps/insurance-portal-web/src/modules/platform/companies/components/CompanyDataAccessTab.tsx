@@ -88,8 +88,9 @@ export function CompanyDataAccessTab() {
           Let a user read records shared by colleagues across all of their
           assigned branches. The selected branch enables sharing for that
           member; their branch assignments define which branches are visible.
-          This changes data visibility only; it does not grant create, edit, approve,
-          or issue permissions. Company administrator roles remain unchanged.
+          This changes data visibility only; it does not grant create, edit,
+          approve, or issue permissions. Company administrator roles remain
+          unchanged.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -118,16 +119,12 @@ export function CompanyDataAccessTab() {
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {member.roles.map((role) => (
-                    <Badge key={role} variant="outline" className="text-[10px]">
+                    <Badge key={role} variant="outline" className="text-xs">
                       {role}
                     </Badge>
                   ))}
                   {labels.map((label) => (
-                    <Badge
-                      key={label}
-                      variant="secondary"
-                      className="text-[10px]"
-                    >
+                    <Badge key={label} variant="secondary" className="text-xs">
                       {label} read
                     </Badge>
                   ))}

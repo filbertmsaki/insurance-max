@@ -621,7 +621,7 @@ export function PolicyDetailPage({
         onValueChange={setActiveTab}
         className="min-w-0 space-y-0 rounded-md border border-slate-200 bg-white"
       >
-        <div className="max-w-full overflow-x-auto px-2 max-md:sticky max-md:top-14 max-md:z-10 max-md:rounded-t-md max-md:border-b max-md:border-[#E6E8EF] max-md:bg-white sm:px-4">
+        <div className="max-w-full overflow-x-auto px-2 max-md:sticky max-md:top-14 max-md:z-10 max-md:rounded-t-md max-md:border-b max-md:border-slate-200 max-md:bg-white sm:px-4">
           <TabsList
             aria-label="Policy information"
             className="w-max min-w-full flex-nowrap gap-0"
@@ -672,36 +672,36 @@ export function PolicyDetailPage({
               {endorsementBlockedReason}
             </p>
           )}
-          <SectionCard title="Endorsements">
+          <DataTable
+            title="Endorsements"
+            {...endorsementsTableProps}
+            columns={endorsementColumns}
+            rowKey={(row) => row.id}
+            searchPlaceholder="Search endorsement number or reason"
+            showColumnVisibility={false}
+          />
+          {canViewCancellations ? (
             <DataTable
-              {...endorsementsTableProps}
-              columns={endorsementColumns}
-              rowKey={(row) => row.id}
-              searchPlaceholder="Search endorsement number or reason"
+              title="Cancellations"
+              columns={cancellationColumns}
+              data={cancellations}
+              loading={cancellationsLoading}
+              page={1}
+              limit={cancellations.length || 1}
+              total={cancellations.length}
+              totalPages={1}
+              onPageChange={() => undefined}
+              onLimitChange={() => undefined}
               showColumnVisibility={false}
+              emptyMessage="No cancellations have been started for this policy."
             />
-          </SectionCard>
-          <SectionCard title="Cancellations">
-            {canViewCancellations ? (
-              <DataTable
-                columns={cancellationColumns}
-                data={cancellations}
-                loading={cancellationsLoading}
-                page={1}
-                limit={cancellations.length || 1}
-                total={cancellations.length}
-                totalPages={1}
-                onPageChange={() => undefined}
-                onLimitChange={() => undefined}
-                showColumnVisibility={false}
-                emptyMessage="No cancellations have been started for this policy."
-              />
-            ) : (
+          ) : (
+            <SectionCard title="Cancellations">
               <p className="text-sm text-slate-500">
                 You do not have permission to view cancellations.
               </p>
-            )}
-          </SectionCard>
+            </SectionCard>
+          )}
         </TabsContent>
 
         <TabsContent value="renewals" className="mt-0 min-w-0">
@@ -713,21 +713,20 @@ export function PolicyDetailPage({
                 {renewalEligibility.blockers.map((b) => b.message).join(' ')}
               </p>
             )}
-          <SectionCard title="Renewals">
-            <DataTable
-              columns={renewalColumns}
-              data={renewals}
-              loading={renewalsLoading}
-              page={1}
-              limit={renewals.length || 1}
-              total={renewals.length}
-              totalPages={1}
-              onPageChange={() => undefined}
-              onLimitChange={() => undefined}
-              showColumnVisibility={false}
-              emptyMessage="No renewals have been started for this policy yet."
-            />
-          </SectionCard>
+          <DataTable
+            title="Renewals"
+            columns={renewalColumns}
+            data={renewals}
+            loading={renewalsLoading}
+            page={1}
+            limit={renewals.length || 1}
+            total={renewals.length}
+            totalPages={1}
+            onPageChange={() => undefined}
+            onLimitChange={() => undefined}
+            showColumnVisibility={false}
+            emptyMessage="No renewals have been started for this policy yet."
+          />
         </TabsContent>
 
         <TabsContent value="claims" className="mt-0 min-w-0">

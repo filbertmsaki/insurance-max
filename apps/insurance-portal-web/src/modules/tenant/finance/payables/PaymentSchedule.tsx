@@ -1,8 +1,10 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/modules/shared/api/client';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
+import { SectionCard } from '@/components/shared/DetailSections';
 import { Field } from '../journals/GlFields';
 import { choices, currentRows, type Info, type Register } from './ap-model';
 export function PaymentSchedule({
@@ -70,38 +72,44 @@ export function PaymentSchedule({
     },
   });
   return (
-    <section className="space-y-3">
-      <h2 className="font-semibold">Open bills eligible for payment</h2>
+    <SectionCard
+      title="Open bills eligible for payment"
+      contentClassName="space-y-3"
+    >
       <label>
-        <input
+        <Checkbox
           className="finance-choice-control"
-          type="checkbox"
           checked={discounts}
-          onChange={(e) => {
-            D(e.target.checked);
+          onCheckedChange={(checked) => {
+            D(checked === true);
             select({});
           }}
         />{' '}
         Include bills eligible for early payment discounts
       </label>
-      {due.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(due.error)}</p>}
+      {due.isError && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(due.error)}
+        </p>
+      )}
       {due.data?.length === 0 && (
-        <p>No unreserved bills are due for this selection.</p>
+        <p className="text-sm text-slate-500">
+          No unreserved bills are due for this selection.
+        </p>
       )}
       {due.data?.map((r) => (
         <div
-          className="flex flex-wrap items-center gap-3 border-b py-2"
+          className="flex flex-wrap items-center gap-3 border-b border-slate-100 py-2"
           key={r.id}
         >
           <label>
-            <input
+            <Checkbox
               className="finance-choice-control"
-              type="checkbox"
               disabled={!prepare}
               checked={!!selection[r.id]}
-              onChange={(e) => {
+              onCheckedChange={(checked) => {
                 const next = { ...selection };
-                if (e.target.checked) {
+                if (checked === true) {
                   const banks = currentRows(registry.records, 'BANK').filter(
                     (b) => b.party === r.party && b.currency === r.currency,
                   );
@@ -133,25 +141,29 @@ export function PaymentSchedule({
         </div>
       ))}
       {prepare && (
-        <Button
-          disabled={
-            schedule.isPending ||
-            !Object.keys(selection).length ||
-            Object.values(selection).some((x) => !x.bankId)
-          }
-          onClick={() => schedule.mutate()}
-        >
-          Prepare selected payment requests
-        </Button>
+        <div className="flex justify-end">
+          <Button
+            disabled={
+              schedule.isPending ||
+              !Object.keys(selection).length ||
+              Object.values(selection).some((x) => !x.bankId)
+            }
+            onClick={() => schedule.mutate()}
+          >
+            Prepare selected payment requests
+          </Button>
+        </div>
       )}
       {schedule.isSuccess && (
-        <p role="status">
+        <p role="status" className="finance-form-success">
           Payment requests are ready for independent approval.
         </p>
       )}
       {schedule.isError && (
-        <p role="alert" className="finance-form-error">{getApiErrorMessage(schedule.error)}</p>
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(schedule.error)}
+        </p>
       )}
-    </section>
+    </SectionCard>
   );
 }

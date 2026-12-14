@@ -63,8 +63,7 @@ export function DataTablePagination({
         <span className="font-semibold text-slate-700">
           {from}-{to}
         </span>{' '}
-        of <span className="font-semibold text-slate-700">{total}</span>{' '}
-        results
+        of <span className="font-semibold text-slate-700">{total}</span> results
       </span>
       <div className="flex items-center gap-1">
         <Button
@@ -90,9 +89,7 @@ export function DataTablePagination({
         <span className="flex h-8 min-w-8 items-center justify-center rounded-md bg-blue-600 px-2 text-xs font-semibold tabular-nums text-white">
           {safePage}
         </span>
-        <span className="px-1.5 text-xs tabular-nums">
-          of {safeTotalPages}
-        </span>
+        <span className="px-1.5 text-xs tabular-nums">of {safeTotalPages}</span>
         <Button
           aria-label="Next page"
           variant="outline"

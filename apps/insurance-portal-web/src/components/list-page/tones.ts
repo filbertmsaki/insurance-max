@@ -6,19 +6,19 @@
 export type Tone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
 
 export const TONE_CLASS: Record<Tone, string> = {
-  success: 'bg-[#E3F4EC] text-[#146C43]',
-  warning: 'bg-[#FDEFD9] text-[#8A4B08]',
-  danger: 'bg-[#FDE8E8] text-[#B42318]',
-  neutral: 'bg-[#EEF0F4] text-[#4A5165]',
-  info: 'bg-[#E6ECFA] text-[#2A3D80]',
+  success: 'bg-success-bg text-success',
+  warning: 'bg-warning-bg text-warning',
+  danger: 'bg-danger-bg text-danger',
+  neutral: 'bg-slate-100 text-slate-700',
+  info: 'bg-info-bg text-info',
 };
 
 export const TONE_TEXT: Record<Tone, string> = {
-  success: 'text-[#146C43]',
-  warning: 'text-[#8A4B08]',
-  danger: 'text-[#B42318]',
-  neutral: 'text-[#5B6275]',
-  info: 'text-[#2A3D80]',
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-danger',
+  neutral: 'text-slate-600',
+  info: 'text-info',
 };
 
 export type PaymentState = 'paid' | 'partial' | 'unpaid' | null;

@@ -333,9 +333,7 @@ export function FleetVehiclesPanel({
               key={label}
               className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"
             >
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                {label}
-              </dt>
+              <dt className="text-xs font-medium text-slate-500">{label}</dt>
               <dd className="mt-1 text-sm font-semibold text-slate-900">
                 {value}
               </dd>

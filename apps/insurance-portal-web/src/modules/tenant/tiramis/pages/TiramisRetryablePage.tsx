@@ -1,12 +1,9 @@
+import { TiramisMonitoringNav } from '../components/TiramisMonitoringNav';
 import { UploadCloud } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, type Column } from '@/components/data-table';
 import { TiramisStatusBadge } from '../components/TiramisStatusBadge';
-import {
-  useRetryableSubmissionsTable,
-  useSyncAdminSubmission,
-} from '../hooks';
+import { useRetryableSubmissionsTable, useSyncAdminSubmission } from '../hooks';
 import type { TiramisTrackingRecord } from '../types';
 import { formatDateTime } from '../utils';
 
@@ -27,7 +24,7 @@ const columns: Column<TiramisTrackingRecord>[] = [
     key: 'businessReference',
     header: 'Business Ref',
     sortable: true,
-    cell: (row) => row.businessReference ?? ' - ',
+    cell: (row) => row.businessReference ?? '—',
   },
   {
     key: 'nextRetry',
@@ -42,28 +39,22 @@ export function TiramisRetryablePage() {
   const sync = useSyncAdminSubmission();
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Retryable TIRAMIS Submissions"
-        description="Records currently eligible for retry"
+    <div className="space-y-5">
+      <PageHeader title="Retryable TIRAMIS submissions" />
+      <TiramisMonitoringNav />
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search reference, request ID or error"
+        rowActions={[
+          {
+            label: 'Sync',
+            icon: UploadCloud,
+            onClick: (row) => sync.mutate(row.id),
+          },
+        ]}
+        emptyMessage="No submissions are waiting for retry"
       />
-      <Card>
-        <CardContent className="pt-6">
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search reference, request ID or error"
-            rowActions={[
-              {
-                label: 'Sync',
-                icon: UploadCloud,
-                onClick: (row) => sync.mutate(row.id),
-              },
-            ]}
-            emptyMessage="No submissions are waiting for retry"
-          />
-        </CardContent>
-      </Card>
     </div>
   );
 }

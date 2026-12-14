@@ -75,7 +75,7 @@ function ClaimsTable({ policyId }: { policyId: string }) {
       header: 'Claim No.',
       cell: (row) => (
         <Link
-          className="font-semibold text-[#3B4A8C] hover:underline"
+          className="font-semibold text-primary-600 hover:underline"
           to={claimsPaths.detail(row.id)}
         >
           {row.claim_no}
@@ -108,16 +108,15 @@ function ClaimsTable({ policyId }: { policyId: string }) {
     },
   ];
   return (
-    <SectionCard title="Claims">
-      <DataTable
-        {...tableProps}
-        columns={columns}
-        rowKey={(row) => row.id}
-        showColumnVisibility={false}
-        searchPlaceholder="Search claims"
-        emptyMessage="No claims have been registered on this policy."
-      />
-    </SectionCard>
+    <DataTable
+      title="Claims"
+      {...tableProps}
+      columns={columns}
+      rowKey={(row) => row.id}
+      showColumnVisibility={false}
+      searchPlaceholder="Search claims"
+      emptyMessage="No claims have been registered on this policy."
+    />
   );
 }
 
@@ -269,15 +268,15 @@ export function PolicyPaymentsTab({ policy }: { policy: PolicyRecord }) {
     value: number,
     tone?: 'danger' | 'success',
   ) => (
-    <div className="min-w-0 rounded-lg border border-[#E6E8EF] bg-white p-4">
+    <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-4">
       <dt className="text-[13px] text-slate-500">{label}</dt>
       <dd
         className={
           'mt-1 text-xl font-bold tabular-nums ' +
           (tone === 'danger'
-            ? 'text-[#B42318]'
+            ? 'text-danger'
             : tone === 'success'
-              ? 'text-[#146C43]'
+              ? 'text-success'
               : 'text-slate-900')
         }
       >
@@ -376,7 +375,7 @@ export function PolicyTiraTab({
         {state === 'failed' && policy.tiramis_last_error_message && (
           <div
             role="alert"
-            className="mb-3 rounded-xl bg-[#FEF3F2] p-3 text-[13px] text-[#B42318]"
+            className="mb-3 rounded-lg bg-danger-bg p-3 text-[13px] text-danger"
           >
             {policy.tiramis_final_response_status_code && (
               <p className="font-semibold">
@@ -437,7 +436,7 @@ export function PolicyTiraTab({
           </div>
         </details>
       </SectionCard>
-      <div className="min-w-0 rounded-xl border border-[#E6E8EF] bg-white p-4 sm:p-5">
+      <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
         <h2 className="mb-3 text-base font-semibold text-slate-900">
           Cover notes
         </h2>

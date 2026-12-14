@@ -829,7 +829,6 @@ export function ReinsuranceWorkbenchPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Reinsurance"
         title="Reinsurance Workbench"
         description="Operate treaty capacity, policy cessions, declarations, facultative follow-up, and settlement workflow."
         action={

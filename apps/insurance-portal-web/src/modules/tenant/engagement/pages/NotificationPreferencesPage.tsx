@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { EmptyState } from '@/components/shared/ContentStates';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -60,19 +61,14 @@ export function NotificationPreferencesPage() {
     },
   });
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Engagement"
-        title="Notification Preferences"
-        description="Per-event channel preference overrides for the current user."
-      />
+  const preferences = preferencesQuery.data ?? [];
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Add preference</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-4">
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Notification preferences" />
+
+      <SectionCard title="Add preference">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-2">
             <Label htmlFor="pref-event">Event code</Label>
             <Input
@@ -99,17 +95,18 @@ export function NotificationPreferencesPage() {
           </div>
           <div className="flex items-end">
             <Button
+              className="w-full sm:w-auto"
               onClick={() => updateMutation.mutate()}
               disabled={updateMutation.isPending}
             >
               Save preference
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardContent className="pt-6">
+      <SectionCard title="Preferences" flush>
+        {preferences.length ? (
           <Table>
             <TableHeader>
               <TableRow>
@@ -119,7 +116,7 @@ export function NotificationPreferencesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(preferencesQuery.data ?? []).map((preference) => (
+              {preferences.map((preference) => (
                 <TableRow key={preference.id}>
                   <TableCell>{preference.event_code}</TableCell>
                   <TableCell>{preference.channel}</TableCell>
@@ -128,8 +125,16 @@ export function NotificationPreferencesPage() {
               ))}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
+        ) : (
+          <EmptyState
+            title={
+              preferencesQuery.isLoading
+                ? 'Loading preferences…'
+                : 'No preferences set'
+            }
+          />
+        )}
+      </SectionCard>
     </div>
   );
 }

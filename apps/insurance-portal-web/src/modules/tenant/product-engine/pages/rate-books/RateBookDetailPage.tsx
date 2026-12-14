@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  ArrowLeft,
   Calculator,
   CheckCircle2,
   Copy,
+  Pencil,
   Plus,
   Send,
   ShieldCheck,
@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Dialog,
@@ -44,6 +45,10 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { ActionMenu } from '@/components/shared/ActionMenu';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
+import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { StatusBadge, type StatusTone } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useQuery } from '@tanstack/react-query';
@@ -85,13 +90,13 @@ import { usePageTitle } from '@/modules/shared/meta/page-title';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const STATUS_STYLES: Record<string, string> = {
-  DRAFT: 'bg-slate-100 text-slate-600 border-slate-200',
-  UNDER_REVIEW: 'bg-blue-50 text-blue-700 border-blue-200',
-  APPROVED: 'bg-amber-50 text-amber-700 border-amber-200',
-  PUBLISHED: 'bg-green-50 text-green-700 border-green-200',
-  RETIRED: 'bg-slate-100 text-slate-400 border-slate-200',
-  REJECTED: 'bg-red-50 text-red-700 border-red-200',
+const STATUS_TONES: Record<string, StatusTone> = {
+  DRAFT: 'muted',
+  UNDER_REVIEW: 'info',
+  APPROVED: 'warning',
+  PUBLISHED: 'success',
+  RETIRED: 'muted',
+  REJECTED: 'danger',
 };
 
 const ADDON_PRICING_TYPES: AddonPricingType[] = [
@@ -116,9 +121,9 @@ function addonRateSummary(rule: ProductAddonRateRule): string {
   }
 }
 
-// ─── Overview Tab ─────────────────────────────────────────────────────────────
+// ─── Lifecycle Actions ────────────────────────────────────────────────────────
 
-function OverviewTab({ rateBookId }: { rateBookId: string }) {
+function LifecycleActions({ rateBookId }: { rateBookId: string }) {
   const { hasPermission } = useAuthStore();
   const canManage = hasPermission('pricing.manage_rate_books');
   const canPublish = hasPermission('pricing.publish_rate_books');
@@ -137,161 +142,72 @@ function OverviewTab({ rateBookId }: { rateBookId: string }) {
   const [cloneVersion, setCloneVersion] = useState('');
 
   if (!rateBook) {
-    return <Skeleton className="h-64 w-full" />;
+    return null;
   }
 
   const status = rateBook.status;
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-x-8 gap-y-4 rounded-lg border border-slate-200 p-5 md:grid-cols-3">
-        <div>
-          <p className="text-xs font-medium text-slate-500">Code</p>
-          <p className="font-mono text-sm">{rateBook.code}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Name</p>
-          <p className="text-sm">{rateBook.name ?? '—'}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Version</p>
-          <p className="text-sm">{rateBook.version}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Product</p>
-          <p className="text-sm">{rateBook.product?.product_name ?? '—'}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Product Version</p>
-          <p className="font-mono text-xs">
-            {rateBook.product_version_id ?? '—'}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Currency</p>
-          <p className="text-sm">{rateBook.currency_code ?? '—'}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Effective Period</p>
-          <p className="text-sm">
-            {rateBook.effective_from} → {rateBook.effective_to ?? 'open'}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">
-            Calculation Version
-          </p>
-          <p className="text-sm">{rateBook.calculation_version}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Status</p>
-          <Badge
-            variant="outline"
-            className={`text-[10px] ${STATUS_STYLES[status]}`}
-          >
-            {status.replace('_', ' ')}
-          </Badge>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Rounding</p>
-          <p className="text-sm">
-            {rateBook.rounding_mode} · increment {rateBook.rounding_increment}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Proration Method</p>
-          <p className="text-sm">{rateBook.proration_method}</p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-slate-500">Definition Hash</p>
-          <p className="font-mono text-xs text-slate-500">
-            {rateBook.definition_hash
-              ? rateBook.definition_hash.slice(0, 16)
-              : '—'}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-4">
-        <p className="mr-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Lifecycle Actions
-        </p>
-        {(status === 'DRAFT' || status === 'REJECTED') && canManage && (
-          <Button
-            size="sm"
-            onClick={() => submitReview.mutate(rateBookId)}
-            disabled={submitReview.isPending}
-          >
-            <Send className="mr-2 h-3.5 w-3.5" /> Submit for Review
-          </Button>
-        )}
-        {status === 'UNDER_REVIEW' && canPublish && (
-          <>
-            <Button
-              size="sm"
-              onClick={() => approve.mutate(rateBookId)}
-              disabled={approve.isPending}
-            >
-              <CheckCircle2 className="mr-2 h-3.5 w-3.5" /> Approve
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setRejectOpen(true)}
-              disabled={reject.isPending}
-            >
-              <XCircle className="mr-2 h-3.5 w-3.5" /> Reject
-            </Button>
-          </>
-        )}
-        {status === 'APPROVED' && canPublish && (
-          <>
-            <Button
-              size="sm"
-              onClick={() => publish.mutate(rateBookId)}
-              disabled={publish.isPending}
-            >
-              <ShieldCheck className="mr-2 h-3.5 w-3.5" /> Publish
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setRejectOpen(true)}
-              disabled={reject.isPending}
-            >
-              <XCircle className="mr-2 h-3.5 w-3.5" /> Reject
-            </Button>
-          </>
-        )}
-        {status === 'PUBLISHED' && canPublish && (
-          <Button
-            size="sm"
-            variant="destructive"
-            onClick={() => retire.mutate(rateBookId)}
-            disabled={retire.isPending}
-          >
-            Retire
-          </Button>
-        )}
-        {canManage && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setCloneVersion('');
-              setCloneOpen(true);
-            }}
-            disabled={clone.isPending}
-          >
-            <Copy className="mr-2 h-3.5 w-3.5" /> Clone
-          </Button>
-        )}
-      </div>
+    <>
+      {canManage && (
+        <Button
+          variant="outline"
+          onClick={() => {
+            setCloneVersion('');
+            setCloneOpen(true);
+          }}
+          disabled={clone.isPending}
+        >
+          <Copy className="h-4 w-4" aria-hidden="true" /> Clone
+        </Button>
+      )}
+      {(status === 'UNDER_REVIEW' || status === 'APPROVED') && canPublish && (
+        <Button
+          variant="outline"
+          onClick={() => setRejectOpen(true)}
+          disabled={reject.isPending}
+        >
+          <XCircle className="h-4 w-4" aria-hidden="true" /> Reject
+        </Button>
+      )}
+      {(status === 'DRAFT' || status === 'REJECTED') && canManage && (
+        <Button
+          onClick={() => submitReview.mutate(rateBookId)}
+          disabled={submitReview.isPending}
+        >
+          <Send className="h-4 w-4" aria-hidden="true" /> Submit for review
+        </Button>
+      )}
+      {status === 'UNDER_REVIEW' && canPublish && (
+        <Button
+          onClick={() => approve.mutate(rateBookId)}
+          disabled={approve.isPending}
+        >
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Approve
+        </Button>
+      )}
+      {status === 'APPROVED' && canPublish && (
+        <Button
+          onClick={() => publish.mutate(rateBookId)}
+          disabled={publish.isPending}
+        >
+          <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Publish
+        </Button>
+      )}
+      {status === 'PUBLISHED' && canPublish && (
+        <Button
+          variant="destructive"
+          onClick={() => retire.mutate(rateBookId)}
+          disabled={retire.isPending}
+        >
+          Retire
+        </Button>
+      )}
 
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle>Reject Rate Book</DialogTitle>
+            <DialogTitle>Reject rate book</DialogTitle>
           </DialogHeader>
           <Textarea
             value={rejectComments}
@@ -325,13 +241,13 @@ function OverviewTab({ rateBookId }: { rateBookId: string }) {
       </Dialog>
 
       <Dialog open={cloneOpen} onOpenChange={setCloneOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle>Clone Rate Book</DialogTitle>
+            <DialogTitle>Clone rate book</DialogTitle>
           </DialogHeader>
           <div className="space-y-2">
             <p className="text-sm text-slate-500">
-              Creates a new DRAFT rate book with all rules copied from{' '}
+              Creates a draft rate book with all rules copied from{' '}
               {rateBook.code}.
             </p>
             <Input
@@ -361,13 +277,13 @@ function OverviewTab({ rateBookId }: { rateBookId: string }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
 
-// ─── Risks Tab ────────────────────────────────────────────────────────────────
+// ─── Overview Tab ─────────────────────────────────────────────────────────────
 
-function RisksTab({ rateBookId }: { rateBookId: string }) {
+function OverviewTab({ rateBookId }: { rateBookId: string }) {
   const { data: rateBook } = useRateBook(rateBookId);
 
   const risksById = useMemo(() => {
@@ -392,41 +308,84 @@ function RisksTab({ rateBookId }: { rateBookId: string }) {
     return Array.from(map.values());
   }, [rateBook?.rules]);
 
+  if (!rateBook) {
+    return <Skeleton className="h-64 w-full" />;
+  }
+
   return (
-    <div className="rounded-lg border border-slate-200 overflow-hidden">
-      <Table>
-        <TableHeader>
-          <TableRow className="bg-slate-50 hover:bg-slate-50">
-            <TableHead>Risk Code</TableHead>
-            <TableHead>Risk Name</TableHead>
-            <TableHead>Rules in this Rate Book</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {risksById.length === 0 ? (
-            <TableRow>
-              <TableCell
-                colSpan={3}
-                className="text-center py-12 text-slate-400 text-sm"
-              >
-                No risks used by this rate book yet — add rating rules first.
-              </TableCell>
-            </TableRow>
-          ) : (
-            risksById.map((r) => (
-              <TableRow key={r.risk_id}>
-                <TableCell className="font-mono text-xs">
-                  {r.risk_code}
-                </TableCell>
-                <TableCell className="text-sm">{r.risk_name}</TableCell>
-                <TableCell className="text-sm tabular-nums">
-                  {r.count}
-                </TableCell>
+    <div className="space-y-5">
+      <SectionCard title="Details">
+        <KeyValueGrid
+          items={[
+            {
+              label: 'Code',
+              value: <span className="font-mono">{rateBook.code}</span>,
+            },
+            { label: 'Name', value: rateBook.name ?? '—' },
+            { label: 'Version', value: rateBook.version },
+            { label: 'Product', value: rateBook.product?.product_name ?? '—' },
+            {
+              label: 'Product version',
+              value: (
+                <span className="font-mono text-xs">
+                  {rateBook.product_version_id ?? '—'}
+                </span>
+              ),
+            },
+            { label: 'Currency', value: rateBook.currency_code ?? '—' },
+            {
+              label: 'Effective period',
+              value: `${rateBook.effective_from} → ${rateBook.effective_to ?? 'open'}`,
+            },
+            { label: 'Calculation version', value: rateBook.calculation_version },
+            {
+              label: 'Rounding',
+              value: `${rateBook.rounding_mode} · increment ${rateBook.rounding_increment}`,
+            },
+            { label: 'Proration method', value: rateBook.proration_method },
+            {
+              label: 'Definition hash',
+              value: (
+                <span className="font-mono text-xs text-slate-500">
+                  {rateBook.definition_hash
+                    ? rateBook.definition_hash.slice(0, 16)
+                    : '—'}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </SectionCard>
+
+      <SectionCard title="Risks" flush>
+        {risksById.length === 0 ? (
+          <EmptyState
+            title="No risks yet"
+            description="Add rating rules to use risks in this rate book."
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Risk code</TableHead>
+                <TableHead>Risk name</TableHead>
+                <TableHead>Rules</TableHead>
               </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+            </TableHeader>
+            <TableBody>
+              {risksById.map((r) => (
+                <TableRow key={r.risk_id}>
+                  <TableCell className="font-mono text-xs">
+                    {r.risk_code}
+                  </TableCell>
+                  <TableCell>{r.risk_name}</TableCell>
+                  <TableCell className="tabular-nums">{r.count}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
     </div>
   );
 }
@@ -483,42 +442,46 @@ function RequiredFactorsTab({ rateBookId }: { rateBookId: string }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <p className="text-xs font-medium text-slate-500">Risk</p>
-        <Select
-          value={selectedRiskId || 'none'}
-          onValueChange={(v) => setSelectedRiskId(v === 'none' ? '' : v)}
-        >
-          <SelectTrigger className="w-72 h-9">
-            <SelectValue placeholder="Select risk…" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">— Select risk —</SelectItem>
-            {risks.map((r) => (
-              <SelectItem key={r.id} value={r.id}>
-                {r.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {!selectedRiskId ? (
-        <div className="text-center py-12 text-slate-400 text-sm">
-          Select a risk to manage its required rating factors.
-        </div>
-      ) : isLoading ? (
-        <Skeleton className="h-32 w-full" />
-      ) : (
-        <div className="rounded-lg border border-slate-200 overflow-hidden">
+    <div className="space-y-5">
+      <SectionCard
+        title="Required factors"
+        flush
+        action={
+          <Select
+            value={selectedRiskId || 'none'}
+            onValueChange={(v) => setSelectedRiskId(v === 'none' ? '' : v)}
+          >
+            <SelectTrigger className="w-full sm:w-72" aria-label="Risk">
+              <SelectValue placeholder="Select risk…" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">— Select risk —</SelectItem>
+              {risks.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      >
+        {!selectedRiskId ? (
+          <EmptyState
+            title="Select a risk"
+            description="Choose a risk to manage its required rating factors."
+          />
+        ) : isLoading ? (
+          <div className="p-5">
+            <Skeleton className="h-32 w-full" />
+          </div>
+        ) : (
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 hover:bg-slate-50">
+              <TableRow>
                 <TableHead>Factor</TableHead>
                 <TableHead>Required</TableHead>
-                <TableHead>Sort Order</TableHead>
-                {canManage && <TableHead className="w-10" />}
+                <TableHead>Sort order</TableHead>
+                {canManage && <TableHead className="w-12" />}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -526,7 +489,7 @@ function RequiredFactorsTab({ rateBookId }: { rateBookId: string }) {
                 <TableRow>
                   <TableCell
                     colSpan={canManage ? 4 : 3}
-                    className="text-center py-8 text-slate-400 text-sm"
+                    className="py-8 text-center text-slate-500"
                   >
                     No required factors assigned yet.
                   </TableCell>
@@ -534,14 +497,15 @@ function RequiredFactorsTab({ rateBookId }: { rateBookId: string }) {
               ) : (
                 requiredFactors.map((rf) => (
                   <TableRow key={rf.id}>
-                    <TableCell className="text-sm">
+                    <TableCell>
                       {rf.factor.name}{' '}
-                      <span className="text-slate-400">({rf.factor.code})</span>
+                      <span className="text-slate-500">({rf.factor.code})</span>
                     </TableCell>
                     <TableCell>
                       <Checkbox
                         checked={rf.is_required}
                         disabled={!canManage}
+                        aria-label={`${rf.factor.name} required`}
                         onCheckedChange={(v) =>
                           updateMutation.mutate({
                             id: rf.id,
@@ -551,16 +515,17 @@ function RequiredFactorsTab({ rateBookId }: { rateBookId: string }) {
                         }
                       />
                     </TableCell>
-                    <TableCell className="text-sm">{rf.sort_order}</TableCell>
+                    <TableCell>{rf.sort_order}</TableCell>
                     {canManage && (
                       <TableCell>
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50"
+                          className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          aria-label={`Remove ${rf.factor.name}`}
                           onClick={() => setDeleteItem(rf)}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </TableCell>
                     )}
@@ -569,47 +534,51 @@ function RequiredFactorsTab({ rateBookId }: { rateBookId: string }) {
               )}
             </TableBody>
           </Table>
-        </div>
-      )}
+        )}
 
-      {selectedRiskId && canManage && (
-        <div className="flex items-end gap-2">
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-slate-500">Add Factor</p>
-            <Select
-              value={selectedFactorId || 'none'}
-              onValueChange={(v) => setSelectedFactorId(v === 'none' ? '' : v)}
+        {selectedRiskId && canManage && (
+          <div className="flex flex-col gap-2 border-t border-slate-200 p-5 sm:flex-row sm:items-end">
+            <div className="space-y-1.5">
+              <Label htmlFor="rate-book-add-factor">Add factor</Label>
+              <Select
+                value={selectedFactorId || 'none'}
+                onValueChange={(v) =>
+                  setSelectedFactorId(v === 'none' ? '' : v)
+                }
+              >
+                <SelectTrigger
+                  id="rate-book-add-factor"
+                  className="w-full sm:w-72"
+                >
+                  <SelectValue placeholder="Select factor…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">— Select factor —</SelectItem>
+                  {availableFactors.map((f) => (
+                    <SelectItem key={f.id} value={f.id}>
+                      {f.name} ({f.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button
+              onClick={handleAdd}
+              disabled={!selectedFactorId || addMutation.isPending}
             >
-              <SelectTrigger className="w-64 h-9">
-                <SelectValue placeholder="Select factor…" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">— Select factor —</SelectItem>
-                {availableFactors.map((f) => (
-                  <SelectItem key={f.id} value={f.id}>
-                    {f.name} ({f.code})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add
+            </Button>
           </div>
-          <Button
-            size="sm"
-            onClick={handleAdd}
-            disabled={!selectedFactorId || addMutation.isPending}
-          >
-            <Plus className="mr-2 h-3.5 w-3.5" /> Add
-          </Button>
-        </div>
-      )}
+        )}
+      </SectionCard>
 
       <ConfirmDialog
         open={!!deleteItem}
         onOpenChange={(o) => {
           if (!o) setDeleteItem(null);
         }}
-        title="Remove Required Factor"
-        description="Remove this required factor assignment?"
+        title="Remove required factor?"
+        description="This factor will no longer be required for the selected risk."
         confirmLabel="Remove"
         loading={removeMutation.isPending}
         onConfirm={() => {
@@ -760,130 +729,110 @@ function AddonPricingTab({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500">
-          Pricing rules for optional add-ons attached to this rate book's
-          product version.
-        </p>
-        {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="mr-2 h-3.5 w-3.5" /> New Add-on Rule
-          </Button>
-        )}
-      </div>
-
-      {isLoading ? (
-        <Skeleton className="h-32 w-full" />
-      ) : (
-        <div className="rounded-lg border border-slate-200 overflow-hidden">
+    <div className="space-y-5">
+      <SectionCard
+        title="Add-on pricing"
+        flush
+        action={
+          canManage ? (
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> New add-on rule
+            </Button>
+          ) : undefined
+        }
+      >
+        {isLoading ? (
+          <div className="p-5">
+            <Skeleton className="h-32 w-full" />
+          </div>
+        ) : rules.length === 0 ? (
+          <EmptyState title="No add-on pricing rules yet" />
+        ) : (
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 hover:bg-slate-50">
-                <TableHead>Rule Code</TableHead>
+              <TableRow>
+                <TableHead>Rule code</TableHead>
                 <TableHead>Add-on</TableHead>
-                <TableHead>Pricing Type</TableHead>
-                <TableHead>Rate / Amount</TableHead>
+                <TableHead>Pricing type</TableHead>
+                <TableHead>Rate / amount</TableHead>
                 <TableHead>Min</TableHead>
                 <TableHead>Max</TableHead>
-                <TableHead>Active</TableHead>
-                <TableHead className="w-20" />
+                <TableHead>Status</TableHead>
+                {canManage && <TableHead className="w-12" />}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rules.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={8}
-                    className="text-center py-12 text-slate-400 text-sm"
-                  >
-                    No add-on pricing rules yet.
+              {rules.map((rule) => (
+                <TableRow key={rule.id}>
+                  <TableCell className="font-mono text-xs">
+                    {rule.rule_code}
                   </TableCell>
+                  <TableCell>
+                    {rule.addon_definition?.name ?? rule.addon_definition_id}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{rule.pricing_type}</Badge>
+                  </TableCell>
+                  <TableCell className="font-mono">
+                    {addonRateSummary(rule)}
+                  </TableCell>
+                  <TableCell className="text-slate-500">
+                    {rule.minimum_amount ?? '—'}
+                  </TableCell>
+                  <TableCell className="text-slate-500">
+                    {rule.maximum_amount ?? '—'}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge
+                      status={rule.is_active ? 'active' : 'inactive'}
+                    />
+                  </TableCell>
+                  {canManage && (
+                    <TableCell>
+                      <ActionMenu
+                        ariaLabel={`Actions for ${rule.rule_code}`}
+                        items={[
+                          {
+                            label: 'Edit',
+                            icon: <Pencil className="h-4 w-4" />,
+                            onClick: () => openEdit(rule),
+                          },
+                          {
+                            label: 'Delete',
+                            icon: <Trash2 className="h-4 w-4" />,
+                            destructive: true,
+                            separatorBefore: true,
+                            onClick: () => setDeleteRule(rule),
+                          },
+                        ]}
+                      />
+                    </TableCell>
+                  )}
                 </TableRow>
-              ) : (
-                rules.map((rule) => (
-                  <TableRow key={rule.id}>
-                    <TableCell className="font-mono text-xs">
-                      {rule.rule_code}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {rule.addon_definition?.name ?? rule.addon_definition_id}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="text-[10px]">
-                        {rule.pricing_type}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm font-mono">
-                      {addonRateSummary(rule)}
-                    </TableCell>
-                    <TableCell className="text-sm text-slate-500">
-                      {rule.minimum_amount ?? '—'}
-                    </TableCell>
-                    <TableCell className="text-sm text-slate-500">
-                      {rule.maximum_amount ?? '—'}
-                    </TableCell>
-                    <TableCell>
-                      {rule.is_active ? (
-                        <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100 text-xs">
-                          Active
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100 text-xs">
-                          Inactive
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        {canManage && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            onClick={() => openEdit(rule)}
-                          >
-                            <Copy className="h-3.5 w-3.5 rotate-90" />
-                          </Button>
-                        )}
-                        {canManage && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50"
-                            onClick={() => setDeleteRule(rule)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
+              ))}
             </TableBody>
           </Table>
-        </div>
-      )}
+        )}
+      </SectionCard>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent side="right" size="md">
           <DialogHeader>
             <DialogTitle>
-              {editRule ? 'Edit Add-on Rate Rule' : 'New Add-on Rate Rule'}
+              {editRule ? 'Edit add-on rate rule' : 'New add-on rate rule'}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             {!editRule && (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Add-on</label>
+                <Label htmlFor="addon-rule-addon">Add-on</Label>
                 <Select
                   value={form.addon_definition_id}
                   onValueChange={(v) =>
                     setForm((f) => ({ ...f, addon_definition_id: v }))
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="addon-rule-addon">
                     <SelectValue placeholder="Select add-on…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -896,10 +845,11 @@ function AddonPricingTab({
                 </Select>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Rule Code</label>
+                <Label htmlFor="addon-rule-code">Rule code</Label>
                 <Input
+                  id="addon-rule-code"
                   value={form.rule_code}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, rule_code: e.target.value }))
@@ -908,7 +858,7 @@ function AddonPricingTab({
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Pricing Type</label>
+                <Label htmlFor="addon-rule-pricing-type">Pricing type</Label>
                 <Select
                   value={form.pricing_type}
                   onValueChange={(v) =>
@@ -918,7 +868,7 @@ function AddonPricingTab({
                     }))
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="addon-rule-pricing-type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -934,10 +884,11 @@ function AddonPricingTab({
 
             {form.pricing_type === 'PERCENTAGE' && (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
-                  Percentage Rate (decimal fraction, e.g. 0.02 = 2%)
-                </label>
+                <Label htmlFor="addon-rule-percentage">
+                  Percentage rate (decimal, e.g. 0.02 = 2%)
+                </Label>
                 <Input
+                  id="addon-rule-percentage"
                   type="number"
                   step="0.0001"
                   value={form.percentage_rate}
@@ -949,8 +900,9 @@ function AddonPricingTab({
             )}
             {form.pricing_type === 'FIXED' && (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Fixed Amount</label>
+                <Label htmlFor="addon-rule-fixed">Fixed amount</Label>
                 <Input
+                  id="addon-rule-fixed"
                   type="number"
                   step="0.01"
                   value={form.fixed_amount}
@@ -961,10 +913,11 @@ function AddonPricingTab({
               </div>
             )}
             {form.pricing_type === 'PER_UNIT' && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium">Per Unit Amount</label>
+                  <Label htmlFor="addon-rule-per-unit">Per unit amount</Label>
                   <Input
+                    id="addon-rule-per-unit"
                     type="number"
                     step="0.01"
                     value={form.per_unit_amount}
@@ -977,10 +930,11 @@ function AddonPricingTab({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium">
-                    Per Unit Factor Code
-                  </label>
+                  <Label htmlFor="addon-rule-unit-factor">
+                    Per unit factor code
+                  </Label>
                   <Input
+                    id="addon-rule-unit-factor"
                     value={form.per_unit_factor_code}
                     onChange={(e) =>
                       setForm((f) => ({
@@ -993,12 +947,11 @@ function AddonPricingTab({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
-                  Minimum Amount (optional)
-                </label>
+                <Label htmlFor="addon-rule-min">Minimum amount</Label>
                 <Input
+                  id="addon-rule-min"
                   type="number"
                   step="0.01"
                   value={form.minimum_amount}
@@ -1008,10 +961,9 @@ function AddonPricingTab({
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
-                  Maximum Amount (optional)
-                </label>
+                <Label htmlFor="addon-rule-max">Maximum amount</Label>
                 <Input
+                  id="addon-rule-max"
                   type="number"
                   step="0.01"
                   value={form.maximum_amount}
@@ -1023,12 +975,13 @@ function AddonPricingTab({
             </div>
             <div className="flex items-center gap-3">
               <Checkbox
+                id="addon-rule-active"
                 checked={form.is_active}
                 onCheckedChange={(v) =>
                   setForm((f) => ({ ...f, is_active: !!v }))
                 }
               />
-              <span className="text-sm">Active</span>
+              <Label htmlFor="addon-rule-active">Active</Label>
             </div>
           </div>
           <DialogFooter>
@@ -1039,7 +992,7 @@ function AddonPricingTab({
               onClick={handleSubmit}
               disabled={createMutation.isPending || updateMutation.isPending}
             >
-              {editRule ? 'Save Changes' : 'Create'}
+              {editRule ? 'Save changes' : 'Create'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1050,7 +1003,7 @@ function AddonPricingTab({
         onOpenChange={(o) => {
           if (!o) setDeleteRule(null);
         }}
-        title="Delete Add-on Rate Rule"
+        title="Delete add-on rate rule?"
         description={`Delete rule "${deleteRule?.rule_code}"? This cannot be undone.`}
         confirmLabel="Delete"
         loading={deleteMutation.isPending}
@@ -1112,7 +1065,7 @@ function SimulatorTab({ rateBookId }: { rateBookId: string }) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <Alert variant="warning">
         <AlertTitle>Preview only</AlertTitle>
         <AlertDescription>
@@ -1121,9 +1074,10 @@ function SimulatorTab({ rateBookId }: { rateBookId: string }) {
         </AlertDescription>
       </Alert>
 
-      <div className="flex flex-wrap gap-3">
-        <div className="space-y-1">
-          <p className="text-xs font-medium text-slate-500">Risk</p>
+      <SectionCard title="Simulation">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="rate-book-sim-risk">Risk</Label>
           <Select
             value={selectedRiskId || 'none'}
             onValueChange={(v) => {
@@ -1132,7 +1086,7 @@ function SimulatorTab({ rateBookId }: { rateBookId: string }) {
               setResult(null);
             }}
           >
-            <SelectTrigger className="w-64 h-9">
+            <SelectTrigger id="rate-book-sim-risk">
               <SelectValue placeholder="Select risk…" />
             </SelectTrigger>
             <SelectContent>
@@ -1145,18 +1099,17 @@ function SimulatorTab({ rateBookId }: { rateBookId: string }) {
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1">
-          <p className="text-xs font-medium text-slate-500">
-            Cover Effective Date
-          </p>
+        <div className="space-y-1.5">
+          <Label htmlFor="rate-book-sim-date">Cover effective date</Label>
           <Input
+            id="rate-book-sim-date"
             type="date"
-            className="h-9 w-44"
             value={effectiveDate}
             onChange={(e) => setEffectiveDate(e.target.value)}
           />
         </div>
-      </div>
+        </div>
+      </SectionCard>
 
       {selectedRisk && (
         <RiskPricingForm
@@ -1174,15 +1127,17 @@ function SimulatorTab({ rateBookId }: { rateBookId: string }) {
       )}
 
       {selectedRisk && (
-        <Button
-          onClick={runSimulation}
-          disabled={calculateSingleMutation.isPending}
-        >
-          <Calculator className="mr-2 h-4 w-4" />
-          {calculateSingleMutation.isPending
-            ? 'Simulating…'
-            : 'Simulate Premium (Preview Only)'}
-        </Button>
+        <div className="flex justify-end">
+          <Button
+            onClick={runSimulation}
+            disabled={calculateSingleMutation.isPending}
+          >
+            <Calculator className="h-4 w-4" aria-hidden="true" />
+            {calculateSingleMutation.isPending
+              ? 'Simulating…'
+              : 'Simulate premium'}
+          </Button>
+        </div>
       )}
 
       {result && <PremiumBreakdown result={result} />}
@@ -1193,7 +1148,7 @@ function SimulatorTab({ rateBookId }: { rateBookId: string }) {
 // ─── Audit History Tab ────────────────────────────────────────────────────────
 
 function AuditHistoryTab({ rateBookId }: { rateBookId: string }) {
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['pe', 'rate-books', 'audit', rateBookId],
     queryFn: () =>
       auditApi.search({
@@ -1212,40 +1167,34 @@ function AuditHistoryTab({ rateBookId }: { rateBookId: string }) {
     return <Skeleton className="h-48 w-full" />;
   }
 
-  if (isError || entries.length === 0) {
-    return (
-      <div className="text-center py-12 text-slate-400 text-sm">
-        No audit history available for this rate book yet.
-      </div>
-    );
-  }
-
   return (
-    <div className="rounded-lg border border-slate-200 overflow-hidden">
+    <SectionCard title="Audit history" flush>
+      {isError ? (
+        <ErrorState
+          title="Unable to load audit history"
+          onRetry={() => void refetch()}
+        />
+      ) : entries.length === 0 ? (
+        <EmptyState title="No audit history yet" />
+      ) : (
       <Table>
         <TableHeader>
-          <TableRow className="bg-slate-50 hover:bg-slate-50">
+          <TableRow>
             <TableHead>Action</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead>Changed Fields</TableHead>
+            <TableHead>Changed fields</TableHead>
             <TableHead>When</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {entries.map((entry) => (
             <TableRow key={entry.id}>
-              <TableCell className="text-sm">{entry.action}</TableCell>
+              <TableCell>{entry.action}</TableCell>
               <TableCell>
-                <Badge
-                  variant="outline"
-                  className={
-                    entry.status === 'success'
-                      ? 'text-[10px] bg-green-50 text-green-700 border-green-200'
-                      : 'text-[10px] bg-red-50 text-red-700 border-red-200'
-                  }
-                >
-                  {entry.status}
-                </Badge>
+                <StatusBadge
+                  status={entry.status}
+                  tone={entry.status === 'success' ? 'success' : 'danger'}
+                />
               </TableCell>
               <TableCell className="text-xs text-slate-500">
                 {entry.changed_fields?.join(', ') ?? '—'}
@@ -1257,7 +1206,8 @@ function AuditHistoryTab({ rateBookId }: { rateBookId: string }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      )}
+    </SectionCard>
   );
 }
 
@@ -1265,7 +1215,6 @@ function AuditHistoryTab({ rateBookId }: { rateBookId: string }) {
 
 export function RateBookDetailPage() {
   const { rateBookId } = useParams<{ rateBookId: string }>();
-  const navigate = useNavigate();
   const { data: rateBook } = useRateBook(rateBookId);
   usePageTitle(rateBook && `Rate Book ${rateBook.code} - v${rateBook.version}`);
 
@@ -1274,37 +1223,33 @@ export function RateBookDetailPage() {
   }
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={rateBook ? `${rateBook.code} - v${rateBook.version}` : '…'}
-          description={
-            rateBook
-              ? `${rateBook.product?.product_name ?? ''} · Status: ${rateBook.status}`
-              : undefined
-          }
-        />
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={rateBook ? `${rateBook.code} - v${rateBook.version}` : '…'}
+        status={
+          rateBook ? (
+            <StatusBadge
+              status={rateBook.status}
+              tone={STATUS_TONES[rateBook.status]}
+            />
+          ) : undefined
+        }
+        meta={rateBook?.product?.product_name || undefined}
+        action={<LifecycleActions rateBookId={rateBookId} />}
+      />
 
-      <Tabs defaultValue="overview" className="space-y-4">
+      <Tabs defaultValue="overview" className="space-y-5">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="risks">Risks</TabsTrigger>
-          <TabsTrigger value="required-factors">Required Factors</TabsTrigger>
-          <TabsTrigger value="rating-rules">Rating Rules</TabsTrigger>
-          <TabsTrigger value="addon-pricing">Add-on Pricing</TabsTrigger>
+          <TabsTrigger value="required-factors">Required factors</TabsTrigger>
+          <TabsTrigger value="rating-rules">Rating rules</TabsTrigger>
+          <TabsTrigger value="addon-pricing">Add-on pricing</TabsTrigger>
           <TabsTrigger value="simulator">Simulator</TabsTrigger>
-          <TabsTrigger value="audit-history">Audit History</TabsTrigger>
+          <TabsTrigger value="audit-history">Audit history</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview">
           <OverviewTab rateBookId={rateBookId} />
-        </TabsContent>
-        <TabsContent value="risks">
-          <RisksTab rateBookId={rateBookId} />
         </TabsContent>
         <TabsContent value="required-factors">
           <RequiredFactorsTab rateBookId={rateBookId} />

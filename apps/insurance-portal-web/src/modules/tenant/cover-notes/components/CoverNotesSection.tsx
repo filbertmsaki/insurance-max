@@ -1,14 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge, type StatusTone } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
 import {
   DataTable,
   useServerTable,
   type Column,
 } from '@/components/data-table';
-import { SectionCard } from '@/components/shared/DetailSections';
 import {
   displayValue,
   formatDate,
@@ -19,7 +18,7 @@ import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { coverNotesApi } from '../api';
 import type { CoverNoteFilters, CoverNoteRecord } from '../types';
 
-const statusVariant = (status: string) =>
+const coverNoteTone = (status: string): StatusTone =>
   status === 'ISSUED'
     ? 'success'
     : ['REJECTED', 'CANCELLED', 'EXPIRED'].includes(status)
@@ -40,7 +39,7 @@ export function CoverNotesSection({
   policyId?: string;
   quotationId?: string;
   tiraAccepted?: boolean;
-  /** Drop the "Cover Notes" title and description (host already labels it). */
+  /** Drop the "Cover Notes" title when the parent already labels the section. */
   hideHeader?: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -86,12 +85,14 @@ export function CoverNotesSection({
       disabled={resync.isPending}
       title="Re-run issuance for this TIRA-accepted quotation"
     >
-      <RefreshCw className="mr-2 h-4 w-4" />
+      <RefreshCw className="h-4 w-4" aria-hidden="true" />
       {resync.isPending ? 'Re-syncing…' : 'Re-sync issuance'}
     </Button>
   ) : undefined;
-  const table = (
+  return (
     <DataTable
+      title={hideHeader ? undefined : 'Cover notes'}
+      toolbarActions={resyncButton}
       {...tableProps}
       columns={COLUMNS}
       rowKey={(note) => note.id}
@@ -99,25 +100,6 @@ export function CoverNotesSection({
       emptyMessage="No cover notes have been issued yet."
       showColumnVisibility={false}
     />
-  );
-
-  if (hideHeader) {
-    return (
-      <div className="min-w-0 space-y-3">
-        {resyncButton && <div className="flex justify-end">{resyncButton}</div>}
-        {table}
-      </div>
-    );
-  }
-
-  return (
-    <SectionCard
-      title="Cover Notes"
-      description="Cover notes issued through TIRA for this record."
-      action={resyncButton}
-    >
-      {table}
-    </SectionCard>
   );
 }
 
@@ -168,9 +150,7 @@ const COLUMNS: Column<CoverNoteRecord>[] = [
     header: 'Status',
     sortable: true,
     cell: (note) => (
-      <Badge variant={statusVariant(note.status)}>
-        {humanizeCode(note.status)}
-      </Badge>
+      <StatusBadge status={note.status} tone={coverNoteTone(note.status)} />
     ),
   },
 ];

@@ -1,10 +1,17 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import { ErrorState } from '@/components/shared/ContentStates';
+import {
+  EmptyState,
+  ErrorState,
+  TableSkeleton,
+} from '@/components/shared/ContentStates';
+import { DashboardCard } from '@/components/shared/DashboardCard';
+import { SectionCard } from '@/components/shared/DetailSections';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -30,12 +37,17 @@ export function IntermediarySettlementReportPage() {
       }),
   });
 
+  const title = 'Commission settlement report';
+
   if (reportQuery.isError) {
     return (
-      <ErrorState
-        description={getApiErrorMessage(reportQuery.error)}
-        onRetry={() => void reportQuery.refetch()}
-      />
+      <div className="space-y-5">
+        <PageHeader title={title} />
+        <ErrorState
+          description={getApiErrorMessage(reportQuery.error)}
+          onRetry={() => void reportQuery.refetch()}
+        />
+      </div>
     );
   }
 
@@ -46,69 +58,72 @@ export function IntermediarySettlementReportPage() {
       maximumFractionDigits: 2,
     });
 
+  const groups = report?.groups ?? [];
+  const loading = reportQuery.isLoading;
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Intermediary Portal"
-        title="Commission settlement report"
-        description="Review earned, paid, and outstanding commission by insurer, bank branch, and sales point."
-      />
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Report period</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="settlement-from">From</Label>
-            <Input
-              id="settlement-from"
-              type="date"
-              value={fromDate}
-              onChange={(event) => setFromDate(event.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="settlement-to">To</Label>
-            <Input
-              id="settlement-to"
-              type="date"
-              value={toDate}
-              onChange={(event) => setToDate(event.target.value)}
-            />
-          </div>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setFromDate('');
-              setToDate('');
-            }}
-          >
-            Clear dates
-          </Button>
-        </CardContent>
+    <div className="space-y-5">
+      <PageHeader title={title} />
+
+      <Card className="flex flex-wrap items-end gap-4 p-4">
+        <div className="w-full space-y-2 sm:w-48">
+          <Label htmlFor="settlement-from">From</Label>
+          <Input
+            id="settlement-from"
+            type="date"
+            value={fromDate}
+            onChange={(event) => setFromDate(event.target.value)}
+          />
+        </div>
+        <div className="w-full space-y-2 sm:w-48">
+          <Label htmlFor="settlement-to">To</Label>
+          <Input
+            id="settlement-to"
+            type="date"
+            value={toDate}
+            onChange={(event) => setToDate(event.target.value)}
+          />
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setFromDate('');
+            setToDate('');
+          }}
+        >
+          Clear dates
+        </Button>
       </Card>
-      <div className="grid gap-4 md:grid-cols-4">
-        <Metric
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <DashboardCard
           title="Transactions"
+          loading={loading}
           value={report?.totals.transaction_count ?? 0}
         />
-        <Metric
+        <DashboardCard
           title="Commission"
+          loading={loading}
           value={money(report?.totals.commission_amount ?? 0)}
         />
-        <Metric title="Paid" value={money(report?.totals.paid_amount ?? 0)} />
-        <Metric
+        <DashboardCard
+          title="Paid"
+          loading={loading}
+          value={money(report?.totals.paid_amount ?? 0)}
+        />
+        <DashboardCard
           title="Outstanding"
+          loading={loading}
           value={money(report?.totals.balance_amount ?? 0)}
         />
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            By distribution location and status
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
+
+      <SectionCard title="By distribution location and status" flush>
+        {loading ? (
+          <TableSkeleton rows={4} columns={8} bare />
+        ) : groups.length === 0 ? (
+          <EmptyState title="No commission transactions found for this period." />
+        ) : (
           <Table>
             <TableHeader>
               <TableRow>
@@ -123,7 +138,7 @@ export function IntermediarySettlementReportPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(report?.groups ?? []).map((group, index) => (
+              {groups.map((group, index) => (
                 <TableRow
                   key={`${group.insurer_company_id}-${group.branch_id}-${group.sale_point_id}-${group.status}-${index}`}
                 >
@@ -135,46 +150,27 @@ export function IntermediarySettlementReportPage() {
                     {group.sale_point_name}
                     {group.sale_point_code ? ` (${group.sale_point_code})` : ''}
                   </TableCell>
-                  <TableCell>{group.status}</TableCell>
-                  <TableCell className="text-right">
+                  <TableCell>
+                    <StatusBadge status={group.status} />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
                     {group.transaction_count}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right tabular-nums">
                     {money(group.commission_amount)}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right tabular-nums">
                     {money(group.paid_amount)}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right tabular-nums">
                     {money(group.balance_amount)}
                   </TableCell>
                 </TableRow>
               ))}
-              {!reportQuery.isLoading && !report?.groups.length ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={8}
-                    className="py-8 text-center text-muted-foreground"
-                  >
-                    No commission transactions found for this period.
-                  </TableCell>
-                </TableRow>
-              ) : null}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
+        )}
+      </SectionCard>
     </div>
-  );
-}
-
-function Metric({ title, value }: { title: string; value: string | number }) {
-  return (
-    <Card>
-      <CardContent className="pt-5">
-        <div className="text-sm text-muted-foreground">{title}</div>
-        <div className="mt-1 text-2xl font-semibold">{value}</div>
-      </CardContent>
-    </Card>
   );
 }

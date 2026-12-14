@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { UnderwriteLine } from '@insurance-max/contracts';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { KeyValueGrid } from '@/components/shared/DetailSections';
 import { useQuotationSubClasses } from '@/modules/tenant/quotations/hooks';
 import { createEmptyRiskRow } from '@/modules/tenant/quotations/schemas';
@@ -261,27 +262,15 @@ export function NonMotorQuotationWizardPage() {
         switch (stepId) {
           case 'customer-cover':
             return (
-              <div className="space-y-6">
-                <p className="rounded-lg border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-                  Start with the customer and product. The selected product and
-                  cover type determine the risk questions and available cover
-                  options below.
-                </p>
-                <StepSection
-                  title="Customer"
-                  description="Choose an existing policyholder or capture a new one."
-                  first
-                >
+              <div className="space-y-5">
+                <StepSection title="Customer" first>
                   <PolicyholderStep
                     form={form}
                     customerOptions={wizard.customerOptions}
                     hideSectionTitle
                   />
                 </StepSection>
-                <StepSection
-                  title="Product & cover"
-                  description="The product and cover type determine the information and options shown below."
-                >
+                <StepSection title="Product & cover">
                   <ProductCoverStep wizard={wizard} compact />
                   {subClasses.length > 0 && (
                     <StepSection title="Cover type">
@@ -307,7 +296,7 @@ export function NonMotorQuotationWizardPage() {
                     riskFields.isLoading
                       ? 'Loading questions for the selected product…'
                       : productId
-                        ? 'Complete the product-specific risk details.'
+                        ? undefined
                         : 'Select a product to load its risk questions.'
                   }
                 >
@@ -320,10 +309,7 @@ export function NonMotorQuotationWizardPage() {
                     onChange={updateRiskState}
                   />
                 </StepSection>
-                <StepSection
-                  title="Cover & premium"
-                  description="Add insured risks and review the calculated premium."
-                >
+                <StepSection title="Cover & premium">
                   <div id="non-motor-cover-inputs">
                     <RiskPremiumStep
                       form={form}
@@ -357,13 +343,13 @@ export function NonMotorQuotationWizardPage() {
             );
           case 'addons':
             return (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <AddOnsStep form={form} fieldArray={wizard.addonFieldArray} />
               </div>
             );
           case 'review':
             return (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div id="non-motor-documents">
                   <NonMotorDocumentsStep
                     quotationId={wizard.draftId}
@@ -414,33 +400,32 @@ export function NonMotorQuotationWizardPage() {
                   />
                 </StepSection>
                 {missingDocuments.length > 0 && (
-                  <div
-                    role="status"
-                    className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-                  >
-                    <p className="font-medium">
+                  <Alert variant="warning" role="status">
+                    <AlertTitle>
                       Attach these mandatory documents before completing the
-                      quotation:
-                    </p>
-                    <p>
-                      {missingDocuments.map((item) => item.name).join(', ')}
-                    </p>
-                    <button
-                      type="button"
-                      className="mt-1 font-medium underline"
-                      onClick={() => {
-                        document
-                          .getElementById('non-motor-documents')
-                          ?.scrollIntoView({
-                            behavior: 'smooth',
-                            block: 'start',
-                          });
-                        toast.message('Attach the remaining documents');
-                      }}
-                    >
-                      Go to documents
-                    </button>
-                  </div>
+                      quotation
+                    </AlertTitle>
+                    <AlertDescription>
+                      <p>
+                        {missingDocuments.map((item) => item.name).join(', ')}
+                      </p>
+                      <button
+                        type="button"
+                        className="mt-1 font-medium underline"
+                        onClick={() => {
+                          document
+                            .getElementById('non-motor-documents')
+                            ?.scrollIntoView({
+                              behavior: 'smooth',
+                              block: 'start',
+                            });
+                          toast.message('Attach the remaining documents');
+                        }}
+                      >
+                        Go to documents
+                      </button>
+                    </AlertDescription>
+                  </Alert>
                 )}
               </div>
             );

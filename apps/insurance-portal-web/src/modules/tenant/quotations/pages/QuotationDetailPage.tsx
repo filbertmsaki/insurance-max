@@ -822,7 +822,7 @@ export function QuotationDetailPage({
         }}
         className="min-w-0 space-y-0 rounded-md border border-slate-200 bg-white"
       >
-        <div className="max-w-full overflow-x-auto px-2 max-md:sticky max-md:top-14 max-md:z-10 max-md:rounded-t-md max-md:border-b max-md:border-[#E6E8EF] max-md:bg-white sm:px-4">
+        <div className="max-w-full overflow-x-auto px-2 max-md:sticky max-md:top-14 max-md:z-10 max-md:rounded-t-md max-md:border-b max-md:border-slate-200 max-md:bg-white sm:px-4">
           <TabsList
             aria-label="Quotation information"
             className="w-max min-w-full flex-nowrap gap-0"

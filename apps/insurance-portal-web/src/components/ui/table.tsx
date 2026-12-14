@@ -9,7 +9,7 @@ const Table = React.forwardRef<
     <table
       ref={ref}
       className={cn(
-        'w-full caption-bottom text-[13px] text-slate-700',
+        'w-full caption-bottom text-[13px] text-slate-800',
         className,
       )}
       {...props}
@@ -25,7 +25,7 @@ const TableHeader = React.forwardRef<
   <thead
     ref={ref}
     className={cn(
-      'bg-slate-50 [&_tr]:border-b [&_tr]:border-slate-200',
+      'bg-slate-50 [&_tr]:border-b [&_tr]:border-slate-200 [&_tr]:hover:bg-transparent',
       className,
     )}
     {...props}
@@ -52,7 +52,7 @@ const TableFooter = React.forwardRef<
   <tfoot
     ref={ref}
     className={cn(
-      'border-t bg-slate-50/50 font-medium [&>tr]:last:border-b-0',
+      'border-t border-slate-200 bg-slate-50 font-semibold [&>tr]:last:border-b-0',
       className,
     )}
     {...props}
@@ -67,7 +67,7 @@ const TableRow = React.forwardRef<
   <tr
     ref={ref}
     className={cn(
-      'border-b border-slate-200 transition-colors hover:bg-slate-50/70 data-[state=selected]:bg-blue-50/60',
+      'border-b border-slate-200 transition-colors hover:bg-slate-50 data-[state=selected]:bg-primary-50',
       className,
     )}
     {...props}
@@ -82,7 +82,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      'h-11 px-4 text-left align-middle font-semibold text-slate-700 [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
+      'h-10 whitespace-nowrap px-4 text-left align-middle text-xs font-semibold text-slate-600 [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
       className,
     )}
     {...props}

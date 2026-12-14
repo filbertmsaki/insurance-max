@@ -30,9 +30,7 @@ export function RiskPricingForm({
     <Card className="border-slate-200">
       <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
-            Risk {index + 1}
-          </p>
+          <p className="text-xs font-medium text-slate-400">Risk {index + 1}</p>
           <CardTitle className="text-base">{riskName}</CardTitle>
           <p className="text-xs font-mono text-slate-400">{riskCode}</p>
         </div>

@@ -131,7 +131,7 @@ export function RiskPremiumStep({
           {subjectMatterFieldArray.fields.map((_, index) => (
             <div
               key={index}
-              className="space-y-3 rounded-xl border border-slate-200 p-3.5"
+              className="space-y-3 rounded-lg border border-slate-200 p-3.5"
             >
               {subjectMatterOptions.length > 0 && (
                 <WizardFormItem>

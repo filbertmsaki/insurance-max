@@ -422,7 +422,9 @@ function EmptyCatalogueState({
 }) {
   return (
     <div className="catalogue-empty" role={isError ? 'alert' : 'status'}>
-      <CircleHelp size={24} aria-hidden="true" />
+      <span className="result-icon result-icon-info" aria-hidden="true">
+        <CircleHelp size={20} />
+      </span>
       <div>
         <h3>
           {isLoading
@@ -484,7 +486,7 @@ function CategoryCard({ category }: { category: CategoryDisplay }) {
       to={`/insurance?category=${encodeURIComponent(category.id)}`}
     >
       <span className="category-icon">
-        <Icon size={22} aria-hidden="true" />
+        <Icon size={20} aria-hidden="true" />
       </span>
       <div>
         <h3>{category.name}</h3>
@@ -509,7 +511,7 @@ function HomeHero() {
           </p>
           <div className="hero-actions">
             <Link className="button" to={BUY_INSURANCE_PATH}>
-              Buy insurance <ArrowRight size={18} aria-hidden="true" />
+              Buy insurance <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <Link className="button button-outline" to="/insurance">
               View products
@@ -616,7 +618,7 @@ function SupportLinks() {
             <strong>Sign in</strong>
             <small>View your policies and requests</small>
           </span>
-          <ChevronRight size={18} aria-hidden="true" />
+          <ChevronRight size={16} aria-hidden="true" />
         </Link>
         <Link to="/claim-help">
           <FileText size={20} aria-hidden="true" />
@@ -624,7 +626,7 @@ function SupportLinks() {
             <strong>Make a claim</strong>
             <small>What to prepare and who to contact</small>
           </span>
-          <ChevronRight size={18} aria-hidden="true" />
+          <ChevronRight size={16} aria-hidden="true" />
         </Link>
         <Link to="/contact">
           <Mail size={20} aria-hidden="true" />
@@ -632,7 +634,7 @@ function SupportLinks() {
             <strong>Contact us</strong>
             <small>Questions about cover or a request</small>
           </span>
-          <ChevronRight size={18} aria-hidden="true" />
+          <ChevronRight size={16} aria-hidden="true" />
         </Link>
       </nav>
     </div>
@@ -876,7 +878,7 @@ function ContactContent() {
               </p>
               <Link className="button" to="/login">
                 Sign in to your account{' '}
-                <ArrowRight size={17} aria-hidden="true" />
+                <ArrowRight size={16} aria-hidden="true" />
               </Link>
               <Link className="text-link" to="/faq">
                 Read common questions
@@ -884,7 +886,9 @@ function ContactContent() {
             </div>
           ) : sent ? (
             <div className="form-success" role="status">
-              <Check size={24} aria-hidden="true" />
+              <span className="result-icon" aria-hidden="true">
+                <Check size={20} />
+              </span>
               <h2>Your email draft is ready</h2>
               <p>
                 Your email app has been opened. Send the message there to
@@ -972,7 +976,7 @@ function ContactContent() {
 
               <button className="button" type="submit">
                 Open email draft
-                <ArrowRight size={17} aria-hidden="true" />
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
               <p className="form-note">
                 Please do not include passwords or sensitive payment
@@ -1501,7 +1505,9 @@ function MotorInsurancePurchasePage() {
 
             {submitted ? (
               <div className="motor-result-panel">
-                <Check size={28} aria-hidden="true" />
+                <span className="result-icon" aria-hidden="true">
+                  <Check size={20} />
+                </span>
                 <h2>Insurance request submitted</h2>
                 <p>
                   Your reference:{' '}
@@ -1533,7 +1539,12 @@ function MotorInsurancePurchasePage() {
               </div>
             ) : activeCover ? (
               <div className="motor-result-panel">
-                <ShieldCheck size={28} aria-hidden="true" />
+                <span
+                  className="result-icon result-icon-info"
+                  aria-hidden="true"
+                >
+                  <ShieldCheck size={20} />
+                </span>
                 <h2>Active insurance found</h2>
                 <p>
                   This vehicle already has active insurance. A new purchase
@@ -1632,10 +1643,7 @@ function MotorInsurancePurchasePage() {
                     onSubmit={verifyVehicle}
                     noValidate
                   >
-                    <SectionHeader
-                      title="Check your vehicle"
-                      body="We look up the registration and any active insurance before you continue."
-                    />
+                    <SectionHeader title="Check your vehicle" />
                     <div className="form-row">
                       <PublicField
                         id="publicMotorFullName"
@@ -2161,10 +2169,7 @@ function InsurancePage() {
   return (
     <PublicLayout>
       <main>
-        <PageIntro
-          title="Insurance products"
-          body="Products currently published by insurers on Insurance Max. Motor insurance can be bought online."
-        />
+        <PageIntro title="Insurance products" />
         <section className="public-section">
           <div className="public-container">
             {catalogue.categories.length ? (
@@ -2188,7 +2193,7 @@ function InsurancePage() {
                         onClick={() => setActiveCategoryId(category.id)}
                         type="button"
                       >
-                        <Icon size={18} aria-hidden="true" />
+                        <Icon size={16} aria-hidden="true" />
                         {category.name}
                         <small>({category.products.length})</small>
                       </button>

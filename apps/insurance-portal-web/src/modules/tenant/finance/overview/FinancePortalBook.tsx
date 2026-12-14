@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { Alert } from '@/components/ui/alert';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { getApiErrorMessage } from '@/lib/api-error';
 import {
@@ -40,11 +50,15 @@ export function FinancePortalBook({
     queryFn: ({ signal }) => foundationReadApi.scopes(signal),
   });
   return (
-    <main className="space-y-5">
+    <div className="space-y-5">
       <PageHeader title={title} />
-      {books.error && <p role="alert">{getApiErrorMessage(books.error)}</p>}
+      {books.error && (
+        <Alert variant="destructive">{getApiErrorMessage(books.error)}</Alert>
+      )}
       {active && books.isLoading && (
-        <p role="status">Loading accounting books…</p>
+        <div role="status" aria-label="Loading accounting books">
+          <Skeleton className="h-11 w-full max-w-sm" />
+        </div>
       )}
       {active &&
         books.data &&
@@ -55,7 +69,7 @@ export function FinancePortalBook({
         ) : (
           <FinanceBookEmpty />
         ))}
-    </main>
+    </div>
   );
 }
 
@@ -76,31 +90,29 @@ export function DataTable({
   empty?: string;
 }) {
   return rows.length ? (
-    <div className="overflow-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr>
+    <div className="overflow-hidden rounded-md border border-slate-200">
+      <Table>
+        <TableHeader>
+          <TableRow>
             {headers.map((h) => (
-              <th key={h} className="border-b px-3 py-2 font-medium">
-                {h}
-              </th>
+              <TableHead key={h}>{h}</TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map((r, i) => (
-            <tr key={i}>
+            <TableRow key={i}>
               {r.map((v, j) => (
-                <td key={j} className="border-b px-3 py-2">
-                  {v ?? '—'}
-                </td>
+                <TableCell key={j}>{v ?? '—'}</TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   ) : (
-    <p className="text-sm text-muted-foreground">{empty}</p>
+    <p className="rounded-md border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+      {empty}
+    </p>
   );
 }

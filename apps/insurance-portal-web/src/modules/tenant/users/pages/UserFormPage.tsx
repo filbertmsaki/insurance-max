@@ -1,5 +1,7 @@
 import { useParams } from 'react-router-dom';
-import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { ErrorState } from '@/components/shared/ContentStates';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   useUser,
   useUserAccess,
@@ -19,46 +21,41 @@ export function UserFormPage() {
   const accessQuery = useUserAccess(id);
   const user = userQuery.data;
 
-  usePageTitle(
-    isEdit ? user && `Edit ${user.first_name} ${user.last_name}` : 'New User',
-  );
+  const title = isEdit
+    ? user
+      ? `Edit ${user.first_name} ${user.last_name}`
+      : 'Edit user'
+    : 'New user';
+  usePageTitle(title);
 
   const queries = isEdit
     ? [optionsQuery, userQuery, accessQuery]
     : [optionsQuery];
   const failed = queries.find((query) => query.isError);
 
-  if (failed) {
-    return (
-      <ErrorState
-        description={
-          isEdit
-            ? 'This user could not be loaded for editing.'
-            : 'The user form could not be loaded.'
-        }
-        onRetry={() => {
-          void failed.refetch();
-        }}
-      />
-    );
-  }
-
-  if (queries.some((query) => !query.data)) {
-    return (
-      <EmptyState
-        title={isEdit ? 'Loading user' : 'Loading form'}
-        description="The user form will appear in a moment."
-      />
-    );
-  }
-
-  return isEdit ? (
-    <UserEditTabs
-      user={user!}
-      access={accessQuery.data!}
-      options={optionsQuery.data!}
-    />
-  ) : (
-    <UserCreateWizard options={optionsQuery.data!} />
+  return (
+    <div className="space-y-5">
+      <PageHeader title={title} />
+      {failed ? (
+        <ErrorState
+          title={isEdit ? 'Unable to load user' : 'Unable to load user form'}
+          onRetry={() => void failed.refetch()}
+        />
+      ) : queries.some((query) => !query.data) ? (
+        <Skeleton
+          className="h-64 w-full"
+          role="status"
+          aria-label="Loading user form"
+        />
+      ) : isEdit ? (
+        <UserEditTabs
+          user={user!}
+          access={accessQuery.data!}
+          options={optionsQuery.data!}
+        />
+      ) : (
+        <UserCreateWizard options={optionsQuery.data!} />
+      )}
+    </div>
   );
 }

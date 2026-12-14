@@ -1,13 +1,20 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Files, Upload } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,7 +33,7 @@ import {
 } from '@/components/data-table';
 
 import { engagementApi, type DocumentRecord } from '../api';
-import { formatDate, statusTone } from '../utils';
+import { engagementTone, formatDate } from '../utils';
 
 type UploadFormState = {
   title: string;
@@ -116,15 +123,16 @@ const columns: Column<DocumentRecord>[] = [
     header: 'Status',
     sortable: true,
     cell: (document) => (
-      <Badge variant="outline" className={statusTone(document.status)}>
-        {document.status}
-      </Badge>
+      <StatusBadge
+        status={document.status}
+        tone={engagementTone(document.status)}
+      />
     ),
   },
   {
     key: 'version',
     header: 'Version',
-    cell: (document) => document.current_version?.version_number ?? '-',
+    cell: (document) => document.current_version?.version_number ?? '—',
   },
   {
     key: 'visibility',
@@ -151,6 +159,7 @@ const columns: Column<DocumentRecord>[] = [
 export function DocumentsPage() {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<UploadFormState>(initialForm);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const { tableProps, state } = useServerTable<
     DocumentRecord,
@@ -183,6 +192,7 @@ export function DocumentsPage() {
     onSuccess: () => {
       toast.success('Document uploaded');
       setForm(initialForm);
+      setUploadOpen(false);
       queryClient.invalidateQueries({ queryKey: ['engagement', 'documents'] });
     },
     onError: (error) => {
@@ -191,21 +201,52 @@ export function DocumentsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        eyebrow="Engagement"
-        title="Document Centre"
-        description="Secure uploads, immutable versions, linked records, and audited downloads."
+        title="Documents"
+        action={
+          <Button onClick={() => setUploadOpen(true)}>
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Upload document
+          </Button>
+        }
       />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Upload className="h-4 w-4 text-blue-600" />
-            New document upload
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 lg:grid-cols-3">
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search documents…"
+        filters={tableFilters(state.filters, [
+          {
+            key: 'status',
+            label: 'Status',
+            options: DOCUMENT_STATUS_OPTIONS,
+          },
+          {
+            key: 'classification',
+            label: 'Classification',
+            options: CLASSIFICATION_OPTIONS,
+          },
+        ])}
+        emptyMessage="No documents yet"
+      />
+
+      <Dialog
+        open={uploadOpen}
+        onOpenChange={(open) => {
+          setUploadOpen(open);
+          // The file input remounts empty, so drop any previously chosen file.
+          if (!open) setForm((current) => ({ ...current, file: null }));
+        }}
+      >
+        <DialogContent side="right" size="lg">
+          <DialogHeader>
+            <DialogTitle>Upload document</DialogTitle>
+            <DialogDescription>
+              Accepted files: PDF, PNG or JPEG.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="doc-title">Title</Label>
             <Input
@@ -282,7 +323,7 @@ export function DocumentsPage() {
               placeholder="00000000-0000-0000-0000-000000000000"
             />
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="doc-file">File</Label>
             <Input
               id="doc-file"
@@ -324,46 +365,26 @@ export function DocumentsPage() {
               Visible to intermediary
             </Label>
           </div>
-          <div className="flex items-end justify-end">
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setUploadOpen(false);
+                setForm((current) => ({ ...current, file: null }));
+              }}
+            >
+              Cancel
+            </Button>
             <Button
               onClick={() => uploadMutation.mutate()}
               disabled={uploadMutation.isPending}
-              className="w-full lg:w-auto"
             >
               {uploadMutation.isPending ? 'Uploading...' : 'Upload document'}
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Files className="h-4 w-4 text-blue-600" />
-            Documents
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search documents…"
-            filters={tableFilters(state.filters, [
-              {
-                key: 'status',
-                label: 'Status',
-                options: DOCUMENT_STATUS_OPTIONS,
-              },
-              {
-                key: 'classification',
-                label: 'Classification',
-                options: CLASSIFICATION_OPTIONS,
-              },
-            ])}
-            emptyMessage="No documents yet"
-          />
-        </CardContent>
-      </Card>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

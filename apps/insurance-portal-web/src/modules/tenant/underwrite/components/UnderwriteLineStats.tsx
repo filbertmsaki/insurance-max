@@ -184,8 +184,8 @@ export function UnderwriteLineStats({
 }) {
   if (loading || !summary) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 3 }, (_, index) => (
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
           <DashboardCard key={index} title="Loading" loading />
         ))}
       </div>
@@ -195,12 +195,12 @@ export function UnderwriteLineStats({
   const tiles = buildTiles(slug, summary);
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {tiles.map((tile) => (
         <Link
           key={tile.key}
           to={tile.to}
-          className="block rounded-[5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           <DashboardCard
             title={tile.title}

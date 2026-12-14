@@ -2,21 +2,25 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
+/**
+ * Status and category labels. Soft tones are the default for statuses; the
+ * solid `default` and `destructive` variants are for counts and alerts.
+ */
 const badgeVariants = cva(
-  'inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-semibold leading-4 transition-colors',
+  'inline-flex w-fit shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium leading-4 transition-colors [&>svg]:h-3 [&>svg]:w-3',
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-blue-600 text-white',
+        default: 'border-transparent bg-primary-600 text-white',
         secondary: 'border-transparent bg-slate-100 text-slate-700',
-        destructive: 'border-transparent bg-red-500 text-white',
-        outline: 'border-slate-200 bg-white text-slate-600',
-        success: 'border-transparent bg-green-500/10 text-green-600',
-        warning: 'border-transparent bg-amber-500/15 text-amber-700',
-        danger: 'border-transparent bg-red-500/10 text-red-600',
-        info: 'border-transparent bg-sky-500/10 text-sky-600',
-        primary: 'border-transparent bg-blue-600/10 text-blue-600',
-        muted: 'border-transparent bg-slate-100 text-slate-600',
+        destructive: 'border-transparent bg-danger text-white',
+        outline: 'border-slate-200 bg-white text-slate-700',
+        success: 'border-success-border/60 bg-success-bg text-success',
+        warning: 'border-warning-border/60 bg-warning-bg text-warning',
+        danger: 'border-danger-border/60 bg-danger-bg text-danger',
+        info: 'border-info-border/60 bg-info-bg text-info',
+        primary: 'border-info-border/60 bg-primary-50 text-primary-700',
+        muted: 'border-slate-200 bg-slate-100 text-slate-600',
       },
     },
     defaultVariants: {

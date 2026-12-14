@@ -1,3 +1,12 @@
+import {
+  Table,
+  TableCaption,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { Link } from 'react-router-dom';
 import { useFinanceView } from '../use-finance-view';
 import {
@@ -8,6 +17,9 @@ import { getApiErrorMessage } from '@/lib/api-error';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { ErrorState } from '@/components/shared/ContentStates';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { apiClient } from '@/modules/shared/api/client';
 import { foundationReadApi, type FoundationScope } from '../foundation/api';
@@ -50,31 +62,35 @@ export function GeneralLedgerWorkspace() {
     enabled: ready,
   });
   if (!ready) return null;
-  if (scopes.isError)
-    return (
-      <p role="alert" className="finance-form-error">
-        The accounting books could not be loaded.
-      </p>
-    );
-  if (!scopes.data?.length)
-    return scopes.isLoading ? (
-      <p role="status">Loading books…</p>
-    ) : (
-      <FinanceBookEmpty />
-    );
   return (
-    <section className="space-y-4">
-      <FinanceBookWorkspace books={scopes.data}>
-        {(s) => (
-          <BookWorkspace
-            key={identity + s.bookId}
-            scope={s}
-            identity={identity}
-            perms={c!.permissions}
-          />
-        )}
-      </FinanceBookWorkspace>
-    </section>
+    <div className="space-y-5">
+      <PageHeader title="General ledger" />
+      {scopes.isError ? (
+        <ErrorState
+          title="Unable to load accounting books"
+          onRetry={() => void scopes.refetch()}
+        />
+      ) : scopes.isLoading ? (
+        <Skeleton
+          className="h-48 w-full"
+          role="status"
+          aria-label="Loading accounting books"
+        />
+      ) : scopes.data?.length ? (
+        <FinanceBookWorkspace books={scopes.data}>
+          {(s) => (
+            <BookWorkspace
+              key={identity + s.bookId}
+              scope={s}
+              identity={identity}
+              perms={c.permissions}
+            />
+          )}
+        </FinanceBookWorkspace>
+      ) : (
+        <FinanceBookEmpty />
+      )}
+    </div>
   );
 }
 function BookWorkspace({
@@ -436,22 +452,22 @@ function BookWorkspace({
               Search historical journals
             </Link>
           )}
-          <table className="w-full text-left text-sm">
-            <caption>Latest 200 accounting requests</caption>
-            <thead>
-              <tr>
+          <Table className="w-full text-left text-sm">
+            <TableCaption>Latest 200 accounting requests</TableCaption>
+            <TableHeader>
+              <TableRow>
                 {['Date', 'Reference', 'Journal', 'Status', 'Amount'].map(
                   (t) => (
-                    <th key={t}>{t}</th>
+                    <TableHead key={t}>{t}</TableHead>
                   ),
                 )}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {data.journals.map((j) => (
-                <tr key={j.id}>
-                  <td>{j.snapshot.transactionDate}</td>
-                  <td>
+                <TableRow key={j.id}>
+                  <TableCell>{j.snapshot.transactionDate}</TableCell>
+                  <TableCell>
                     {j.snapshot.reference}
                     {j.snapshot.programCode && (
                       <details>
@@ -459,9 +475,9 @@ function BookWorkspace({
                         {j.id}
                       </details>
                     )}
-                  </td>
-                  <td>{j.journalNo ?? 'Pending'}</td>
-                  <td>
+                  </TableCell>
+                  <TableCell>{j.journalNo ?? 'Pending'}</TableCell>
+                  <TableCell>
                     {j.state}
                     {j.state === 'REJECTED_INACTIVE' &&
                       j.maker &&
@@ -489,14 +505,14 @@ function BookWorkspace({
                           </Button>
                         </div>
                       )}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     {j.snapshot.currency} {j.snapshot.amount}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           <Link
             className="underline"
             to={

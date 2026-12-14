@@ -54,7 +54,7 @@ export function AssetSourceField({
   };
   return (
     <div className="space-y-2">
-      <div className="flex items-end gap-1">
+      <div className="flex items-end gap-2">
         <Field
           label="Find journal by reference or account"
           value={text}

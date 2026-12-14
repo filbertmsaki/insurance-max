@@ -114,7 +114,6 @@ function FleetCancellationChoice() {
   return (
     <div className="mx-auto w-full max-w-3xl">
       <PageHeader
-        eyebrow="Fleet policy"
         title="What do you want to cancel?"
         description="Fleet policies can lose individual vehicles without being cancelled."
       />

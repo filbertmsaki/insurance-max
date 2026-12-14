@@ -34,23 +34,23 @@ export function ReceivableAgingChart({
     .filter((x) => x.key !== 'undated' || !x.amount.isZero());
   const largest = Decimal.max(...amounts.map((x) => x.amount));
   return (
-    <figure aria-label="Receivable aging chart" className="max-w-3xl space-y-2">
-      <figcaption>
+    <figure aria-label="Receivable aging chart" className="max-w-3xl space-y-3">
+      <figcaption className="text-xs font-medium text-slate-500">
         Outstanding by age · {currency} · {date}
       </figcaption>
       {largest.lte(0) ? (
-        <p>No outstanding invoices.</p>
+        <p className="text-sm text-slate-500">No outstanding invoices.</p>
       ) : (
-        <ul className="space-y-1">
+        <ul className="space-y-2">
           {amounts.map(({ key, label, amount }) => (
             <li
               key={key}
               className="grid grid-cols-[6rem_minmax(2rem,1fr)_auto] items-center gap-3 text-sm"
             >
-              <span>{label}</span>
-              <div aria-hidden="true" className="h-2 rounded bg-slate-100">
+              <span className="text-slate-600">{label}</span>
+              <div aria-hidden="true" className="h-2 rounded-full bg-slate-100">
                 <div
-                  className="h-full rounded bg-sky-700"
+                  className="h-full rounded-full bg-primary-600"
                   style={{
                     width: amount.div(largest).times(100).toString() + '%',
                   }}

@@ -11,6 +11,8 @@ import { getCustomerDisplayName } from '@/modules/tenant/customers/types';
 import { ActionMenu } from '@/components/shared/ActionMenu';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { humanizeStatus } from '@/components/shared/StatusBadge';
 import { Form } from '@/components/ui/form';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePageFooter } from '@/components/layout/PageFooterSlot';
@@ -198,8 +200,8 @@ export function UnderwriteWizardShell({
   if (loadError) {
     return (
       <div className="space-y-4 py-12 text-center text-sm text-red-600">
-        <p>This quotation data could not be loaded for editing.</p>
-        <div className="flex justify-center gap-2">
+        <p>This quotation could not be loaded for editing.</p>
+        <div className="flex flex-wrap justify-center gap-2">
           {onRetryAdditionalLoad && (
             <Button variant="outline" onClick={onRetryAdditionalLoad}>
               Retry loading
@@ -219,34 +221,30 @@ export function UnderwriteWizardShell({
   return (
     <WizardSectionTitleContext.Provider value={showSectionTitles ?? !isFleet}>
       <div ref={containerRef} className="pb-8">
-        <div className="mx-auto flex w-full max-w-[1380px] flex-col gap-5">
+        <div className="flex flex-col gap-5">
           {showHeader && (
-            <div className="space-y-3">
-              <QuotationPageHeader
-                eyebrow={`Underwrite · ${line.label}`}
-                title={title}
-                badge={wizardNav.headerBadge}
-                backLabel={
-                  wizardNav.backLabel ?? `Back to ${line.label} quotations`
-                }
-                onBack={() => navigate(wizardNav.quotations(line.slug))}
-              />
-              {isFleet && (wizard.existingQuotation || customerName) && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pl-14 text-sm text-slate-600 sm:pl-13">
-                  {wizard.existingQuotation && (
-                    <>
-                      <span className="font-medium text-slate-900">
-                        {wizard.existingQuotation.quotation_no}
-                      </span>
-                      <span>
-                        {wizard.existingQuotation.status.replaceAll('_', ' ')}
-                      </span>
-                    </>
-                  )}
-                  {customerName && <span>{customerName}</span>}
-                </div>
-              )}
-            </div>
+            <QuotationPageHeader
+              title={title}
+              badge={wizardNav.headerBadge}
+              meta={
+                isFleet &&
+                (wizard.existingQuotation || customerName) ? (
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {wizard.existingQuotation && (
+                      <>
+                        <span className="font-medium text-slate-900">
+                          {wizard.existingQuotation.quotation_no}
+                        </span>
+                        <span>
+                          {humanizeStatus(wizard.existingQuotation.status)}
+                        </span>
+                      </>
+                    )}
+                    {customerName && <span>{customerName}</span>}
+                  </span>
+                ) : undefined
+              }
+            />
           )}
           <ConfirmDialog
             open={isDeleteOpen}
@@ -261,7 +259,7 @@ export function UnderwriteWizardShell({
             }}
           />
 
-          <div className="rounded-[5px] border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
+          <Card className="p-4 sm:p-5">
             <QuotationJourneyProgress
               steps={steps}
               currentStep={stepId}
@@ -270,7 +268,7 @@ export function UnderwriteWizardShell({
               onStepClick={(next) => void wizard.goToStep(next)}
             />
 
-            <div className="mt-3 border-t border-slate-100 pt-4">
+            <div className="mt-3 border-t border-slate-200 pt-4">
               <Form {...wizard.form}>
                 <form
                   className="space-y-6 [&_input]:min-h-11 [&_input]:text-base [&_textarea]:text-base sm:[&_input]:text-sm sm:[&_textarea]:text-sm"
@@ -284,7 +282,7 @@ export function UnderwriteWizardShell({
                 </form>
               </Form>
             </div>
-          </div>
+          </Card>
         </div>
       </div>
     </WizardSectionTitleContext.Provider>

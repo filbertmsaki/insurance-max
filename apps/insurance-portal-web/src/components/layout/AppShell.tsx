@@ -1,4 +1,3 @@
-import { underwritePaths } from '@/modules/tenant/underwrite/paths';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useLocation } from 'react-router-dom';
@@ -7,13 +6,11 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { CommandPalette } from './CommandPalette';
 import { PageFooterProvider } from './PageFooterSlot';
-import { PageTitleBar, titleFor } from './PageTitleBar';
 import { MOBILE_DRAWER_ID, MobileAppBar } from './app-bar/MobileAppBar';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { engagementApi } from '@/modules/tenant/engagement/api';
-import { useBreadcrumb } from './breadcrumbs';
+import { BreadcrumbContext, titleFor, useBreadcrumbTrail } from './breadcrumbs';
 import * as Dialog from '@radix-ui/react-dialog';
-import { APP_NAME } from '@/modules/shared/config';
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
@@ -21,14 +18,8 @@ export function AppShell() {
   const [commandOpen, setCommandOpen] = useState(false);
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
-  const crumbs = useBreadcrumb();
-  // Quotation and policy detail screens (any line) use a compact layout.
-  const isRecordDetail = /\/(quotations|policies)\/(?!new$)[^/]+$/.test(
-    location.pathname,
-  );
-  const isWizard =
-    /\/(quotations|claims)\/(new|[^/]+\/edit)\/?$/.test(location.pathname) ||
-    /^\/apps\/users\/new\/?$/.test(location.pathname);
+  const trail = useBreadcrumbTrail();
+  const crumbs = trail.map((crumb) => crumb.label);
   const [scrolled, setScrolled] = useState(false);
   const { user, profile, hasPermission } = useAuthStore();
   const canReadNotifications =
@@ -93,7 +84,7 @@ export function AppShell() {
     <TooltipProvider delayDuration={200}>
       <PageFooterProvider>
         {(footer) => (
-          <div className="flex h-dvh overflow-hidden bg-vz-body">
+          <div className="flex h-dvh overflow-hidden bg-canvas">
             {/* ── Desktop sidebar (always in flow, width transitions) ── */}
             <div className="hidden md:flex shrink-0">
               <Sidebar
@@ -175,45 +166,17 @@ export function AppShell() {
                   const next = event.currentTarget.scrollTop > 0;
                   if (next !== scrolled) setScrolled(next);
                 }}
-                className="vz-main flex min-h-0 flex-1 flex-col overflow-y-auto max-md:bg-[var(--color-surface-muted)]"
+                className="vz-main flex min-h-0 flex-1 flex-col overflow-y-auto"
               >
-                <PageTitleBar
-                  crumbs={crumbs}
-                  className="max-md:hidden"
-                  links={
-                    location.pathname.startsWith(
-                      underwritePaths.quotations('fleet'),
-                    )
-                      ? {
-                          Fleet: underwritePaths.lineDashboard('fleet'),
-                          Quotations: underwritePaths.quotations('fleet'),
-                        }
-                      : undefined
-                  }
-                />
-                <div
-                  className={
-                    isRecordDetail
-                      ? 'w-full flex-1 px-3 py-5 md:px-6 md:py-[14px]'
-                      : 'w-full flex-1 px-3 py-5 sm:px-5 lg:px-6 lg:py-6'
-                  }
-                >
-                  <Outlet />
+                <div className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-5 lg:px-6">
+                  <BreadcrumbContext.Provider value={trail}>
+                    <Outlet />
+                  </BreadcrumbContext.Provider>
                 </div>
-                {!isWizard && (
-                  <footer className="max-md:hidden flex shrink-0 flex-col gap-1 px-3 py-4 text-[13px] text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-5 lg:px-6">
-                    <span>
-                      {new Date().getFullYear()} © {APP_NAME}.
-                    </span>
-                    <span className="hidden sm:inline">
-                      Insurance operations platform
-                    </span>
-                  </footer>
-                )}
               </main>
               {footer && (
                 // width matched to QuotationWizardPage's content column (the current sole consumer of usePageFooter)
-                <div className="shrink-0 border-t border-slate-200/80 bg-white px-4 py-2.5 shadow-[0_-8px_20px_-18px_rgba(15,23,42,0.25)] sm:px-6 lg:px-8">
+                <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-2.5 lg:px-6">
                   <div className="mx-auto w-full max-w-[1380px]">{footer}</div>
                 </div>
               )}

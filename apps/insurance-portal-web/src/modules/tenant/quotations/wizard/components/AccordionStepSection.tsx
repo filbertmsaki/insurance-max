@@ -53,7 +53,7 @@ export function AccordionStepSection({
   return (
     <div
       ref={sectionRef}
-      className="rounded-xl border border-slate-200 bg-white"
+      className="rounded-lg border border-slate-200 bg-white"
     >
       <button
         type="button"
@@ -64,7 +64,7 @@ export function AccordionStepSection({
         <span className="flex items-center gap-2">
           <span
             className={cn(
-              'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold',
+              'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
               hasError
                 ? 'border-red-300 bg-red-50 text-red-600'
                 : isComplete

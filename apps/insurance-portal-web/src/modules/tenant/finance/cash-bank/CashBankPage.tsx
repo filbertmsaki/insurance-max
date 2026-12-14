@@ -1,3 +1,11 @@
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useFinanceReportFilters } from '../use-finance-view';
@@ -32,35 +40,41 @@ const names = Object.assign({}, ...Object.values(CASH_BANK_GROUPS)) as Record<
   CashBankKind,
   string
 >;
-function Table({ columns, rows }: { columns: string[]; rows: ReactNode[][] }) {
+function CashRegisterTable({
+  columns,
+  rows,
+}: {
+  columns: string[];
+  rows: ReactNode[][];
+}) {
   const [requestedPage, setPage] = useState(0);
   const pageSize = 25,
     lastPage = Math.max(0, Math.ceil(rows.length / pageSize) - 1),
     page = Math.min(requestedPage, lastPage);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr>
+      <Table className="w-full text-left text-sm">
+        <TableHeader>
+          <TableRow>
             {columns.map((c) => (
-              <th key={c} className="border-b px-3 py-2">
+              <TableHead key={c} className="border-b px-3 py-2">
                 {c}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.slice(page * pageSize, (page + 1) * pageSize).map((r, i) => (
-            <tr key={i}>
+            <TableRow key={i}>
               {r.map((cell, j) => (
-                <td key={j} className="border-b px-3 py-2">
+                <TableCell key={j} className="border-b px-3 py-2">
                   {cell}
-                </td>
+                </TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {lastPage > 0 && (
         <div className="flex items-center gap-3 p-2 text-sm">
           <Button
@@ -391,7 +405,7 @@ function Workspace({
       {view === 'Bank and till setup' && (
         <>
           <h2 className="font-semibold">Company accounts and tills</h2>
-          <Table
+          <CashRegisterTable
             columns={[
               'Code',
               'Name',
@@ -412,7 +426,7 @@ function Workspace({
             ])}
           />
           <h2 className="font-semibold">Banks and cash offices</h2>
-          <Table
+          <CashRegisterTable
             columns={[
               'Bank or office code',
               'Name',
@@ -430,7 +444,7 @@ function Workspace({
             ])}
           />
           <h2 className="font-semibold">Cashier assignments</h2>
-          <Table
+          <CashRegisterTable
             columns={['Till', 'Cashier', 'Status']}
             rows={w.cashiers.map((x) => [
               short(x.account_id),
@@ -443,7 +457,7 @@ function Workspace({
       {view === 'Cash desk' && (
         <>
           <h2 className="font-semibold">Cashier shifts</h2>
-          <Table
+          <CashRegisterTable
             columns={['Till', 'Cashier', 'Day', 'Opening', 'Closing', 'Status']}
             rows={w.shifts.map((x) => [
               x.code,
@@ -455,7 +469,7 @@ function Workspace({
             ])}
           />
           <h2 className="font-semibold">Physical counts</h2>
-          <Table
+          <CashRegisterTable
             columns={[
               'Till',
               'Date',
@@ -500,7 +514,7 @@ function Workspace({
       {view === 'Bank movements' && (
         <>
           <h2 className="font-semibold">Transfers</h2>
-          <Table
+          <CashRegisterTable
             columns={[
               'Reference',
               'Source',
@@ -534,7 +548,7 @@ function Workspace({
       {(view === 'Bank movements' || view === 'Cash desk') && (
         <>
           <h2 className="font-semibold">Cashbook entries</h2>
-          <Table
+          <CashRegisterTable
             columns={[
               'Date',
               'Account',
@@ -601,7 +615,7 @@ function Workspace({
       {view === 'Payment channels' && (
         <>
           <h2 className="font-semibold">Cheques</h2>
-          <Table
+          <CashRegisterTable
             columns={['Reference', 'Serial', 'Status']}
             rows={w.cheques.map((x) => [x.reference, x.serial, x.state])}
           />
@@ -610,7 +624,7 @@ function Workspace({
             Submit the exported instruction through your bank. Confirm
             settlement against the bank statement.
           </p>
-          <Table
+          <CashRegisterTable
             columns={['Reference', 'Date', 'Status', 'Instruction']}
             rows={w.documents
               .filter((x) => x.kind === 'EFT')
@@ -670,7 +684,7 @@ function Workspace({
         <>
           <h2 className="font-semibold">Bank and wallet statements</h2>
           {w.rules.length > 0 && (
-            <Table
+            <CashRegisterTable
               columns={['Account', 'Adjustment rule', 'Type', 'Posting role']}
               rows={w.rules.map((x) => [
                 short(x.account_id),
@@ -680,7 +694,7 @@ function Workspace({
               ])}
             />
           )}
-          <Table
+          <CashRegisterTable
             columns={[
               'Account',
               'From',
@@ -717,7 +731,7 @@ function Workspace({
             ])}
           />
           {summary.data && (
-            <Table
+            <CashRegisterTable
               columns={[
                 'Statement',
                 'Deposits in transit',
@@ -746,7 +760,7 @@ function Workspace({
               ]}
             />
           )}
-          <Table
+          <CashRegisterTable
             columns={[
               'Date',
               'Reference',
@@ -791,7 +805,7 @@ function Workspace({
         <>
           <Field label="Find document" value={search} change={S} />
           <Field label="Decision reason" value={reason} change={R} />
-          <Table
+          <CashRegisterTable
             columns={['Reference', 'Operation', 'Date', 'State', 'Review']}
             rows={w.documents
               .filter((x) =>
@@ -862,7 +876,7 @@ function Workspace({
               <h2 className="font-semibold">
                 {w.documents.find((x) => x.id === detail)?.reference}
               </h2>
-              <Table
+              <CashRegisterTable
                 columns={['Field', 'Value']}
                 rows={Object.entries(proof.data.input.fields)
                   .filter(([, v]) => v)
@@ -876,7 +890,7 @@ function Workspace({
                   ])}
               />
               {proof.data.archived_lines && (
-                <Table
+                <CashRegisterTable
                   columns={[
                     'Original date',
                     'Bank reference',
@@ -898,7 +912,7 @@ function Workspace({
                 />
               )}
               {proof.data.approved_eft && (
-                <Table
+                <CashRegisterTable
                   columns={['Approved EFT', 'Value']}
                   rows={Object.entries({
                     reference: 'Instruction reference',
@@ -913,7 +927,7 @@ function Workspace({
                 />
               )}
               {proof.data.eft_export && (
-                <Table
+                <CashRegisterTable
                   columns={['EFT source', 'Value']}
                   rows={[
                     'sourceBank',
@@ -998,7 +1012,7 @@ function Treasury({
   return (
     <>
       <h2 className="font-semibold">Cash position</h2>
-      <Table
+      <CashRegisterTable
         columns={[
           'Account',
           'Currency',
@@ -1061,7 +1075,7 @@ function Treasury({
       )}
       {r.data && (
         <>
-          <Table
+          <CashRegisterTable
             columns={[
               'Currency',
               'Opening',
@@ -1094,7 +1108,7 @@ function Treasury({
           {from.slice(0, 7) !== to.slice(0, 7) && (
             <>
               <h3 className="font-medium">Monthly forecast</h3>
-              <Table
+              <CashRegisterTable
                 columns={[
                   'Month',
                   'Currency',
@@ -1126,7 +1140,7 @@ function Treasury({
               />
             </>
           )}
-          <Table
+          <CashRegisterTable
             columns={['Due', 'Source', 'Reference', 'Currency', 'Amount']}
             rows={r.data.items.map((x) => [
               x.due,

@@ -34,7 +34,9 @@ export function DataTableExport({ options }: { options?: ExportOptions }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {options.onExportPage && (
-          <DropdownMenuItem onClick={options.onExportPage}>Current page</DropdownMenuItem>
+          <DropdownMenuItem onClick={options.onExportPage}>
+            Current page
+          </DropdownMenuItem>
         )}
         {options.onExportAll && (
           <DropdownMenuItem onClick={() => void runAll()}>

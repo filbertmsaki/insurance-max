@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -14,7 +15,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import {
   Form,
@@ -84,9 +84,7 @@ export function PhoneLoginPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle role="heading" aria-level={1}>
-              Sign in with phone
-            </CardTitle>
+            <PageHeader title="Sign in with phone" className="mb-0" />
             <CardDescription>
               {!otpId
                 ? 'Enter your Tanzanian phone number to receive an OTP'

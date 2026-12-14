@@ -1,5 +1,6 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, FileText, Send } from 'lucide-react';
+import { CheckCircle2, FileText, Send } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -83,28 +84,19 @@ export function PolicyRenewalPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => {
-            if (policyId) {
-              navigate(paths.policyDetail(policyId));
-              return;
-            }
-            navigate(-1);
-          }}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">
-            Policy Renewal
-          </h1>
-          <p className="text-sm text-slate-500">{renewal?.renewal_no}</p>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Policy renewal"
+        meta={renewal?.renewal_no}
+        status={
+          renewal ? <StatusBadge status={renewal.renewal_status} /> : undefined
+        }
+        breadcrumbs={
+          policyId
+            ? [{ label: 'Policy', to: paths.policyDetail(policyId) }]
+            : undefined
+        }
+      />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
         <Card>

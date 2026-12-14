@@ -1,3 +1,4 @@
+import { TiramisMonitoringNav } from '../components/TiramisMonitoringNav';
 import {
   Activity,
   AlertTriangle,
@@ -113,7 +114,7 @@ function StatusCard({
         ) : details ? (
           <>
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-semibold text-slate-500">
                 Check details
               </p>
               <Button variant="ghost" size="sm" onClick={onRetry}>
@@ -148,11 +149,9 @@ export function TiramisHealthPage() {
     : undefined;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="TIRAMIS Health"
-        description="Check service connectivity and admin health signals"
-      />
+    <div className="space-y-5">
+      <PageHeader title="TIRAMIS health" />
+      <TiramisMonitoringNav />
       <div className="grid gap-4 md:grid-cols-2">
         <StatusCard
           title="Service Health"

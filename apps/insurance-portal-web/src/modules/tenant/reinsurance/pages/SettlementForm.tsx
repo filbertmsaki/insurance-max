@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -92,7 +93,7 @@ export function SettlementForm({ identity }: { identity: string }) {
         >
           <label>
             Counterparty
-            <select
+            <NativeSelect
               className={selectClass}
               value={party}
               required
@@ -104,11 +105,11 @@ export function SettlementForm({ identity }: { identity: string }) {
                   {c.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label>
             Settlement type
-            <select
+            <NativeSelect
               className={selectClass}
               value={type}
               onChange={(e) => {
@@ -125,11 +126,11 @@ export function SettlementForm({ identity }: { identity: string }) {
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label>
             Cash direction
-            <select
+            <NativeSelect
               className={selectClass}
               value={direction}
               onChange={(e) => {
@@ -139,11 +140,11 @@ export function SettlementForm({ identity }: { identity: string }) {
             >
               <option value="OUT">Outgoing payment</option>
               <option value="IN">Incoming receipt</option>
-            </select>
+            </NativeSelect>
           </label>
           <label>
             Currency
-            <select
+            <NativeSelect
               className={selectClass}
               value={currency || data.functionalCurrency}
               onChange={(e) => setCurrency(e.target.value)}
@@ -151,7 +152,7 @@ export function SettlementForm({ identity }: { identity: string }) {
               {data.currencies.map((v) => (
                 <option key={v}>{v}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <label>
             Gross amount
@@ -176,7 +177,7 @@ export function SettlementForm({ identity }: { identity: string }) {
           </label>
           <label>
             Payment method
-            <select
+            <NativeSelect
               className={selectClass}
               value={selected}
               required
@@ -188,7 +189,7 @@ export function SettlementForm({ identity }: { identity: string }) {
                   {m.method.replaceAll('_', ' ')} · {m.accountCode}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           {data.dimensions.map((field) => {
             const value =
@@ -200,7 +201,7 @@ export function SettlementForm({ identity }: { identity: string }) {
               <label key={field.code}>
                 {field.label}
                 {field.options ? (
-                  <select
+                  <NativeSelect
                     className={selectClass}
                     value={value}
                     required={field.required}
@@ -212,7 +213,7 @@ export function SettlementForm({ identity }: { identity: string }) {
                         {o.label}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 ) : (
                   <Input
                     value={value}

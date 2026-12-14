@@ -41,8 +41,8 @@ export function DocumentDimensions({
     onChange(next);
   };
   return (
-    <fieldset className="finance-form-section grid w-full gap-3 sm:grid-cols-2">
-      <legend className="font-medium">Financial dimensions</legend>
+    <fieldset className="finance-form-section grid w-full gap-4 sm:grid-cols-2">
+      <legend>Financial dimensions</legend>
       {fields.data.map((f) => (
         <label className="finance-field" key={f.code}>
           {f.label}

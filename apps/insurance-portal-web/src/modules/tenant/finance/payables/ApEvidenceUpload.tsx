@@ -62,7 +62,9 @@ export function ApEvidenceUpload({
       </Button>
       {upload.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(upload.error)}</p>}
       {upload.isSuccess && (
-        <p role="status">Select the uploaded version on the document.</p>
+        <p role="status" className="finance-form-success">
+          Select the uploaded version on the document.
+        </p>
       )}
     </div>
   );

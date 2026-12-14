@@ -31,7 +31,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -297,7 +296,6 @@ export function PortalBusinessListPage({
     priority: 'MEDIUM',
   });
   const config = resourceConfig[resource];
-  const Icon = config.icon;
   const queryClient = useQueryClient();
   // Base key: every mutation below invalidates all pages of this list.
   const recordsKey = useMemo(
@@ -590,7 +588,7 @@ export function PortalBusinessListPage({
               <div className="flex justify-end gap-2">
                 {canOpenDetail ? (
                   <Button asChild size="sm" variant="outline">
-                    <Link to={`/${audience}/${resource}/${record.id}`}>
+                    <Link to={`/apps/${audience}/${resource}/${record.id}`}>
                       <Eye className="h-3.5 w-3.5" />
                       View
                     </Link>
@@ -699,22 +697,11 @@ export function PortalBusinessListPage({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow={
-          audience === 'customer' ? 'Customer Portal' : 'Intermediary Portal'
-        }
         title={config.title}
-        description={config.description}
-      />
-
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Icon className="h-4 w-4 text-slate-500" />
-            Records
-          </CardTitle>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        action={
+          <>
             {audience === 'intermediary' && resource === 'customers' ? (
               <Button asChild>
                 <Link to="/apps/intermediary/customers/new">
@@ -758,26 +745,24 @@ export function PortalBusinessListPage({
                 New complaint
               </Button>
             ) : null}
-          </div>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search"
-            emptyMessage={`No ${config.title.toLowerCase()}. Records will appear here when they are available to this portal account.`}
-            enableRowSelection={canCompare}
-            selectedRowKeys={canCompare ? selectedQuotationIds : undefined}
-            onSelectionChange={
-              canCompare
-                ? (keys) =>
-                    // The comparison endpoint accepts at most 10 quotations.
-                    setSelectedQuotationIds(keys.slice(0, 10).map(String))
-                : undefined
-            }
-          />
-        </CardContent>
-      </Card>
+          </>
+        }
+      />
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search"
+        emptyMessage={`No ${config.title.toLowerCase()}. Records will appear here when they are available to this portal account.`}
+        enableRowSelection={canCompare}
+        selectedRowKeys={canCompare ? selectedQuotationIds : undefined}
+        onSelectionChange={
+          canCompare
+            ? (keys) =>
+                // The comparison endpoint accepts at most 10 quotations.
+                setSelectedQuotationIds(keys.slice(0, 10).map(String))
+            : undefined
+        }
+      />
 
       <Dialog open={comparisonOpen} onOpenChange={setComparisonOpen}>
         <DialogContent className="max-w-5xl">

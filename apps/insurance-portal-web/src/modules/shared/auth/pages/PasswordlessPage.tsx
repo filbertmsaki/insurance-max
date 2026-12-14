@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -13,7 +14,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import {
   Form,
@@ -88,7 +88,7 @@ export function PasswordlessPage() {
             {completeMutation.isPending && (
               <>
                 <Loader2 className="h-16 w-16 text-blue-500 mx-auto animate-spin" />
-                <h2 className="text-xl font-semibold">Signing you in...</h2>
+                <PageHeader title="Signing you in..." className="mb-0" />
               </>
             )}
             {completeMutation.isError && !errorMessage && (
@@ -115,7 +115,7 @@ export function PasswordlessPage() {
           <CardContent className="pt-8 pb-8 space-y-4">
             <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto" />
             <Mail className="h-10 w-10 text-blue-400 mx-auto" />
-            <h2 className="text-xl font-semibold">Check your email</h2>
+            <PageHeader title="Check your email" className="mb-0" />
             <p className="text-slate-500 text-sm">
               We've sent a magic sign-in link to your email.
             </p>
@@ -142,9 +142,7 @@ export function PasswordlessPage() {
         </div>
         <Card>
           <CardHeader>
-            <CardTitle role="heading" aria-level={1}>
-              Passwordless sign in
-            </CardTitle>
+            <PageHeader title="Passwordless sign in" className="mb-0" />
             <CardDescription>
               Receive a magic link in your email to sign in instantly
             </CardDescription>

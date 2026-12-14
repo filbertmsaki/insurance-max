@@ -254,7 +254,7 @@ export function SummaryReviewStep({
         )}
       <div className="space-y-2 rounded-lg bg-slate-50 p-4 text-sm">
         {onEditSection && (
-          <div className="flex justify-between text-xs font-medium uppercase tracking-wide text-slate-500">
+          <div className="flex justify-between text-xs font-medium text-slate-500">
             <span>
               Premium
               <EditLink section="premium" onEditSection={onEditSection} />

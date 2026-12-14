@@ -123,7 +123,7 @@ export function TrendBarChart({
               x={pad.left - 8}
               y={pad.top + innerH * (1 - t) + 4}
               textAnchor="end"
-              className="fill-slate-400 text-[11px]"
+              className="fill-slate-500 text-xs"
             >
               {compactNumber.format(max * t)}
             </text>
@@ -155,7 +155,7 @@ export function TrendBarChart({
                 x={x(i)}
                 y={height - 8}
                 textAnchor="middle"
-                className="fill-slate-400 text-[11px]"
+                className="fill-slate-500 text-xs"
               >
                 {shortLabel(d.label)}
               </text>
@@ -277,9 +277,7 @@ export function DonutChart({
         <span className="text-xl font-semibold text-slate-800">
           {formatNumber(total, 0, numberFormatSettings)}
         </span>
-        <span className="text-[11px] uppercase tracking-wide text-slate-500">
-          {totalLabel}
-        </span>
+        <span className="text-xs text-slate-500">{totalLabel}</span>
       </div>
     </div>
   );

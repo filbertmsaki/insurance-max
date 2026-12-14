@@ -99,7 +99,7 @@ export function QuotationsPage() {
             {row.quotation_no}
           </span>
           {row.source_policy_transaction_id ? (
-            <Badge variant="secondary" className="text-[11px]">
+            <Badge variant="secondary" className="text-xs">
               Policy transaction
             </Badge>
           ) : null}

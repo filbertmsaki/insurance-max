@@ -18,6 +18,11 @@ import { amountLabel, downloadCsv } from '../payables/ap-export';
 import { ApEvidenceUpload } from '../payables/ApEvidenceUpload';
 import { CashForm, DocumentForm } from './customer-account-forms';
 import { ReceivableAgingChart } from './ReceivableAgingChart';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Alert } from '@/components/ui/alert';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { StaticTable, ViewTab, ViewTabs } from '../pages/workspace-ui';
 import {
   choices,
   collectionPercent,
@@ -34,33 +39,22 @@ import {
 const endpoint = '/tenant/finance/customer-accounts';
 const label = (s: string) =>
   s.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
-function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+function Table({
+  head,
+  rows,
+  caption,
+}: {
+  head: string[];
+  rows: ReactNode[][];
+  caption?: string;
+}) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th className="border-b p-2" key={h}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((v, j) => (
-                <td key={j} className="border-b p-2">
-                  {v}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows.length && <p className="p-2">No matching records.</p>}
-    </div>
+    <StaticTable
+      caption={caption}
+      columns={head}
+      rows={rows}
+      empty="No matching records."
+    />
   );
 }
 export function AccountsReceivablePage() {
@@ -84,12 +78,13 @@ export function AccountsReceivablePage() {
     queryFn: ({ signal }) => foundationReadApi.scopes(signal),
   });
   return (
-    <main className="space-y-5">
-      <PageHeader
-        title="Accounts receivable"
-        description="Customer balances, collections and adjustments"
-      />
-      {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
+    <div className="space-y-5">
+      <PageHeader title="Accounts receivable" />
+      {books.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(books.error)}
+        </p>
+      )}
       {ready && books.data?.length ? (
         <FinanceBookWorkspace books={books.data}>
           {(s) => (
@@ -104,11 +99,14 @@ export function AccountsReceivablePage() {
           )}
         </FinanceBookWorkspace>
       ) : books.isLoading ? (
-        <p role="status">Loading accounting books…</p>
+        <Skeleton
+          className="h-40 w-full"
+          aria-label="Loading accounting books"
+        />
       ) : ready && !books.error ? (
         <FinanceBookEmpty />
       ) : null}
-    </main>
+    </div>
   );
 }
 function Workspace({
@@ -181,12 +179,16 @@ function Workspace({
   const { view: tab, openView: T, action: formAction } = useFinanceView(tabs);
   const formKind = Object.hasOwn(names, formAction) ? formAction : 'CATEGORY';
   if (!w)
-    return (
-      <p role={reg.error ? 'alert' : 'status'}>
-        {reg.error
-          ? getApiErrorMessage(reg.error)
-          : 'Loading customer accounts…'}
+    return reg.error ? (
+      <p role="alert" className="finance-form-error">
+        {getApiErrorMessage(reg.error)}
       </p>
+    ) : (
+      <Skeleton
+        className="h-64 w-full"
+        role="status"
+        aria-label="Loading customer accounts"
+      />
     );
   const doc = w.documents.find((d) => d.id === selected),
     busy = mutation.isPending;
@@ -195,11 +197,11 @@ function Workspace({
 
   return (
     <section className="space-y-5">
-      <div className="flex flex-wrap gap-2">
+      <ViewTabs label="Accounts receivable">
         {tabs.map((t) => (
-          <Button
+          <ViewTab
             key={t}
-            variant={t === tab ? 'default' : 'outline'}
+            active={t === tab}
             onClick={() => {
               T(t);
               M('');
@@ -207,13 +209,19 @@ function Workspace({
             }}
           >
             {t}
-          </Button>
+          </ViewTab>
         ))}
-      </div>
+      </ViewTabs>
       {mutation.isError && (
-        <p role="alert" className="finance-form-error">{getApiErrorMessage(mutation.error)}</p>
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(mutation.error)}
+        </p>
       )}
-      {msg && <p role="status">{msg}</p>}
+      {msg && (
+        <p role="status" className="finance-form-success">
+          {msg}
+        </p>
+      )}
       {tab === 'Customer balances' && (
         <>
           {w.currencies
@@ -228,12 +236,12 @@ function Workspace({
                 ),
             )
             .map((ccy) => (
-              <p key={ccy}>
+              <Alert key={ccy} variant="warning" role="status">
                 Approve a receivables policy before issuing invoices on credit
                 in {ccy}.
-              </p>
+              </Alert>
             ))}
-          <div className="flex flex-wrap gap-4 text-primary underline">
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-primary-700 [&_a:hover]:underline">
             {permissions.includes('invoices:read') && (
               <Link to="/apps/finance/invoices">
                 Customer invoices and premium billing
@@ -246,68 +254,72 @@ function Workspace({
               <Link to="/apps/finance/receipts">Receipt vouchers</Link>
             )}
           </div>
-          <Table
-            head={[
-              'Invoice',
-              'Customer',
-              'Type',
-              'Due date',
-              'Currency',
-              'Billed',
-              'Paid',
-              'Collected %',
-              'Outstanding',
-              'Outstanding %',
-              'Status',
-            ]}
-            rows={w.invoices.map((i) => [
-              permissions.includes('invoices:read') ? (
-                <Link
-                  className="text-primary underline"
-                  to={'/apps/finance/invoices/' + i.id}
-                >
-                  {i.label}
-                </Link>
-              ) : (
-                i.label
-              ),
-              customer(i.customer_id),
-              i.invoice_type,
-              i.due_date,
-              i.currency,
-              amountLabel(i.total_amount),
-              amountLabel(i.paid_amount),
-              collectionPercent(i.paid_amount, i.total_amount),
-              amountLabel(i.balance_amount),
-              collectionPercent(i.balance_amount, i.total_amount),
-              label(i.status),
-            ])}
-          />
+          <SectionCard title="Customer invoices" flush>
+            <Table
+              head={[
+                'Invoice',
+                'Customer',
+                'Type',
+                'Due date',
+                'Currency',
+                'Billed',
+                'Paid',
+                'Collected %',
+                'Outstanding',
+                'Outstanding %',
+                'Status',
+              ]}
+              rows={w.invoices.map((i) => [
+                permissions.includes('invoices:read') ? (
+                  <Link
+                    className="font-medium text-primary-700 hover:underline"
+                    to={'/apps/finance/invoices/' + i.id}
+                  >
+                    {i.label}
+                  </Link>
+                ) : (
+                  i.label
+                ),
+                customer(i.customer_id),
+                i.invoice_type,
+                i.due_date,
+                i.currency,
+                amountLabel(i.total_amount),
+                amountLabel(i.paid_amount),
+                collectionPercent(i.paid_amount, i.total_amount),
+                amountLabel(i.balance_amount),
+                collectionPercent(i.balance_amount, i.total_amount),
+                <StatusBadge key="status" status={i.status} />,
+              ])}
+            />
+          </SectionCard>
         </>
       )}
       {tab === 'Credit profiles' && (
-        <Table
-          head={[
-            'Customer',
-            'Category',
-            'Currency',
-            'Effective date',
-            'Payment terms',
-            'Credit limit',
-            'Outstanding',
-            'Available credit',
-          ]}
-          rows={(w.profiles ?? []).map((p) => [
-            customer(p.customer_id),
-            p.category,
-            p.currency,
-            p.effective_date,
-            p.term,
-            p.credit_limit,
-            p.outstanding,
-            p.available,
-          ])}
-        />
+        <SectionCard title="Credit profiles" flush>
+          <Table
+            head={[
+              'Customer',
+              'Category',
+              'Currency',
+              'Effective date',
+              'Payment terms',
+              'Credit limit',
+              'Outstanding',
+              'Available credit',
+            ]}
+            rows={(w.profiles ?? []).map((p) => [
+              customer(p.customer_id),
+              p.category,
+              p.currency,
+              p.effective_date,
+              p.term,
+              p.credit_limit,
+              p.outstanding,
+              p.available,
+            ])}
+          />
+        </SectionCard>
       )}
       {tab === 'New document' && canPrepare && (
         <>
@@ -326,47 +338,57 @@ function Workspace({
       )}
       {tab === 'Documents' && (
         <>
-          <Table
-            head={[
-              'Document',
-              'Type',
-              'Source',
-              'Customer',
-              'Currency',
-              'Amount',
-              'State',
-            ]}
-            rows={w.documents.map((d) => [
-              <button
-                className="underline"
-                onClick={() => {
-                  S(d.id);
-                  O({});
-                  N('');
-                }}
-              >
-                AR-{d.sequence}
-              </button>,
-              names[d.kind],
-              d.reference,
-              customer(d.customer_id),
-              d.currency,
-              d.amount,
-              d.approval_state && d.state === 'APPROVED'
-                ? label(d.approval_state)
-                : d.state,
-            ])}
-          />
+          <SectionCard title="Documents" flush>
+            <Table
+              head={[
+                'Document',
+                'Type',
+                'Source',
+                'Customer',
+                'Currency',
+                'Amount',
+                'State',
+              ]}
+              rows={w.documents.map((d) => [
+                <button
+                  key="document"
+                  type="button"
+                  className="font-medium text-primary-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                  onClick={() => {
+                    S(d.id);
+                    O({});
+                    N('');
+                  }}
+                >
+                  AR-{d.sequence}
+                </button>,
+                names[d.kind],
+                d.reference,
+                customer(d.customer_id),
+                d.currency,
+                d.amount,
+                <StatusBadge
+                  key="state"
+                  status={
+                    d.approval_state && d.state === 'APPROVED'
+                      ? d.approval_state
+                      : d.state
+                  }
+                />,
+              ])}
+            />
+          </SectionCard>
           {doc && (
-            <section className="space-y-3 rounded border p-4">
-              <h2 className="font-semibold">
-                AR-{doc.sequence} · {doc.reference}
-              </h2>
-              <p>
+            <SectionCard
+              title={'AR-' + doc.sequence + ' · ' + doc.reference}
+              action={<StatusBadge status={doc.state} />}
+              contentClassName="space-y-4 text-sm"
+            >
+              <p className="text-slate-600">
                 {names[doc.kind]} · {doc.effective_date} · {doc.currency}{' '}
                 {doc.amount} · {doc.state}
               </p>
-              <dl className="grid gap-1 text-sm">
+              <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
                 {Object.entries(doc.data)
                   .filter(
                     ([k, v]) =>
@@ -382,9 +404,11 @@ function Workspace({
                       ].includes(k),
                   )
                   .map(([k, v]) => (
-                    <div key={k}>
-                      <dt className="font-medium">{label(k)}</dt>
-                      <dd>
+                    <div key={k} className="min-w-0">
+                      <dt className="text-xs font-medium text-slate-500">
+                        {label(k)}
+                      </dt>
+                      <dd className="mt-0.5 break-words text-slate-900">
                         {v && typeof v === 'object'
                           ? Object.entries(v)
                               .map(([x, y]) =>
@@ -400,21 +424,27 @@ function Workspace({
               </dl>
               {doc.data.openingItems && (
                 <section className="space-y-2">
-                  <h3>Opening invoices ({doc.data.openingItems.length})</h3>
-                  <Table
-                    head={[
-                      'Customer code',
-                      'External reference',
-                      'Invoice date',
-                      'Due date',
-                      'Outstanding',
-                    ]}
-                    rows={doc.data.openingItems
-                      .slice(0, 25)
-                      .map((row) => openingColumns.map((key) => row[key]))}
-                  />
+                  <h3 className="font-semibold text-slate-900">
+                    Opening invoices ({doc.data.openingItems.length})
+                  </h3>
+                  <div className="overflow-hidden rounded-lg border border-slate-200">
+                    <Table
+                      head={[
+                        'Customer code',
+                        'External reference',
+                        'Invoice date',
+                        'Due date',
+                        'Outstanding',
+                      ]}
+                      rows={doc.data.openingItems
+                        .slice(0, 25)
+                        .map((row) => openingColumns.map((key) => row[key]))}
+                    />
+                  </div>
                   {doc.data.openingItems.length > 25 && (
-                    <p>Showing the first 25 invoices.</p>
+                    <p className="text-slate-500">
+                      Showing the first 25 invoices.
+                    </p>
                   )}
                   <Button
                     variant="outline"
@@ -432,14 +462,17 @@ function Workspace({
                 </section>
               )}
               {doc.data.lines?.length > 0 && (
-                <Table
-                  head={['Account role', 'Debit', 'Credit']}
-                  rows={doc.data.lines.map((l: Info) => [
-                    l.role,
-                    l.debit,
-                    l.credit,
-                  ])}
-                />
+                <div className="overflow-hidden rounded-lg border border-slate-200">
+                  <Table
+                    caption="Posting lines"
+                    head={['Account role', 'Debit', 'Credit']}
+                    rows={doc.data.lines.map((l: Info) => [
+                      l.role,
+                      l.debit,
+                      l.credit,
+                    ])}
+                  />
+                </div>
               )}
               {doc.memorandum_hash && (
                 <p className="break-all">
@@ -453,7 +486,7 @@ function Workspace({
               {doc.kind === 'CREDIT_REFUND' &&
                 doc.state === 'APPROVED' &&
                 !doc.candidate_id && (
-                  <fieldset className="grid gap-2 md:grid-cols-3">
+                  <fieldset className="finance-form-section grid gap-4 md:grid-cols-3">
                     <legend>Signed bank settlement</legend>
                     {[
                       'issuer',
@@ -472,7 +505,7 @@ function Workspace({
                   </fieldset>
                 )}
               <Field label="Decision reason" value={reason} change={N} />
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {doc.state === 'PENDING' &&
                   canReview &&
                   doc.maker_id !== user &&
@@ -534,58 +567,63 @@ function Workspace({
                   </>
                 )}
               </div>
-            </section>
+            </SectionCard>
           )}
         </>
       )}
       {tab === 'Receipts and refunds' && (
         <>
-          <h2>Unallocated receipts</h2>
-          <Table
-            head={[
-              'Receipt',
-              'Payer',
-              'Currency',
-              'Received',
-              'Unallocated',
-              'Available after reservations',
-            ]}
-            rows={w.receipts
-              .filter(
-                (r) =>
-                  Number(r.unallocated_amount) > 0 || Number(r.available) < 0,
-              )
-              .map((r) => [
-                permissions.includes('receipts:read') ? (
-                  <Link
-                    className="text-primary underline"
-                    to={'/apps/finance/receipts/' + r.id}
-                  >
-                    {r.label}
-                  </Link>
-                ) : (
-                  r.label
-                ),
-                customer(r.customer_id),
-                r.currency,
-                amountLabel(r.amount),
-                amountLabel(r.unallocated_amount),
-                amountLabel(r.available),
-              ])}
-          />
+          <SectionCard title="Unallocated receipts" flush>
+            <Table
+              head={[
+                'Receipt',
+                'Payer',
+                'Currency',
+                'Received',
+                'Unallocated',
+                'Available after reservations',
+              ]}
+              rows={w.receipts
+                .filter(
+                  (r) =>
+                    Number(r.unallocated_amount) > 0 || Number(r.available) < 0,
+                )
+                .map((r) => [
+                  permissions.includes('receipts:read') ? (
+                    <Link
+                      className="font-medium text-primary-700 hover:underline"
+                      to={'/apps/finance/receipts/' + r.id}
+                    >
+                      {r.label}
+                    </Link>
+                  ) : (
+                    r.label
+                  ),
+                  customer(r.customer_id),
+                  r.currency,
+                  amountLabel(r.amount),
+                  amountLabel(r.unallocated_amount),
+                  amountLabel(r.available),
+                ])}
+            />
+          </SectionCard>
           {(permissions.includes('receipts:allocate') ||
             permissions.includes('refunds:request')) && (
-            <CashForm
-              w={w}
-              send={send}
-              busy={busy}
-              canAllocate={permissions.includes('receipts:allocate')}
-              canRefund={permissions.includes('refunds:request')}
-            />
+            <SectionCard title="Allocate or refund cash">
+              <CashForm
+                w={w}
+                send={send}
+                busy={busy}
+                canAllocate={permissions.includes('receipts:allocate')}
+                canRefund={permissions.includes('refunds:request')}
+              />
+            </SectionCard>
           )}
           {!!w.cashExceptions?.length && (
-            <>
-              <h2>Existing refund reservations to reconcile</h2>
+            <SectionCard
+              title="Existing refund reservations to reconcile"
+              flush
+            >
               <Table
                 head={['Receipt', 'Invoice', 'Available after reservations']}
                 rows={w.cashExceptions.map((r) => [
@@ -594,28 +632,29 @@ function Workspace({
                   amountLabel(r.available),
                 ])}
               />
-            </>
+            </SectionCard>
           )}
-          <h2>Refund requests</h2>
-          <Table
-            head={['Refund', 'Customer', 'Currency', 'Amount', 'Status']}
-            rows={w.refunds.map((r) => [
-              permissions.includes('refunds:read') ? (
-                <Link
-                  className="text-primary underline"
-                  to={'/apps/finance/refunds/' + r.id}
-                >
-                  {r.refund_no}
-                </Link>
-              ) : (
-                r.refund_no
-              ),
-              customer(r.customer_id),
-              r.currency_code,
-              amountLabel(r.amount),
-              r.status,
-            ])}
-          />
+          <SectionCard title="Refund requests" flush>
+            <Table
+              head={['Refund', 'Customer', 'Currency', 'Amount', 'Status']}
+              rows={w.refunds.map((r) => [
+                permissions.includes('refunds:read') ? (
+                  <Link
+                    className="font-medium text-primary-700 hover:underline"
+                    to={'/apps/finance/refunds/' + r.id}
+                  >
+                    {r.refund_no}
+                  </Link>
+                ) : (
+                  r.refund_no
+                ),
+                customer(r.customer_id),
+                r.currency_code,
+                amountLabel(r.amount),
+                <StatusBadge key="status" status={r.status} />,
+              ])}
+            />
+          </SectionCard>
         </>
       )}
       {tab === 'Collections' && (
@@ -665,41 +704,53 @@ function Collections({
     />
   );
   return (
-    <section className="space-y-4">
-      <h2>Outstanding invoices to follow up</h2>
-      <Table
-        head={[
-          'Invoice',
-          'Customer',
-          'Due date',
-          'Outstanding',
-          'Collector',
-          'Next follow-up',
-          'Reminder delivery',
-        ]}
-        rows={w.invoices
-          .filter((i) => Number(i.balance_amount) > 0)
-          .map((i) => {
-            const c = w.customers.find((c) => c.id === i.customer_id),
-              latest = w.cases.find((e) => e.invoice_id === i.id);
-            return [
-              i.label,
-              c?.label,
-              i.due_date,
-              i.currency + ' ' + i.balance_amount,
-              w.staff.find((s) => s.id === latest?.owner_id)?.label ??
-                'Unassigned',
-              latest?.follow_up,
-              c?.portal_enabled
-                ? 'Customer portal'
-                : 'No active portal account',
-            ];
-          })}
-      />
+    <section className="space-y-5">
+      <SectionCard title="Outstanding invoices to follow up" flush>
+        <Table
+          head={[
+            'Invoice',
+            'Customer',
+            'Due date',
+            'Outstanding',
+            'Collector',
+            'Next follow-up',
+            'Reminder delivery',
+          ]}
+          rows={w.invoices
+            .filter((i) => Number(i.balance_amount) > 0)
+            .map((i) => {
+              const c = w.customers.find((c) => c.id === i.customer_id),
+                latest = w.cases.find((e) => e.invoice_id === i.id);
+              return [
+                i.label,
+                c?.label,
+                i.due_date,
+                i.currency + ' ' + i.balance_amount,
+                w.staff.find((s) => s.id === latest?.owner_id)?.label ??
+                  'Unassigned',
+                latest?.follow_up,
+                c?.portal_enabled
+                  ? 'Customer portal'
+                  : 'No active portal account',
+              ];
+            })}
+        />
+      </SectionCard>
       {prepare && (
-        <>
+        <SectionCard
+          title="Record collection activity"
+          action={
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => void send('/reminders', {}).catch(() => {})}
+            >
+              Deliver due portal reminders
+            </Button>
+          }
+        >
           <form
-            className="grid gap-3 md:grid-cols-3"
+            className="grid gap-4 md:grid-cols-3"
             onSubmit={async (e) => {
               e.preventDefault();
               try {
@@ -734,40 +785,38 @@ function Collections({
             {field('followUp', 'Next follow-up', undefined, 'date')}
             {v.kind === 'PROMISE' && field('promiseAmount', 'Promised amount')}
             {field('note', 'Collection note')}
-            <Button disabled={busy}>Record activity</Button>
+            <div className="flex justify-end md:col-span-3">
+              <Button disabled={busy}>Record activity</Button>
+            </div>
           </form>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => void send('/reminders', {}).catch(() => {})}
-          >
-            Deliver due portal reminders
-          </Button>
-        </>
+        </SectionCard>
       )}
-      <Table
-        head={[
-          'Invoice',
-          'Action',
-          'Collector',
-          'Follow-up',
-          'Promise',
-          'Note',
-        ]}
-        rows={w.cases.map((c) => [
-          c.invoice_no,
-          c.kind,
-          w.staff.find((s) => s.id === c.owner_id)?.label,
-          c.follow_up,
-          c.promise_amount,
-          c.note,
-        ])}
-      />
-      <h2>Delivered reminders</h2>
-      <Table
-        head={['Invoice', 'Days after due', 'Delivered']}
-        rows={w.reminders.map((r) => [r.invoice_no, r.stage, r.sent_at])}
-      />
+      <SectionCard title="Collection activity" flush>
+        <Table
+          head={[
+            'Invoice',
+            'Action',
+            'Collector',
+            'Follow-up',
+            'Promise',
+            'Note',
+          ]}
+          rows={w.cases.map((c) => [
+            c.invoice_no,
+            c.kind,
+            w.staff.find((s) => s.id === c.owner_id)?.label,
+            c.follow_up,
+            c.promise_amount,
+            c.note,
+          ])}
+        />
+      </SectionCard>
+      <SectionCard title="Delivered reminders" flush>
+        <Table
+          head={['Invoice', 'Days after due', 'Delivered']}
+          rows={w.reminders.map((r) => [r.invoice_no, r.stage, r.sent_at])}
+        />
+      </SectionCard>
     </section>
   );
 }
@@ -792,8 +841,8 @@ function Reports({
     : w.dimensions?.fields;
   const branches = dimensions?.find((d) => d.code === 'BRANCH')?.options ?? [];
   return (
-    <section className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-4">
+    <section className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Field
           label="Customer"
           emptyOptionLabel="All customers"
@@ -893,104 +942,122 @@ function CurrencyReport({
   const r = q.data,
     who = (id: string) => w.customers.find((c) => c.id === id)?.label ?? id;
   return (
-    <section className="space-y-3">
-      {q.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(q.error)}</p>}
+    <section className="space-y-5">
+      {q.error && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(q.error)}
+        </p>
+      )}
       {r && (
         <>
-          <h2>Receivable aging · {currency}</h2>
-          {r.agingTotals && (
-            <ReceivableAgingChart
-              totals={r.agingTotals}
-              currency={currency}
-              date={to}
-            />
-          )}
-          <Table
-            head={[
-              'Customer',
-              'Current',
-              '1–30',
-              '31–60',
-              '61–90',
-              'Over 90',
-              'Undated',
-              'Outstanding',
-              'Unused credit',
-            ]}
-            rows={[
-              ...r.aging,
-              ...(r.agingTotals
-                ? [{ customer: 'Total', ...r.agingTotals }]
-                : []),
-            ].map((a: Info) => [
-              a.customer,
-              a.current,
-              a.days_1_30,
-              a.days_31_60,
-              a.days_61_90,
-              a.over_90,
-              a.undated,
-              a.outstanding,
-              a.available_credit,
-            ])}
-          />
-          <h2>Customer statements</h2>
-          <Table
-            head={['Customer', 'Opening', 'Movement', 'Closing']}
-            rows={r.totals.map((s: Info) => [
-              who(s.customer_id),
-              s.opening,
-              s.movement,
-              s.closing,
-            ])}
-          />
-          <Table
-            head={[
-              'Customer',
-              'Date',
-              'Reference',
-              'Movement',
-              'Net amount',
-              'Running balance',
-            ]}
-            rows={r.lines.map((l: Info) => [
-              who(l.customer_id),
-              l.day,
-              l.reference,
-              label(l.kind),
-              l.net,
-              l.running,
-            ])}
-          />
-          <h2>Company receivables control · {currency}</h2>
-          <p>{r.control.status}</p>
-          {r.control.account && (
+          <SectionCard title={'Receivable aging · ' + currency} flush>
+            {r.agingTotals && (
+              <div className="border-b border-slate-200 p-5">
+                <ReceivableAgingChart
+                  totals={r.agingTotals}
+                  currency={currency}
+                  date={to}
+                />
+              </div>
+            )}
             <Table
               head={[
-                'GL account',
-                'GL in transaction currency',
-                'FX revaluation excluded',
-                'Customer net',
-                'Premium memoranda',
-                'Advance liability',
-                'Difference',
+                'Customer',
+                'Current',
+                '1–30',
+                '31–60',
+                '61–90',
+                'Over 90',
+                'Undated',
+                'Outstanding',
+                'Unused credit',
               ]}
               rows={[
-                [
-                  r.control.account,
-                  amountLabel(r.control.ledger),
-                  amountLabel(r.control.fx_revaluation ?? '—'),
-                  amountLabel(r.control.customer_net),
-                  amountLabel(r.control.premium_memorandum),
-                  amountLabel(r.control.advance_liability),
-                  amountLabel(r.control.difference),
-                ],
-              ]}
+                ...r.aging,
+                ...(r.agingTotals
+                  ? [{ customer: 'Total', ...r.agingTotals }]
+                  : []),
+              ].map((a: Info) => [
+                a.customer,
+                a.current,
+                a.days_1_30,
+                a.days_31_60,
+                a.days_61_90,
+                a.over_90,
+                a.undated,
+                a.outstanding,
+                a.available_credit,
+              ])}
             />
-          )}
+          </SectionCard>
+          <SectionCard title="Customer statements" flush>
+            <Table
+              head={['Customer', 'Opening', 'Movement', 'Closing']}
+              rows={r.totals.map((s: Info) => [
+                who(s.customer_id),
+                s.opening,
+                s.movement,
+                s.closing,
+              ])}
+            />
+            <Table
+              head={[
+                'Customer',
+                'Date',
+                'Reference',
+                'Movement',
+                'Net amount',
+                'Running balance',
+              ]}
+              rows={r.lines.map((l: Info) => [
+                who(l.customer_id),
+                l.day,
+                l.reference,
+                label(l.kind),
+                l.net,
+                l.running,
+              ])}
+            />
+          </SectionCard>
+          <SectionCard
+            title={'Company receivables control · ' + currency}
+            action={<StatusBadge status={r.control.status} />}
+            flush
+          >
+            {r.control.account ? (
+              <Table
+                head={[
+                  'GL account',
+                  'GL in transaction currency',
+                  'FX revaluation excluded',
+                  'Customer net',
+                  'Premium memoranda',
+                  'Advance liability',
+                  'Difference',
+                ]}
+                rows={[
+                  [
+                    r.control.account,
+                    amountLabel(r.control.ledger),
+                    amountLabel(r.control.fx_revaluation ?? '—'),
+                    amountLabel(r.control.customer_net),
+                    amountLabel(r.control.premium_memorandum),
+                    amountLabel(r.control.advance_liability),
+                    amountLabel(r.control.difference),
+                  ],
+                ]}
+              />
+            ) : (
+              <p className="px-5 py-4 text-sm text-slate-600">
+                {r.control.status}
+              </p>
+            )}
+          </SectionCard>
           {r.balanceExceptions.length > 0 && (
-            <>
-              <h2>Balance exceptions as of {r.to ?? to}</h2>
+            <SectionCard
+              title={'Balance exceptions as of ' + (r.to ?? to)}
+              flush
+            >
               <Table
                 head={['Invoice', 'Native', 'Reconstructed']}
                 rows={r.balanceExceptions.map((i: Info) => [
@@ -999,7 +1066,7 @@ function CurrencyReport({
                   i.reconstructed,
                 ])}
               />
-            </>
+            </SectionCard>
           )}
         </>
       )}

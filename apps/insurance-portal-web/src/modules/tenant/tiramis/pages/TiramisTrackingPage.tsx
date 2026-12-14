@@ -42,17 +42,17 @@ export function TiramisTrackingPage() {
     {
       key: 'businessReference',
       header: 'Business Ref',
-      cell: (row) => row.businessReference ?? ' - ',
+      cell: (row) => row.businessReference ?? '—',
     },
     {
       key: 'requestId',
       header: 'Request ID',
-      cell: (row) => row.tiramisRequestId ?? ' - ',
+      cell: (row) => row.tiramisRequestId ?? '—',
     },
     {
       key: 'source',
       header: 'Source',
-      cell: (row) => row.sourceModule ?? ' - ',
+      cell: (row) => row.sourceModule ?? '—',
     },
     {
       key: 'created',
@@ -62,10 +62,9 @@ export function TiramisTrackingPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="TIRAMIS Tracking"
-        description="Inspect tracking records, retry, and sync submissions"
+        title="TIRAMIS tracking"
         action={
           <Button variant="outline" onClick={() => retryAll.mutate()}>
             <RefreshCcw className="mr-2 h-4 w-4" />
@@ -137,11 +136,11 @@ export function TiramisTrackingPage() {
               </div>
               <div>
                 <span className="text-slate-500">Request ID: </span>
-                {detail.data.tiramisRequestId ?? ' - '}
+                {detail.data.tiramisRequestId ?? '—'}
               </div>
               <div>
                 <span className="text-slate-500">Business Ref: </span>
-                {detail.data.businessReference ?? ' - '}
+                {detail.data.businessReference ?? '—'}
               </div>
               <div>
                 <span className="text-slate-500">Retryable: </span>

@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { type ReportRow, FINANCIAL_REPORTS } from '@insurance-max/contracts';
@@ -6,6 +7,15 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input as FormInput } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SectionCard } from '@/components/shared/DetailSections';
 
 export function Select({
   label,
@@ -97,17 +107,16 @@ export function Multiple({
 }) {
   return (
     <fieldset className="finance-form-item grid gap-2">
-      <legend className="text-sm font-medium">{label}</legend>
+      <legend className="text-sm font-semibold">{label}</legend>
       <div className="max-h-36 overflow-y-auto">
         {choices.map((c) => (
           <label key={c.value} className="flex items-center gap-2 text-sm">
-            <input
+            <Checkbox
               className="finance-choice-control"
-              type="checkbox"
               checked={value.includes(c.value)}
-              onChange={(e) =>
+              onCheckedChange={(checked) =>
                 change(
-                  e.target.checked
+                  checked === true
                     ? [...value, c.value]
                     : value.filter((x) => x !== c.value),
                 )
@@ -122,23 +131,41 @@ export function Multiple({
 }
 export function Grid({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="grid min-w-0 items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {children}
     </div>
   );
 }
 export function Panel({
   title,
+  action,
+  flush = false,
   children,
 }: {
   title: string;
+  action?: ReactNode;
+  /** Let a table run to the card edges. */
+  flush?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className="finance-form-surface grid gap-4">
-      <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+    <SectionCard
+      title={title}
+      action={action}
+      flush={flush}
+      className="min-w-0"
+      contentClassName={flush ? undefined : 'grid min-w-0 gap-4'}
+    >
       {children}
-    </section>
+    </SectionCard>
+  );
+}
+/** Right-aligned row of form actions; the primary action goes last. */
+export function Actions({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {children}
+    </div>
   );
 }
 export function Evidence({ data }: { data: unknown }) {
@@ -155,10 +182,10 @@ export function Evidence({ data }: { data: unknown }) {
     );
   if (typeof data === 'object')
     return (
-      <dl className="space-y-1 border-l pl-3">
+      <dl className="space-y-1 border-l border-slate-200 pl-3">
         {Object.entries(data).map(([k, v]) => (
           <div key={k}>
-            <dt className="font-medium">{k}</dt>
+            <dt className="text-xs font-medium text-slate-500">{k}</dt>
             <dd className="break-words">
               <Evidence data={v} />
             </dd>
@@ -183,6 +210,16 @@ const captions: Record<string, string> = {
   reference: 'Reference',
   detail: 'Detail',
 };
+const amountFields = [
+  'amount',
+  'reportingAmount',
+  'opening',
+  'debit',
+  'credit',
+  'movement',
+  'previous',
+  'variance',
+];
 export function Figures({
   section,
   rows,
@@ -208,76 +245,73 @@ export function Figures({
   return (
     <Panel
       title={FINANCIAL_REPORTS.find((r) => r[2] === section)?.[1] ?? section}
+      flush
     >
       {rows.length ? (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  {fields.map((f) => (
-                    <th className="border-b p-2" key={f}>
-                      {captions[f]}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(shown * 50, shown * 50 + 50).map((r, i) => (
-                  <tr key={r.key + '-' + i}>
-                    {fields.map((f) => (
-                      <td
-                        key={f}
-                        className="border-b p-2 align-top tabular-nums"
-                      >
-                        {f === 'label' &&
-                        drill &&
-                        (r.drillLines?.length ||
-                          r.journals?.length ||
-                          r.accounts?.length) ? (
-                          <button
-                            type="button"
-                            className="text-left text-primary underline"
-                            onClick={() =>
-                              drill(
-                                section === 'ledger'
-                                  ? {
-                                      ...r,
-                                      journals: r.reference
-                                        ? [r.reference]
-                                        : [],
-                                    }
-                                  : r,
-                              )
-                            }
-                          >
-                            {r.label}
-                          </button>
-                        ) : [
-                            'amount',
-                            'reportingAmount',
-                            'opening',
-                            'debit',
-                            'credit',
-                            'movement',
-                            'previous',
-                            'variance',
-                          ].includes(f) ? (
-                          formatAmount(String(r[f as keyof ReportRow] ?? '—'))
-                        ) : (
-                          String(r[f as keyof ReportRow] ?? '—')
-                        )}
-                      </td>
-                    ))}
-                  </tr>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {fields.map((f) => (
+                  <TableHead
+                    key={f}
+                    className={amountFields.includes(f) ? 'text-right' : ''}
+                  >
+                    {captions[f]}
+                  </TableHead>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.slice(shown * 50, shown * 50 + 50).map((r, i) => (
+                <TableRow key={r.key + '-' + i}>
+                  {fields.map((f) => (
+                    <TableCell
+                      key={f}
+                      className={
+                        'align-top tabular-nums' +
+                        (amountFields.includes(f)
+                          ? ' whitespace-nowrap text-right'
+                          : '')
+                      }
+                    >
+                      {f === 'label' &&
+                      drill &&
+                      (r.drillLines?.length ||
+                        r.journals?.length ||
+                        r.accounts?.length) ? (
+                        <button
+                          type="button"
+                          className="rounded-sm text-left font-medium text-primary-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                          onClick={() =>
+                            drill(
+                              section === 'ledger'
+                                ? {
+                                    ...r,
+                                    journals: r.reference ? [r.reference] : [],
+                                  }
+                                : r,
+                            )
+                          }
+                        >
+                          {r.label}
+                        </button>
+                      ) : amountFields.includes(f) ? (
+                        formatAmount(String(r[f as keyof ReportRow] ?? '—'))
+                      ) : (
+                        String(r[f as keyof ReportRow] ?? '—')
+                      )}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           {last > 0 && (
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-4 py-2.5 text-[13px] text-slate-600">
               <Button
                 variant="outline"
+                size="sm"
                 disabled={!shown}
                 onClick={() => setPage(shown - 1)}
               >
@@ -286,6 +320,7 @@ export function Figures({
               Page {shown + 1} of {last + 1}
               <Button
                 variant="outline"
+                size="sm"
                 disabled={shown === last}
                 onClick={() => setPage(shown + 1)}
               >
@@ -295,7 +330,9 @@ export function Figures({
           )}
         </>
       ) : (
-        <p>No entries for this period and selection.</p>
+        <p className="px-5 py-8 text-center text-[13px] text-slate-500">
+          No entries for this period and selection.
+        </p>
       )}
     </Panel>
   );

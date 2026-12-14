@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useState, type ReactNode } from 'react';
 import {
   FINANCE_DOCUMENT_TYPES,
@@ -888,18 +889,17 @@ export function SetupFields({
             <legend>Source associations</legend>
             {overview.inventory.sourceMaps.map((m) => (
               <label key={m.id} className="my-2 flex gap-2 text-sm">
-                <input
+                <Checkbox
                   className="finance-choice-control"
-                  type="checkbox"
                   disabled={disabled}
                   checked={
                     Array.isArray(a.sourceMapIds) &&
                     a.sourceMapIds.includes(m.id)
                   }
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     set(
                       'sourceMapIds',
-                      e.target.checked
+                      checked === true
                         ? [
                             ...(Array.isArray(a.sourceMapIds)
                               ? a.sourceMapIds
@@ -937,15 +937,14 @@ export function SetupFields({
               const ids = Array.isArray(a.departmentIds) ? a.departmentIds : [];
               return (
                 <label key={d.id} className="block text-sm">
-                  <input
+                  <Checkbox
                     className="finance-choice-control"
-                    type="checkbox"
                     checked={ids.includes(d.id)}
                     disabled={disabled}
-                    onChange={(e) =>
+                    onCheckedChange={(checked) =>
                       set(
                         'departmentIds',
-                        e.target.checked
+                        checked === true
                           ? [...ids, d.id]
                           : ids.filter((id) => id !== d.id),
                       )

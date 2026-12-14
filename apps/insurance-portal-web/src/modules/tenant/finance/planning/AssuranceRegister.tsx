@@ -1,3 +1,11 @@
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -103,33 +111,33 @@ export function AssuranceRegister({
         )}
         {rows.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
+            <Table className="w-full text-left text-sm">
+              <TableHeader>
+                <TableRow>
                   {['Reference', 'Title', 'Owner', 'Due', 'Status'].map((h) => (
-                    <th key={h}>{h}</th>
+                    <TableHead key={h}>{h}</TableHead>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>
+                  <TableRow key={r.id}>
+                    <TableCell>
                       <Button variant="link" onClick={() => setSelected(r.id)}>
                         {r.reference}
                       </Button>
-                    </td>
-                    <td>{r.title}</td>
-                    <td>
+                    </TableCell>
+                    <TableCell>{r.title}</TableCell>
+                    <TableCell>
                       {people.find((p) => p.value === r.owner_id)?.label ??
                         r.owner_id}
-                    </td>
-                    <td>{r.due}</td>
-                    <td>{r.state}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell>{r.due}</TableCell>
+                    <TableCell>{r.state}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         ) : (
           <p>No cases in this register.</p>

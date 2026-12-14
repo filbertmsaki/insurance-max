@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -8,8 +7,6 @@ import {
   Menu,
   Bell,
   Search,
-  Maximize,
-  Minimize,
   ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -48,7 +45,7 @@ interface HeaderProps {
    * Phone-only (<768px) app-bar title. When set, the header shows it next to
    * the menu button and the page's title strip is expected to be hidden.
    */
-  mobileTitle?: { eyebrow?: string; title: string };
+  mobileTitle?: string;
 }
 
 export function Header({
@@ -68,7 +65,6 @@ export function Header({
     hasPermission,
     authorizationContext,
   } = useAuthStore();
-  const isFullscreen = useFullscreen();
   const queryClient = useQueryClient();
   const isCompanyScoped = user?.scope === 'company';
   const canReadNotifications =
@@ -123,33 +119,26 @@ export function Header({
 
   const userTypeBadgeColor =
     user?.userType === 'OWNER' || user?.userType === 'SUPER_ADMIN'
-      ? 'bg-purple-100 text-purple-700'
-      : 'bg-blue-100 text-blue-700';
+      ? 'bg-primary-50 text-primary-700'
+      : 'bg-info-bg text-info';
 
   return (
-    <header className="sticky top-0 z-20 flex h-[70px] shrink-0 items-center justify-between bg-white pl-3 shadow-[0_1px_2px_rgba(56,65,74,0.15)] sm:pl-4">
+    <header className="sticky top-0 z-20 flex h-15 shrink-0 items-center justify-between border-b border-slate-200 bg-white pl-3 sm:pl-4">
       {/* ── Left: sidebar toggle + search ── */}
       <div className="flex min-w-0 items-center gap-2 sm:gap-4">
         <button
           type="button"
           onClick={onToggleSidebar}
           aria-label="Toggle menu"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          className="flex size-11 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 md:size-9"
         >
-          <Menu className="h-[22px] w-[22px]" />
+          <Menu className="size-5" aria-hidden="true" />
         </button>
 
         {mobileTitle && (
-          <div className="flex min-w-0 flex-col md:hidden">
-            {mobileTitle.eyebrow && (
-              <span className="truncate text-[11px] font-semibold uppercase leading-tight tracking-[0.08em] text-slate-500">
-                {mobileTitle.eyebrow}
-              </span>
-            )}
-            <span className="truncate text-[18px] font-bold leading-tight text-slate-900">
-              {mobileTitle.title}
-            </span>
-          </div>
+          <h1 className="line-clamp-2 min-w-0 break-words text-base font-semibold leading-tight text-slate-900 md:hidden">
+            {mobileTitle}
+          </h1>
         )}
 
         {/* Command palette trigger styled as Velzon's app-search */}
@@ -157,11 +146,11 @@ export function Header({
           <button
             type="button"
             onClick={onOpenCommand}
-            className="hidden h-[38px] w-64 items-center gap-2 rounded-md bg-vz-body px-3 text-left text-[13px] text-slate-500 transition-colors hover:text-slate-700 sm:flex lg:w-72"
+            className="hidden h-[38px] w-64 items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 text-left text-[13px] text-slate-500 transition-colors hover:text-slate-700 sm:flex lg:w-72"
           >
-            <Search className="h-4 w-4 shrink-0" />
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="flex-1 truncate">Search...</span>
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-400">
+            <kbd className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-xs font-semibold text-slate-500">
               ⌘K
             </kbd>
           </button>
@@ -180,7 +169,7 @@ export function Header({
               mobileTitle ? 'hidden' : 'sm:hidden',
             )}
           >
-            <Search className="h-5 w-5" />
+            <Search className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
 
@@ -191,19 +180,6 @@ export function Header({
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          className={cn(headerIconClass, 'hidden md:flex')}
-        >
-          {isFullscreen ? (
-            <Minimize className="h-5 w-5" />
-          ) : (
-            <Maximize className="h-5 w-5" />
-          )}
-        </button>
-
         {canReadNotifications && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -212,7 +188,7 @@ export function Header({
                 aria-label="Notifications"
                 className={cn(headerIconClass, 'relative')}
               >
-                <Bell className="h-[21px] w-[21px]" />
+                <Bell className="h-[21px] w-[21px]" aria-hidden="true" />
                 {mobileTitle &&
                 (notificationsSummaryQuery.data?.count ?? 0) > 0 ? (
                   <span
@@ -224,7 +200,7 @@ export function Header({
                   <span
                     className={cn(
                       mobileTitle && 'max-md:hidden',
-                      'absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-white ring-2 ring-white',
+                      'absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold text-white ring-2 ring-white',
                     )}
                   >
                     {Math.min(notificationsSummaryQuery.data?.count ?? 0, 99)}
@@ -237,17 +213,19 @@ export function Header({
               className="w-80 overflow-hidden p-0"
               sideOffset={14}
             >
-              <div className="flex items-center justify-between bg-blue-600 px-4 py-3.5 text-white">
+              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
                 <div>
-                  <p className="text-[15px] font-semibold">Notifications</p>
-                  <p className="text-[11px] text-white/70">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Notifications
+                  </p>
+                  <p className="text-xs text-slate-500">
                     {notificationsSummaryQuery.data?.count ?? 0} unread
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate(notificationsPath)}
-                  className="rounded bg-white/15 px-2 py-1 text-[11px] font-medium hover:bg-white/25"
+                  className="rounded-md px-2 py-1 text-xs font-semibold text-primary-600 hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                 >
                   View all
                 </button>
@@ -268,21 +246,19 @@ export function Header({
                     className="flex items-start gap-3 py-3"
                   >
                     <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                      <Bell className="h-4 w-4" />
+                      <Bell className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex w-full items-center justify-between gap-3">
                         <span className="truncate text-[13px] font-semibold text-slate-800">
                           {item.title}
                         </span>
-                        <Badge variant="outline" className="text-[10px]">
-                          {item.priority}
-                        </Badge>
+                        <Badge variant="outline">{item.priority}</Badge>
                       </span>
                       <span className="line-clamp-2 text-xs text-slate-500">
                         {item.message}
                       </span>
-                      <span className="text-[10px] uppercase tracking-wide text-slate-400">
+                      <span className="text-xs text-slate-500">
                         {formatDateTime(item.created_at)}
                       </span>
                     </span>
@@ -303,7 +279,7 @@ export function Header({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="ml-1 flex h-full items-center gap-2.5 bg-vz-body px-3 outline-none transition-colors hover:bg-slate-100 sm:px-4"
+              className="ml-1 flex h-full items-center gap-2.5 px-3 outline-none transition-colors hover:bg-slate-50 focus-visible:bg-slate-100 sm:px-4"
             >
               <Avatar className="h-8 w-8">
                 <AvatarFallback className="bg-blue-600 text-xs font-bold text-white">
@@ -314,11 +290,14 @@ export function Header({
                 <span className="max-w-40 truncate text-[13px] font-semibold leading-tight text-slate-800">
                   {displayName}
                 </span>
-                <span className="mt-0.5 text-[11px] capitalize leading-tight text-slate-500">
+                <span className="mt-0.5 text-xs capitalize leading-tight text-slate-500">
                   {user?.userType?.replace(/_/g, ' ').toLowerCase() ?? ''}
                 </span>
               </span>
-              <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 xl:block" />
+              <ChevronDown
+                className="hidden h-3.5 w-3.5 text-slate-400 xl:block"
+                aria-hidden="true"
+              />
             </button>
           </DropdownMenuTrigger>
 
@@ -343,7 +322,7 @@ export function Header({
                 <Badge
                   variant="outline"
                   className={cn(
-                    'px-1.5 py-0.5 text-[10px] font-medium',
+                    'px-1.5 py-0.5 text-xs font-medium',
                     userTypeBadgeColor,
                   )}
                 >
@@ -355,13 +334,19 @@ export function Header({
             <DropdownMenuSeparator />
 
             <DropdownMenuItem onClick={() => navigate(profilePath)}>
-              <User className="mr-2 h-4 w-4 text-slate-500" />
+              <User
+                className="mr-2 h-4 w-4 text-slate-500"
+                aria-hidden="true"
+              />
               My Profile
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => navigate(`${profilePath}?tab=password`)}
             >
-              <KeyRound className="mr-2 h-4 w-4 text-slate-500" />
+              <KeyRound
+                className="mr-2 h-4 w-4 text-slate-500"
+                aria-hidden="true"
+              />
               Change Password
             </DropdownMenuItem>
 
@@ -372,7 +357,7 @@ export function Header({
               disabled={logoutMutation.isPending}
               className="text-red-600 focus:bg-red-50 focus:text-red-600"
             >
-              <LogOut className="mr-2 h-4 w-4" />
+              <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
               {logoutMutation.isPending ? 'Signing out…' : 'Sign out'}
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -383,24 +368,4 @@ export function Header({
 }
 
 const headerIconClass =
-  'flex h-10 w-10 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500';
-
-function toggleFullscreen() {
-  if (document.fullscreenElement) {
-    void document.exitFullscreen();
-  } else {
-    void document.documentElement.requestFullscreen?.();
-  }
-}
-
-function useFullscreen() {
-  const [isFullscreen, setIsFullscreen] = useState(
-    () => typeof document !== 'undefined' && !!document.fullscreenElement,
-  );
-  useEffect(() => {
-    const handler = () => setIsFullscreen(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', handler);
-    return () => document.removeEventListener('fullscreenchange', handler);
-  }, []);
-  return isFullscreen;
-}
+  'flex size-11 items-center justify-center rounded-full text-slate-600 md:size-10 transition-colors hover:bg-slate-100 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500';

@@ -447,20 +447,22 @@ function ShortcutGrid({
       </CardHeader>
       <CardContent className="pt-5 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {actions.map((action) => (
-          <Card
+          <section
             key={action.key}
-            className="rounded-lg border-slate-200 shadow-none"
+            className="space-y-3 border-t border-slate-200 py-3"
           >
-            <CardHeader className="space-y-2">
+            <div className="space-y-2">
               <div className="flex items-start justify-between gap-3">
-                <CardTitle>{action.title}</CardTitle>
+                <h3 className="text-[15px] font-semibold text-slate-900">
+                  {action.title}
+                </h3>
                 {action.badge ? (
                   <Badge variant="outline">{action.badge}</Badge>
                 ) : null}
               </div>
               <p className="text-sm text-slate-600">{action.description}</p>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
+            </div>
+            <div className="flex flex-wrap gap-2">
               {action.to ? (
                 <Button
                   variant="outline"
@@ -476,8 +478,8 @@ function ShortcutGrid({
                   Open dashboard tab
                 </Button>
               ) : null}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         ))}
       </CardContent>
     </Card>
@@ -485,16 +487,12 @@ function ShortcutGrid({
 }
 
 function DashboardActionHeader({
-  greetingName,
-  organizationName,
   dateRange,
   generatedAt,
   filterMenu,
   onRefresh,
   isRefreshing,
 }: {
-  greetingName: string;
-  organizationName: string;
   dateRange: string;
   generatedAt?: string;
   filterMenu: ReactNode;
@@ -502,16 +500,10 @@ function DashboardActionHeader({
   isRefreshing: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div className="min-w-0">
-        <p className="text-[15px] font-semibold text-slate-800">
-          Welcome back, {greetingName}!
-        </p>
-        <p className="mt-1 text-xs text-slate-500">
-          Track {organizationName} production, policies, finance, TIRAMIS, and
-          work queues.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
+    <PageHeader
+      title="Dashboard"
+      meta={
+        <span className="flex flex-wrap gap-x-3 gap-y-1">
           <Badge variant="outline" className="gap-1.5 bg-white">
             <CalendarDays className="h-3.5 w-3.5" />
             {dateRange}
@@ -520,22 +512,24 @@ function DashboardActionHeader({
             <RefreshCw className="h-3.5 w-3.5" />
             {formatTimestamp(generatedAt)}
           </Badge>
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {filterMenu}
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2 bg-white"
-          onClick={onRefresh}
-          disabled={isRefreshing}
-        >
-          <RefreshCw className="h-4 w-4" />
-          Refresh
-        </Button>
-      </div>
-    </div>
+        </span>
+      }
+      action={
+        <>
+          {filterMenu}
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 bg-white"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+          >
+            <RefreshCw className="h-4 w-4" />
+            Refresh
+          </Button>
+        </>
+      }
+    />
   );
 }
 
@@ -581,9 +575,7 @@ function DashboardFilterMenu({
         </div>
         <div className="space-y-4 p-4">
           <div className="space-y-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-              Date range
-            </p>
+            <p className="text-xs font-medium text-slate-500">Date range</p>
             <Select
               value={datePreset}
               onValueChange={(value) =>
@@ -606,9 +598,7 @@ function DashboardFilterMenu({
           {datePreset === 'custom' ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  From
-                </p>
+                <p className="text-xs font-medium text-slate-500">From</p>
                 <Input
                   type="date"
                   aria-label="From"
@@ -620,9 +610,7 @@ function DashboardFilterMenu({
                 />
               </div>
               <div className="space-y-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  To
-                </p>
+                <p className="text-xs font-medium text-slate-500">To</p>
                 <Input
                   type="date"
                   aria-label="To"
@@ -643,15 +631,13 @@ function DashboardFilterMenu({
 
           <div className="grid gap-3 rounded-md border border-slate-200/70 bg-slate-50 p-3">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Period
-              </span>
+              <span className="text-xs font-medium text-slate-500">Period</span>
               <span className="text-right text-sm font-semibold text-slate-800">
                 {formatDateRange(appliedRange)}
               </span>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              <span className="text-xs font-medium text-slate-500">
                 Company
               </span>
               <Badge variant="outline" className="bg-white">
@@ -659,7 +645,7 @@ function DashboardFilterMenu({
               </Badge>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              <span className="text-xs font-medium text-slate-500">
                 Branch scope
               </span>
               <Badge variant="outline" className="bg-white">
@@ -668,7 +654,7 @@ function DashboardFilterMenu({
             </div>
             {assignedBranchCount > 0 ? (
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                <span className="text-xs font-medium text-slate-500">
                   Assigned branches
                 </span>
                 <span className="text-sm font-semibold text-slate-800">
@@ -712,7 +698,7 @@ function ProgressRing({ value }: { value: number }) {
           strokeWidth="5"
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-white">
+      <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-white">
         {formatPercentage(clamped, {
           ...numberFormatSettings,
           percentage_decimal_places: 0,
@@ -736,7 +722,7 @@ function OperationalTargetCard({
   const numberFormatSettings = useActiveNumberFormatSettings();
 
   return (
-    <Card className="relative overflow-hidden border-none bg-gradient-to-br from-vz-primary via-violet-500 to-vz-secondary p-5 text-white shadow-sm">
+    <Card className="relative overflow-hidden border-none bg-gradient-to-br from-vz-primary via-primary-500 to-vz-secondary p-5 text-white shadow-sm">
       <div className="absolute inset-y-0 right-0 w-1/2 bg-[radial-gradient(circle_at_center,rgba(255,255,255,.22),transparent_58%)]" />
       <div className="relative z-10 flex h-full min-h-32 items-center justify-between gap-4">
         <div className="min-w-0">
@@ -1902,7 +1888,6 @@ function PlatformDashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Platform operations"
         title={`${greetingFor()}, ${greetingName}!`}
         description="Here's what's happening across the platform today."
       />
@@ -1952,7 +1937,6 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const { tab: routeTabParam } = useParams<{ tab?: string }>();
   const { user, authorizationContext, hasPermission } = useAuthStore();
-  const greetingName = useGreetingName();
   const isPlatformAccount = user?.scope === 'platform';
   const isNormalCompanyUser = isStandardCompanyUser(user);
   const canViewExecutive =
@@ -2078,10 +2062,6 @@ export function DashboardPage() {
       ? overviewQuery.data?.generated_at
       : (sectionQuery.data as DashboardSectionResponse | undefined)
           ?.generated_at;
-  const organizationName =
-    capabilities?.organization.company_name ??
-    user?.companyName ??
-    'your workspace';
   const companyType = capabilities?.organization.company_type ?? 'COMPANY';
   const scopeLabel = currentContext?.scope.own_records_only
     ? 'Own records'
@@ -2230,145 +2210,131 @@ export function DashboardPage() {
   }
 
   return (
-    <div className="-m-4 min-h-[calc(100vh-4rem)] bg-[#f3f3f9] p-4 sm:-m-6 sm:p-6">
-      <div className="mx-auto max-w-[1800px] space-y-4">
-        <DashboardActionHeader
-          greetingName={greetingName}
-          organizationName={organizationName}
-          dateRange={formatDateRange(appliedRange)}
-          generatedAt={generatedAt ?? overviewQuery.data?.generated_at}
-          filterMenu={
-            <DashboardFilterMenu
-              datePreset={datePreset}
-              appliedRange={appliedRange}
-              customRange={customRange}
-              customRangeError={customRangeError}
-              companyType={companyType}
-              scopeLabel={scopeLabel}
-              assignedBranchCount={assignedBranchCount}
-              onDatePresetChange={handleDatePresetChange}
-              onCustomRangeChange={handleCustomRangeChange}
-            />
-          }
-          onRefresh={refreshDashboard}
-          isRefreshing={isDashboardRefreshing}
-        />
-
-        {!canViewExecutive && isNormalCompanyUser ? null : !canViewExecutive ? (
-          <Alert className="bg-white">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Executive dashboard access is restricted</AlertTitle>
-            <AlertDescription>
-              This account does not currently have `dashboard:overview` or
-              `dashboards:executive:read`. The operational dashboard below still
-              respects your allowed sections and data scope.
-            </AlertDescription>
-          </Alert>
-        ) : executiveWidgets.length ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {executiveWidgets.map((widget) => (
-              <DashboardCard
-                key={widget.code}
-                icon={ShieldCheck}
-                tone="primary"
-                title={widget.name ?? widget.code}
-                value={
-                  widget.status === 'AVAILABLE'
-                    ? formatWidgetValue(
-                        widget.data?.value,
-                        widget.data?.unit,
-                        numberFormatSettings,
-                        widget.data?.currencyCode,
-                      )
-                    : widget.status === 'NO_DATA'
-                      ? 'No data'
-                      : 'Unavailable'
-                }
-                loading={executiveQuery.isLoading}
-                description={`Freshness ${widget.freshness?.status ?? widget.status}`}
-                status={
-                  <Badge variant="outline">
-                    {widget.freshness?.status ?? widget.status}
-                  </Badge>
-                }
-              />
-            ))}
-          </div>
-        ) : null}
-
-        <Card className="overflow-hidden border-none shadow-sm">
-          <CardContent className="p-0">
-            <Tabs
-              value={resolvedActiveTab}
-              onValueChange={(value) =>
-                navigate(getDashboardPath(value as DashboardSectionId))
-              }
-            >
-              <div className="overflow-x-auto border-b border-slate-200/70 px-3">
-                <TabsList className="min-w-max border-b-0 bg-transparent">
-                  {availableTabs.map((tab) => (
-                    <TabsTrigger key={tab.id} value={tab.id}>
-                      {tab.label}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </div>
-
-              <div className="p-4 sm:p-5">
-                {capabilities && availableTabs.length === 0 && (
-                  <Alert>
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Dashboard access is restricted</AlertTitle>
-                    <AlertDescription>
-                      Contact your administrator to request dashboard access.
-                    </AlertDescription>
-                  </Alert>
-                )}
-                {capabilities?.sections.overview && (
-                  <TabsContent value="overview" className="mt-0">
-                    <OverviewContent
-                      data={overviewQuery.data}
-                      isLoading={overviewQuery.isLoading}
-                      error={overviewQuery.error}
-                    />
-                  </TabsContent>
-                )}
-
-                {availableTabs
-                  .filter((tab) => tab.id !== 'overview')
-                  .map((tab) => (
-                    <TabsContent key={tab.id} value={tab.id} className="mt-0">
-                      <SectionContent
-                        tab={tab.id}
-                        data={
-                          resolvedActiveTab === tab.id
-                            ? sectionQuery.data
-                            : undefined
-                        }
-                        isLoading={
-                          resolvedActiveTab === tab.id && sectionQuery.isLoading
-                        }
-                        error={
-                          resolvedActiveTab === tab.id
-                            ? sectionQuery.error
-                            : null
-                        }
-                      />
-                    </TabsContent>
-                  ))}
-              </div>
-            </Tabs>
-          </CardContent>
-        </Card>
-
-        {!isNormalCompanyUser ? (
-          <ShortcutGrid
-            title="Operational shortcuts"
-            actions={tenantActions}
-            onOpenTab={(tab) => navigate(getDashboardPath(tab))}
+    <div className="space-y-5">
+      <DashboardActionHeader
+        dateRange={formatDateRange(appliedRange)}
+        generatedAt={generatedAt ?? overviewQuery.data?.generated_at}
+        filterMenu={
+          <DashboardFilterMenu
+            datePreset={datePreset}
+            appliedRange={appliedRange}
+            customRange={customRange}
+            customRangeError={customRangeError}
+            companyType={companyType}
+            scopeLabel={scopeLabel}
+            assignedBranchCount={assignedBranchCount}
+            onDatePresetChange={handleDatePresetChange}
+            onCustomRangeChange={handleCustomRangeChange}
           />
-        ) : null}
-      </div>
+        }
+        onRefresh={refreshDashboard}
+        isRefreshing={isDashboardRefreshing}
+      />
+
+      {!canViewExecutive && isNormalCompanyUser ? null : !canViewExecutive ? (
+        <Alert className="bg-white">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Executive dashboard access is restricted</AlertTitle>
+          <AlertDescription>
+            Contact your administrator to request access to executive metrics.
+          </AlertDescription>
+        </Alert>
+      ) : executiveWidgets.length ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {executiveWidgets.map((widget) => (
+            <DashboardCard
+              key={widget.code}
+              icon={ShieldCheck}
+              tone="primary"
+              title={widget.name ?? widget.code}
+              value={
+                widget.status === 'AVAILABLE'
+                  ? formatWidgetValue(
+                      widget.data?.value,
+                      widget.data?.unit,
+                      numberFormatSettings,
+                      widget.data?.currencyCode,
+                    )
+                  : widget.status === 'NO_DATA'
+                    ? 'No data'
+                    : 'Unavailable'
+              }
+              loading={executiveQuery.isLoading}
+              description={`Freshness ${widget.freshness?.status ?? widget.status}`}
+              status={
+                <Badge variant="outline">
+                  {widget.freshness?.status ?? widget.status}
+                </Badge>
+              }
+            />
+          ))}
+        </div>
+      ) : null}
+
+      <Tabs
+        value={resolvedActiveTab}
+        onValueChange={(value) =>
+          navigate(getDashboardPath(value as DashboardSectionId))
+        }
+      >
+        <div className="overflow-x-auto border-b border-slate-200/70 px-3">
+          <TabsList className="min-w-max border-b-0 bg-transparent">
+            {availableTabs.map((tab) => (
+              <TabsTrigger key={tab.id} value={tab.id}>
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {capabilities && availableTabs.length === 0 && (
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Dashboard access is restricted</AlertTitle>
+              <AlertDescription>
+                Contact your administrator to request dashboard access.
+              </AlertDescription>
+            </Alert>
+          )}
+          {capabilities?.sections.overview && (
+            <TabsContent value="overview" className="mt-0">
+              <OverviewContent
+                data={overviewQuery.data}
+                isLoading={overviewQuery.isLoading}
+                error={overviewQuery.error}
+              />
+            </TabsContent>
+          )}
+
+          {availableTabs
+            .filter((tab) => tab.id !== 'overview')
+            .map((tab) => (
+              <TabsContent key={tab.id} value={tab.id} className="mt-0">
+                <SectionContent
+                  tab={tab.id}
+                  data={
+                    resolvedActiveTab === tab.id ? sectionQuery.data : undefined
+                  }
+                  isLoading={
+                    resolvedActiveTab === tab.id && sectionQuery.isLoading
+                  }
+                  error={
+                    resolvedActiveTab === tab.id ? sectionQuery.error : null
+                  }
+                />
+              </TabsContent>
+            ))}
+        </div>
+      </Tabs>
+
+      {!isNormalCompanyUser ? (
+        <ShortcutGrid
+          title="Operational shortcuts"
+          actions={tenantActions}
+          onOpenTab={(tab) => navigate(getDashboardPath(tab))}
+        />
+      ) : null}
     </div>
   );
 }

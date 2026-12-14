@@ -9,12 +9,13 @@ import {
   useServerTable,
   type Column,
 } from '@/components/data-table';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  StatusBadge,
+  type StatusTone,
+} from '@/components/shared/StatusBadge';
 import {
   formatDateTime,
   safeInternalLink,
-  statusTone,
 } from '@/modules/tenant/engagement/utils';
 
 import {
@@ -28,15 +29,33 @@ type NotificationFilterKey = (typeof NOTIFICATION_FILTER_KEYS)[number];
 
 const READ_OPTIONS = [{ label: 'Unread only', value: 'true' }];
 
+function severityTone(severity: string | null | undefined): StatusTone {
+  switch ((severity ?? '').toUpperCase()) {
+    case 'CRITICAL':
+    case 'ERROR':
+    case 'HIGH':
+      return 'danger';
+    case 'WARNING':
+    case 'MEDIUM':
+      return 'warning';
+    case 'SUCCESS':
+      return 'success';
+    case 'INFO':
+      return 'info';
+    default:
+      return 'muted';
+  }
+}
+
 const columns: Column<PortalNotificationRecord>[] = [
   {
     key: 'title',
     header: 'Notification',
     sortable: true,
     cell: (notification) => (
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         <div className="font-medium text-slate-900">{notification.title}</div>
-        <div className="text-sm text-slate-600">{notification.message}</div>
+        <div className="text-[13px] text-slate-600">{notification.message}</div>
       </div>
     ),
   },
@@ -45,22 +64,21 @@ const columns: Column<PortalNotificationRecord>[] = [
     header: 'Severity',
     sortable: true,
     cell: (notification) => (
-      <Badge variant="outline" className={statusTone(notification.severity)}>
-        {notification.severity}
-      </Badge>
+      <StatusBadge
+        status={notification.severity}
+        tone={severityTone(notification.severity)}
+      />
     ),
   },
   {
     key: 'read_at',
     header: 'Status',
-    cell: (notification) => {
-      const state = notification.read_at ? 'READ' : 'UNREAD';
-      return (
-        <Badge variant="outline" className={statusTone(state)}>
-          {state}
-        </Badge>
-      );
-    },
+    cell: (notification) =>
+      notification.read_at ? (
+        <StatusBadge status="READ" tone="muted" />
+      ) : (
+        <StatusBadge status="UNREAD" tone="info" />
+      ),
   },
   {
     key: 'created_at',
@@ -99,51 +117,40 @@ export function PortalNotificationsPage({
   });
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Customer portal"
-        title="Notifications"
-        description="Portal alerts tied to the current customer or intermediary account."
-      />
+    <div className="space-y-5">
+      <PageHeader title="Notifications" />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Notification inbox</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search notifications…"
-            filters={tableFilters(state.filters, [
-              {
-                key: 'unread_only',
-                label: 'Read state',
-                options: READ_OPTIONS,
-              },
-            ])}
-            rowActions={[
-              {
-                label: 'Mark read',
-                icon: CheckCheck,
-                hidden: (notification) => Boolean(notification.read_at),
-                onClick: (notification) => readMutation.mutate(notification.id),
-              },
-              {
-                label: 'Open',
-                icon: ExternalLink,
-                hidden: (notification) =>
-                  !safeInternalLink(notification.action_url),
-                onClick: (notification) => {
-                  const link = safeInternalLink(notification.action_url);
-                  if (link) navigate(link);
-                },
-              },
-            ]}
-            emptyMessage="No notifications. New alerts will appear here when portal activity requires attention."
-          />
-        </CardContent>
-      </Card>
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search notifications…"
+        filters={tableFilters(state.filters, [
+          {
+            key: 'unread_only',
+            label: 'Read state',
+            options: READ_OPTIONS,
+          },
+        ])}
+        rowActions={[
+          {
+            label: 'Mark read',
+            icon: CheckCheck,
+            hidden: (notification) => Boolean(notification.read_at),
+            onClick: (notification) => readMutation.mutate(notification.id),
+          },
+          {
+            label: 'Open',
+            icon: ExternalLink,
+            hidden: (notification) =>
+              !safeInternalLink(notification.action_url),
+            onClick: (notification) => {
+              const link = safeInternalLink(notification.action_url);
+              if (link) navigate(link);
+            },
+          },
+        ]}
+        emptyMessage="No notifications."
+      />
     </div>
   );
 }

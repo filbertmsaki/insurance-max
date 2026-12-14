@@ -45,14 +45,10 @@ import {
  * Both layouts render from the same `RecordSummary`.
  */
 
-const FONT = {
-  fontFamily: "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif",
-};
-
 const PILL: Record<SummaryTone, string> = {
-  success: 'bg-[#E3F4EC] text-[#146C43]',
-  progress: 'bg-[#FDEFD9] text-[#8A4B08]',
-  danger: 'bg-[#FDE8E8] text-[#B42318]',
+  success: 'bg-success-bg text-success',
+  progress: 'bg-warning-bg text-warning',
+  danger: 'bg-danger-bg text-danger',
   muted: 'bg-slate-100 text-slate-700',
 };
 
@@ -69,7 +65,7 @@ export function SummaryPill({
     <span
       className={cn(
         'inline-flex shrink-0 items-center whitespace-nowrap rounded-full font-semibold',
-        size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px]',
+        size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-[12px]',
         PILL[tone],
       )}
     >
@@ -153,11 +149,11 @@ function CopyButton({
       }
       title={copied ? 'Copied' : `Copy ${what.toLowerCase()}`}
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C]',
+        'flex shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600',
         size === 'cell' ? 'h-7 w-7' : '-mr-2.5 h-11 w-11 rounded-lg',
         copied
-          ? 'bg-[#E3F4EC] text-[#127A55]'
-          : 'text-slate-500 hover:bg-slate-100 hover:text-[#3B4A8C]',
+          ? 'bg-success-bg text-success'
+          : 'text-slate-500 hover:bg-slate-100 hover:text-primary-600',
       )}
     >
       {copied ? (
@@ -185,7 +181,7 @@ function ErrorBox({
   const [expanded, setExpanded] = useState(false);
   const long = message.length > (lines === 2 ? 90 : 120);
   return (
-    <div className="rounded-xl bg-[#FEF3F2] p-3 text-[13px] text-[#B42318]">
+    <div className="rounded-lg bg-danger-bg p-3 text-[13px] text-danger">
       <p
         className={cn(
           'whitespace-pre-wrap [overflow-wrap:anywhere]',
@@ -220,7 +216,7 @@ function FailedVehiclesDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-[calc(100%-2rem)] overflow-y-auto rounded-2xl sm:max-w-lg">
+      <DialogContent className="max-h-[85vh] max-w-[calc(100%-2rem)] overflow-y-auto rounded-lg sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Failed vehicles</DialogTitle>
         </DialogHeader>
@@ -250,8 +246,8 @@ function RetryButton({
       disabled={retry.pending}
       onClick={retry.onClick}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#3B4A8C] bg-white font-semibold text-[#3B4A8C] hover:bg-[#3B4A8C]/5 disabled:opacity-60',
-        compact ? 'h-8 px-3 text-[13px]' : 'h-11 w-full rounded-xl text-[14px]',
+        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-primary-600 bg-white font-semibold text-primary-600 hover:bg-primary-600/5 disabled:opacity-60',
+        compact ? 'h-8 px-3 text-[13px]' : 'h-11 w-full rounded-lg text-[14px]',
       )}
     >
       <RefreshCcw className="h-3.5 w-3.5" aria-hidden />
@@ -270,7 +266,7 @@ function Notice({
   return (
     <div
       className={cn(
-        'flex items-center justify-between gap-3 rounded-xl px-3 py-2',
+        'flex items-center justify-between gap-3 rounded-lg px-3 py-2',
         PILL[notice.tone],
       )}
     >
@@ -281,7 +277,7 @@ function Notice({
           disabled={notice.action.pending}
           onClick={notice.action.onClick}
           className={cn(
-            'shrink-0 rounded-lg bg-[#3B4A8C] px-3 font-semibold text-white disabled:opacity-60',
+            'shrink-0 rounded-lg bg-primary-600 px-3 font-semibold text-white disabled:opacity-60',
             compact ? 'h-8 text-[13px]' : 'h-11 text-[14px]',
           )}
         >
@@ -304,7 +300,7 @@ function FailureNote({
   return (
     <div
       role="alert"
-      className="flex flex-col gap-2 rounded-xl bg-[#FEF3F2] p-3 text-[13px] text-[#B42318] sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-2 rounded-lg bg-danger-bg p-3 text-[13px] text-danger sm:flex-row sm:items-center sm:justify-between"
     >
       <p className="[overflow-wrap:anywhere]">
         <span className="font-semibold">{failure.label} failed.</span>{' '}
@@ -364,7 +360,7 @@ function CellLink({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[12px] font-semibold text-[#3B4A8C] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C]"
+      className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[12px] font-semibold text-primary-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
     >
       {children}
       <ChevronRight className="h-3.5 w-3.5" aria-hidden />
@@ -392,7 +388,7 @@ function CopyValue({
         <Link
           to={href}
           title={value}
-          className="min-w-0 truncate text-[#3B4A8C] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C]"
+          className="min-w-0 truncate text-primary-600 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
         >
           {value}
         </Link>
@@ -459,7 +455,7 @@ function DesktopHeader({
       <div className="col-span-2 flex min-w-0 items-center gap-2 bg-white px-3.5 py-2.5">
         <div
           role="alert"
-          className="min-w-0 flex-1 rounded-lg bg-[#FEF3F2] px-3 py-1.5 text-[#B42318]"
+          className="min-w-0 flex-1 rounded-lg bg-danger-bg px-3 py-1.5 text-danger"
         >
           <p className="text-[12px] font-semibold">
             {fleet
@@ -543,15 +539,13 @@ function DesktopHeader({
               type="button"
               onClick={onBack}
               aria-label={`Back to ${s.entity === 'policy' ? 'policies' : 'quotations'}`}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E6E8EF] bg-white text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden />
             </button>
           )}
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-600">
-              {s.breadcrumb}
-            </p>
+            <p className="text-xs font-medium text-slate-500">{s.breadcrumb}</p>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
               <h1 className="text-[20px] font-bold leading-tight [overflow-wrap:anywhere]">
                 {s.number}
@@ -572,10 +566,10 @@ function DesktopHeader({
 
       <section
         aria-label={`${s.entity === 'policy' ? 'Policy' : 'Quotation'} summary`}
-        className="overflow-hidden rounded-xl border border-[#E6E8EF] bg-white"
+        className="overflow-hidden rounded-lg border border-slate-200 bg-white"
       >
         {(s.failure || s.notice) && (
-          <div className="space-y-2 border-b border-[#E6E8EF] px-3.5 py-2.5">
+          <div className="space-y-2 border-b border-slate-200 px-3.5 py-2.5">
             {s.failure && (
               <FailureNote failure={s.failure} retry={retry} compact />
             )}
@@ -583,7 +577,7 @@ function DesktopHeader({
           </div>
         )}
         {/* 1px gaps over the border colour draw the dividers in both grids. */}
-        <dl className="grid grid-cols-[1fr_1fr_1.4fr] gap-px bg-[#E6E8EF] lg:grid-cols-[1fr_1.3fr_1.5fr_0.8fr_1.15fr_1.15fr]">
+        <dl className="grid grid-cols-[1fr_1fr_1.4fr] gap-px bg-slate-200 lg:grid-cols-[1fr_1.3fr_1.5fr_0.8fr_1.15fr_1.15fr]">
           <Cell label="Total premium">
             <span
               className="whitespace-nowrap text-[16px] font-bold tabular-nums"
@@ -611,7 +605,7 @@ function DesktopHeader({
                   <span className="whitespace-nowrap">{period[1]}</span>
                 </span>
                 {s.period.note && (
-                  <span className="text-[11px] font-medium text-slate-600">
+                  <span className="text-xs font-medium text-slate-600">
                     {s.period.note}
                   </span>
                 )}
@@ -633,7 +627,7 @@ function DesktopHeader({
           {tail}
         </dl>
         {(s.footer.length > 0 || s.payment?.note) && (
-          <p className="border-t border-[#E6E8EF] px-3.5 py-[7px] text-[12px] text-slate-600">
+          <p className="border-t border-slate-200 px-3.5 py-[7px] text-[12px] text-slate-600">
             {s.footer.map((fact, index) => (
               <span key={fact.label}>
                 {index > 0 && <span aria-hidden> · </span>}
@@ -707,7 +701,7 @@ function MobileTira({
       <button
         type="button"
         onClick={onClick}
-        className="-mr-1 flex min-h-11 shrink-0 items-center gap-0.5 px-1 text-[13px] font-semibold text-[#3B4A8C]"
+        className="-mr-1 flex min-h-11 shrink-0 items-center gap-0.5 px-1 text-[13px] font-semibold text-primary-600"
       >
         {label}
         <ChevronRight className="h-4 w-4" aria-hidden />
@@ -760,7 +754,7 @@ function MobileTira({
         <div className="space-y-2 pb-1">
           {fleet ? (
             <div className="flex min-h-10 items-center justify-between gap-2 text-[13px]">
-              <span className="font-semibold text-[#B42318]">
+              <span className="font-semibold text-danger">
                 {fleet.failed.length} of {fleet.total} failed
               </span>
               {fleet.failed.length > 0 &&
@@ -818,12 +812,12 @@ function MobileHeader({
             <button
               type="button"
               aria-label={`${entityLabel} actions`}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700 active:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C]"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700 active:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
             >
               <MoreHorizontal className="h-5 w-5" aria-hidden />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64 shadow-lg">
+          <DropdownMenuContent align="end" className="w-64">
             {menuItems.map((item, index) => (
               <div key={`${item.label}-${index}`}>
                 {item.separatorBefore && index > 0 && <DropdownMenuSeparator />}
@@ -865,7 +859,7 @@ function MobileHeader({
 
       <section
         aria-label={`${entityLabel} summary`}
-        className="rounded-2xl border border-[#E6E8EF] bg-white p-[14px]"
+        className="rounded-lg border border-slate-200 bg-white p-[14px]"
       >
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 truncate text-[15px] font-semibold">
@@ -889,7 +883,7 @@ function MobileHeader({
           )}
         </div>
 
-        <dl className="mt-3 divide-y divide-[#E6E8EF] border-t border-[#E6E8EF]">
+        <dl className="mt-3 divide-y divide-slate-200 border-t border-slate-200">
           {/* Quotations lead with their policy; policies with their period. */}
           {s.entity === 'quotation' ? (
             <>
@@ -913,7 +907,7 @@ function MobileHeader({
                   s.reference.href ? (
                     <Link
                       to={s.reference.href}
-                      className="text-[#3B4A8C] underline-offset-2 hover:underline"
+                      className="text-primary-600 underline-offset-2 hover:underline"
                     >
                       {s.reference.value}
                     </Link>
@@ -959,7 +953,7 @@ function MobileHeader({
                   s.reference.href ? (
                     <Link
                       to={s.reference.href}
-                      className="text-[#3B4A8C] underline-offset-2 hover:underline"
+                      className="text-primary-600 underline-offset-2 hover:underline"
                     >
                       {s.reference.value}
                     </Link>
@@ -1017,7 +1011,7 @@ function MobileHeader({
 /** Quotation / policy summary header for every screen size. */
 export function RecordSummaryHeader(props: RecordSummaryHeaderProps) {
   return (
-    <div style={FONT} className="text-slate-900">
+    <div className="text-slate-900">
       <div className="hidden md:block">
         <DesktopHeader
           summary={props.summary}

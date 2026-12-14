@@ -8,6 +8,8 @@ import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
+import { NativeSelect } from '@/components/ui/native-select';
 import {
   Dialog,
   DialogContent,
@@ -31,6 +33,7 @@ import {
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { taxesApi, type TaxRecord } from './api';
@@ -83,13 +86,14 @@ const columns: Column<TaxRecord>[] = [
     key: 'is_default',
     header: 'Default',
     sortable: true,
-    cell: (t) => (t.is_default ? 'Default' : '-'),
+    cell: (t) =>
+      t.is_default ? <Badge variant="outline">Default</Badge> : '—',
   },
   {
     key: 'is_active',
     header: 'Status',
     sortable: true,
-    cell: (t) => (t.is_active ? 'Active' : 'Inactive'),
+    cell: (t) => <StatusBadge status={t.is_active ? 'active' : 'inactive'} />,
   },
 ];
 const defaults: Values = {
@@ -179,14 +183,14 @@ export function TaxesPage() {
     setOpen(true);
   };
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Taxes"
-        description="Manage the taxes officers can select on a quotation. Each selected tax is calculated on the premium after discounts."
+        description="Taxes officers can select on a quotation. Each selected tax is calculated on the premium after discounts."
         action={
           hasPermission('product-distribution:create') ? (
             <Button onClick={() => edit(null)}>
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Add tax
             </Button>
           ) : undefined
@@ -222,14 +226,14 @@ export function TaxesPage() {
           if (!save.isPending) setOpen(value);
         }}
       >
-        <DialogContent>
+        <DialogContent side="right" size="lg">
           <DialogHeader>
             <DialogTitle>{editing ? 'Edit tax' : 'Add tax'}</DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form
               onSubmit={form.handleSubmit((values) => save.mutate(values))}
-              className="space-y-4"
+              className="grid gap-4 sm:grid-cols-2"
             >
               <FormField
                 control={form.control}
@@ -294,7 +298,7 @@ export function TaxesPage() {
                   <FormItem>
                     <FormLabel>Component category</FormLabel>
                     <FormControl>
-                      <select {...field} className="w-full rounded border p-2">
+                      <NativeSelect {...field}>
                         {[
                           'TAX',
                           'LEVY',
@@ -309,7 +313,7 @@ export function TaxesPage() {
                             {v.replaceAll('_', ' ')}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -346,7 +350,7 @@ export function TaxesPage() {
                 control={form.control}
                 name="is_active"
                 render={({ field }) => (
-                  <FormItem className="flex items-center gap-3">
+                  <FormItem className="flex items-center gap-3 space-y-0">
                     <FormLabel>Active</FormLabel>
                     <FormControl>
                       <Switch
@@ -362,7 +366,7 @@ export function TaxesPage() {
                 control={form.control}
                 name="is_default"
                 render={({ field }) => (
-                  <FormItem className="flex items-center gap-3">
+                  <FormItem className="flex items-center gap-3 space-y-0">
                     <FormLabel>Default tax</FormLabel>
                     <FormControl>
                       <Switch
@@ -375,12 +379,12 @@ export function TaxesPage() {
                 )}
               />
               {editing && (
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-slate-500 sm:col-span-2">
                   Changes apply when a premium is recalculated. Saved quotations
                   keep their existing tax amounts.
                 </p>
               )}
-              <DialogFooter>
+              <DialogFooter className="sm:col-span-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -402,7 +406,7 @@ export function TaxesPage() {
         onOpenChange={(value) => {
           if (!value) setDeleting(null);
         }}
-        title="Delete tax"
+        title="Delete tax?"
         description={`Remove ${deleting?.tax_code} from available taxes? Existing quotations retain their saved amounts. The code remains reserved.`}
         confirmLabel="Delete"
         loading={remove.isPending}

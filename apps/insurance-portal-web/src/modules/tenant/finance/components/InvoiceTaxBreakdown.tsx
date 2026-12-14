@@ -1,101 +1,139 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { ReactNode } from 'react';
+import Decimal from 'decimal.js';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { formatMoney } from '../components';
 import type { FinanceInvoice } from '../types';
-import Decimal from 'decimal.js';
 import { invoiceTaxBreakdown } from '../utils/invoice-tax-breakdown';
+
+function Amounts({
+  rows,
+}: {
+  rows: Array<{ label: string; value: ReactNode; strong?: boolean }>;
+}) {
+  return (
+    <dl className="grid gap-x-6 gap-y-2 text-sm sm:max-w-md sm:grid-cols-[1fr_auto]">
+      {rows.map((row) => (
+        <div key={row.label} className="contents">
+          <dt className="text-slate-600">{row.label}</dt>
+          <dd
+            className={
+              row.strong
+                ? 'font-semibold tabular-nums text-slate-900 sm:text-right'
+                : 'tabular-nums text-slate-900 sm:text-right'
+            }
+          >
+            {row.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function InvoiceTaxBreakdown({ invoice }: { invoice: FinanceInvoice }) {
   const b = invoiceTaxBreakdown(invoice),
     currency = invoice.currency ?? invoice.currency_code ?? '';
   if (!['QUOTATION', 'ENDORSEMENT'].includes(invoice.source_type ?? ''))
     return null;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Premium and tax breakdown</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {!b ? (
-          <p role="alert" className="text-amber-800">
+    <SectionCard title="Premium and tax breakdown" contentClassName="space-y-4">
+      {!b ? (
+        <Alert variant="warning">
+          <AlertDescription>
             Tax breakdown requires reconciliation with the original pricing. A
             zero in the old invoice tax column does not establish a tax
             exemption. New issue, posting and payment instructions are blocked
             until the evidence is resolved.
-          </p>
-        ) : (
-          <>
-            <dl className="grid grid-cols-2 gap-2">
-              <dt>Premium before discount</dt>
-              <dd>{formatMoney(b.gross, currency)}</dd>
-              <dt>Discount</dt>
-              <dd>{formatMoney(b.discount, currency)}</dd>
-              <dt>Net premium</dt>
-              <dd>{formatMoney(b.net, currency)}</dd>
-            </dl>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm my-4">
-                <thead>
-                  <tr>
-                    <th className="text-left">Component</th>
-                    <th>Category</th>
-                    <th>Basis</th>
-                    <th>Rate</th>
-                    <th>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {b.lines.flatMap((l) =>
-                    l.charges.map((c) => (
-                      <tr key={`${l.key}:${c.code}`}>
-                        <td>
-                          {c.name} ({c.code})
-                          {l.direction
-                            ? ` — ${l.direction === 'SOURCE' ? 'Original reversal' : 'Revised premium'}`
-                            : ''}
-                          {c.exempt
-                            ? ` — Exempt: ${c.exemptionReference ?? ''}`
-                            : ''}
-                        </td>
-                        <td>{c.category}</td>
-                        <td className="text-right">
-                          {formatMoney(c.baseAmount, currency)}
-                        </td>
-                        <td className="text-right">
-                          {new Decimal(c.rate)
-                            .mul(100)
-                            .toFixed(8)
-                            .replace(/\.?0+$/, '')}
-                          %
-                        </td>
-                        <td className="text-right">
-                          {formatMoney(c.amount, currency)}
-                        </td>
-                      </tr>
-                    )),
-                  )}
-                </tbody>
-              </table>
-            </div>
-            {b.rounding && new Decimal(b.rounding).isZero() === false ? (
-              <p>
-                Pricing rounding adjustment included in net premium:{' '}
-                {formatMoney(b.rounding, currency)}
-              </p>
-            ) : null}
-            <dl className="grid grid-cols-2 gap-2">
-              <dt>Taxes</dt>
-              <dd>{formatMoney(b.tax, currency)}</dd>
-              <dt>Levies / stamp duty</dt>
-              <dd>{formatMoney(b.levies, currency)}</dd>
-              <dt>Fees</dt>
-              <dd>{formatMoney(b.fees, currency)}</dd>
-              <dt>Total payable</dt>
-              <dd className="font-semibold">
-                {formatMoney(b.total, currency)}
-              </dd>
-            </dl>
-          </>
-        )}
-      </CardContent>
-    </Card>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <>
+          <Amounts
+            rows={[
+              {
+                label: 'Premium before discount',
+                value: formatMoney(b.gross, currency),
+              },
+              { label: 'Discount', value: formatMoney(b.discount, currency) },
+              { label: 'Net premium', value: formatMoney(b.net, currency) },
+            ]}
+          />
+          <div className="overflow-hidden rounded-md border border-slate-200">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Component</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead className="text-right">Basis</TableHead>
+                  <TableHead className="text-right">Rate</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {b.lines.flatMap((l) =>
+                  l.charges.map((c) => (
+                    <TableRow key={`${l.key}:${c.code}`}>
+                      <TableCell>
+                        {c.name} ({c.code})
+                        {l.direction
+                          ? ` — ${l.direction === 'SOURCE' ? 'Original reversal' : 'Revised premium'}`
+                          : ''}
+                        {c.exempt
+                          ? ` — Exempt: ${c.exemptionReference ?? ''}`
+                          : ''}
+                      </TableCell>
+                      <TableCell>{c.category}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatMoney(c.baseAmount, currency)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {new Decimal(c.rate)
+                          .mul(100)
+                          .toFixed(8)
+                          .replace(/\.?0+$/, '')}
+                        %
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatMoney(c.amount, currency)}
+                      </TableCell>
+                    </TableRow>
+                  )),
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          {b.rounding && new Decimal(b.rounding).isZero() === false ? (
+            <p className="text-sm text-slate-600">
+              Pricing rounding adjustment included in net premium:{' '}
+              {formatMoney(b.rounding, currency)}
+            </p>
+          ) : null}
+          <Amounts
+            rows={[
+              { label: 'Taxes', value: formatMoney(b.tax, currency) },
+              {
+                label: 'Levies / stamp duty',
+                value: formatMoney(b.levies, currency),
+              },
+              { label: 'Fees', value: formatMoney(b.fees, currency) },
+              {
+                label: 'Total payable',
+                value: formatMoney(b.total, currency),
+                strong: true,
+              },
+            ]}
+          />
+        </>
+      )}
+    </SectionCard>
   );
 }

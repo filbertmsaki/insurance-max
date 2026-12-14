@@ -1,6 +1,6 @@
+import { TiramisMonitoringNav } from '../components/TiramisMonitoringNav';
 import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { SectionCard } from '@/components/shared/DetailSections';
 import { DashboardCard } from '@/components/shared/DashboardCard';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, type Column } from '@/components/data-table';
@@ -23,19 +23,19 @@ export function TiramisDashboardPage() {
     {
       key: 'ref',
       header: 'Business Ref',
-      cell: (row) => row.businessReference ?? ' - ',
+      cell: (row) => row.businessReference ?? '—',
     },
     {
       key: 'request',
       header: 'Request ID',
       defaultVisible: false,
-      cell: (row) => row.tiramisRequestId ?? ' - ',
+      cell: (row) => row.tiramisRequestId ?? '—',
     },
     {
       key: 'type',
       header: 'Type',
       defaultVisible: false,
-      cell: (row) => row.requestType ?? ' - ',
+      cell: (row) => row.requestType ?? '—',
     },
     {
       key: 'created',
@@ -43,125 +43,86 @@ export function TiramisDashboardPage() {
       defaultVisible: false,
       cell: (row) => formatDateTime(row.createdAt),
     },
-    {
-      key: 'actions',
-      header: 'Action',
-      cell: (row) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate(`/apps/tiramis/submissions/${row.id}`)}
-        >
-          Open
-        </Button>
-      ),
-    },
   ];
 
   const total = data?.total ?? data?.pagination?.total ?? 0;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="TIRAMIS Dashboard"
-        description="Monitor submissions, status distribution, and recent activity"
-        action={
-          <Button
-            variant="outline"
-            onClick={() => navigate('/apps/tiramis/health')}
-          >
-            Health
-          </Button>
-        }
-      />
+    <div className="space-y-5">
+      <PageHeader title="TIRAMIS dashboard" />
+      <TiramisMonitoringNav />
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <DashboardCard
-          title="Total"
-          value={total}
-          description="Tracked submissions"
-        />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <DashboardCard title="Total" value={total} />
         <DashboardCard
           title="Success Rate"
           value={(data?.summary?.successRate ?? 0) + '%'}
-          description="Successful processing rate"
         />
         <DashboardCard
           title="Final Success"
           value={data?.summary?.finalSuccess ?? 0}
-          description="Completed submissions"
         />
-        <DashboardCard
-          title="Failed"
-          value={data?.summary?.failed ?? 0}
-          description="Requires attention"
-        />
+        <DashboardCard title="Failed" value={data?.summary?.failed ?? 0} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">By Status</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {(data?.byStatus ?? []).slice(0, 8).map((item) => (
-              <div
-                key={item.status}
-                className="flex items-center justify-between text-sm"
-              >
-                <span>{item.status}</span>
-                <span className="font-medium">{item.count}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">By Request Type</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {(data?.byRequestType ?? []).slice(0, 8).map((item) => (
-              <div
-                key={item.requestType}
-                className="flex items-center justify-between text-sm"
-              >
-                <span>{item.requestType}</span>
-                <span className="font-medium">{item.count}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">By Source Module</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {(data?.bySourceModule ?? []).slice(0, 8).map((item) => (
-              <div
-                key={item.sourceModule}
-                className="flex items-center justify-between text-sm"
-              >
-                <span>{item.sourceModule}</span>
-                <span className="font-medium">{item.count}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <SectionCard
+          title="By status"
+          contentClassName="divide-y divide-slate-200"
+        >
+          {(data?.byStatus ?? []).slice(0, 8).map((item) => (
+            <div
+              key={item.status}
+              className="flex items-center justify-between gap-2 py-2 text-sm"
+            >
+              <TiramisStatusBadge status={item.status ?? 'UNKNOWN'} />
+              <span className="font-medium">{item.count}</span>
+            </div>
+          ))}
+        </SectionCard>
+        <SectionCard
+          title="By request type"
+          contentClassName="divide-y divide-slate-200"
+        >
+          {(data?.byRequestType ?? []).slice(0, 8).map((item) => (
+            <div
+              key={item.requestType}
+              className="flex items-center justify-between text-sm"
+            >
+              <span>{item.requestType}</span>
+              <span className="font-medium">{item.count}</span>
+            </div>
+          ))}
+        </SectionCard>
+        <SectionCard
+          title="By source module"
+          contentClassName="divide-y divide-slate-200"
+        >
+          {(data?.bySourceModule ?? []).slice(0, 8).map((item) => (
+            <div
+              key={item.sourceModule}
+              className="flex items-center justify-between text-sm"
+            >
+              <span>{item.sourceModule}</span>
+              <span className="font-medium">{item.count}</span>
+            </div>
+          ))}
+        </SectionCard>
       </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Recent Submissions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search business reference or request ID"
-            emptyMessage="No submissions yet"
-          />
-        </CardContent>
-      </Card>
+      <DataTable
+        title="Recent submissions"
+        {...tableProps}
+        columns={columns}
+        rowActions={[
+          {
+            label: 'Open',
+            onClick: (row) => navigate('/apps/tiramis/submissions/' + row.id),
+          },
+        ]}
+        searchPlaceholder="Search business reference or request ID"
+        emptyMessage="No submissions yet"
+      />
     </div>
   );
 }

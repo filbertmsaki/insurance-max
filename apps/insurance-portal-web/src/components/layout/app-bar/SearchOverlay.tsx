@@ -297,7 +297,7 @@ export function SearchOverlay({
           <div className="min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
             {financeLinks.length > 0 && (
               <section aria-label="Finance pages and tasks" className="py-2">
-                <h2 className="px-4 py-1 text-xs font-semibold uppercase text-slate-500">
+                <h2 className="px-4 py-1 text-xs font-semibold text-slate-500">
                   Finance pages and tasks
                 </h2>
                 <ul>
@@ -324,7 +324,7 @@ export function SearchOverlay({
               recent.length ? (
                 <section aria-label="Recent searches" className="py-2">
                   <div className="flex items-center justify-between px-4 py-1">
-                    <h2 className="text-[11px] font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
+                    <h2 className="text-xs font-semibold text-[var(--color-text-muted)]">
                       Recent
                     </h2>
                     <button
@@ -377,7 +377,7 @@ export function SearchOverlay({
                   aria-label={group.label}
                   className="py-2"
                 >
-                  <h2 className="px-4 py-1 text-[11px] font-semibold tracking-wide text-[var(--color-text-muted)] uppercase">
+                  <h2 className="px-4 py-1 text-xs font-semibold text-[var(--color-text-muted)]">
                     {group.label}
                   </h2>
                   <ul>

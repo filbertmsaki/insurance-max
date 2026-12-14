@@ -48,8 +48,10 @@ export const DatePicker = React.forwardRef<HTMLInputElement, DatePickerProps>(
     }, [value]);
     const validate = (parsed: string | undefined) => {
       if (parsed === undefined) return 'Enter a valid date in DD/MM/YY format.';
-      if (parsed && typeof min === 'string' && parsed < min) return `Enter a date on or after ${formatControlDate(min)}.`;
-      if (parsed && typeof max === 'string' && parsed > max) return `Enter a date on or before ${formatControlDate(max)}.`;
+      if (parsed && typeof min === 'string' && parsed < min)
+        return `Enter a date on or after ${formatControlDate(min)}.`;
+      if (parsed && typeof max === 'string' && parsed > max)
+        return `Enter a date on or before ${formatControlDate(max)}.`;
       return '';
     };
     const commit = (input: HTMLInputElement) => {

@@ -56,6 +56,7 @@ export interface DataTableProps<T> {
   emptyMessage?: string;
   noResultsMessage?: string;
   caption?: string;
+  title?: string;
   error?: ReactNode;
   onRetry?: () => void;
   showColumnVisibility?: boolean;

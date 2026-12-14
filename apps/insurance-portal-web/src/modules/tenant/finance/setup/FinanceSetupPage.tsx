@@ -2045,7 +2045,7 @@ function BookSetup({
               />
               <div className="finance-wizard-main">
                 <WizardStepHeader
-                  eyebrow={`Step ${selectedIndex + 1} of ${overview.steps.length}${stageTitle ? ` · ${stageTitle}` : ''}`}
+                  progress={`Step ${selectedIndex + 1} of ${overview.steps.length}${stageTitle ? ` · ${stageTitle}` : ''}`}
                   title={selected.title}
                   description={
                     stepGuidance[selected.id] ??

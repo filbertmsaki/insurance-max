@@ -98,7 +98,7 @@ export function SectionCard({
       className={cn(
         'min-w-0 scroll-mt-4',
         defaults.card
-          ? 'rounded-xl border border-[#E6E8EF] bg-white px-4 py-3 sm:px-5'
+          ? 'rounded-lg border border-slate-200 bg-white px-4 py-3 sm:px-5'
           : defaults.group
             ? 'border-t border-slate-100 py-4 first:border-t-0'
             : 'border-b border-slate-200 px-4 py-5 last:border-b-0 sm:px-6',
@@ -261,7 +261,7 @@ export function KeyValueGrid({
           type="button"
           aria-pressed={showEmpty}
           onClick={() => setShowEmpty(!showEmpty)}
-          className="mt-2 min-h-11 text-[13px] font-medium text-[#3B4A8C] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C] sm:min-h-8"
+          className="mt-2 min-h-11 text-[13px] font-medium text-primary-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 sm:min-h-8"
         >
           {showEmpty
             ? 'Hide empty fields'

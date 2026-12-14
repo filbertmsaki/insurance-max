@@ -192,7 +192,6 @@ export function PlatformIntelligencePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Platform"
         title="Platform Intelligence"
         description="Review company health, cross-tenant benchmarks, anomaly findings, and forecast execution from platform-governed analytics."
         action={

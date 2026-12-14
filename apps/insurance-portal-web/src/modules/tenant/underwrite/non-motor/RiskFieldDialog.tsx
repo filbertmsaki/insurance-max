@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -170,15 +169,11 @@ export function RiskFieldDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent side="right" size="lg">
         <DialogHeader>
           <DialogTitle>
             {field ? 'Edit risk field' : 'Add risk field'}
           </DialogTitle>
-          <DialogDescription>
-            Shown on the Risk Details step of the Non-Motor wizard for this
-            product.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -332,7 +327,7 @@ export function RiskFieldDialog({
               onChange={(event) => setSortOrder(event.target.value)}
             />
           </div>
-          <div className="flex items-end gap-6 pb-2">
+          <div className="flex flex-wrap items-end gap-6 pb-2">
             <label className="flex items-center gap-2 text-sm">
               <Switch checked={isRequired} onCheckedChange={setIsRequired} />
               Required

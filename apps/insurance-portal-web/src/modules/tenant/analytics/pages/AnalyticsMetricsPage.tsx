@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AlertCircle, BarChart3, Filter, Sigma } from 'lucide-react';
 
+import { EmptyState } from '@/components/shared/ContentStates';
+import { DashboardCard } from '@/components/shared/DashboardCard';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { humanizeStatus } from '@/components/shared/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -23,7 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Switch } from '@/components/ui/switch';
 import {
   formatMoney,
   formatNumber,
@@ -164,24 +167,19 @@ export function AnalyticsMetricsPage() {
     queryMutation.mutate(payload);
   }
 
+  const values = latestCompareResult?.primary.values ?? [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Analytics"
-        title="Analytics Metrics"
-        description="Use the governed metric catalogue for exploration, comparison, and freshness-aware review."
+        title="Analytics metrics"
+        description="Explore and compare metrics from the governed metric catalogue."
       />
 
-      <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
-        <Card className="rounded-xl border-slate-200 shadow-sm">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Filter className="h-4 w-4 text-blue-600" />
-              Metric Explorer
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
+      <div className="grid gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
+        <SectionCard title="Metric explorer" className="self-start">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label htmlFor="metric-code">Metric</Label>
               <Select
                 value={form.metricCode}
@@ -199,174 +197,116 @@ export function AnalyticsMetricsPage() {
                 </SelectContent>
               </Select>
             </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="metric-period-type">Period</Label>
-                <Select
-                  value={form.periodType}
-                  onValueChange={(value) => updateField('periodType', value)}
-                >
-                  <SelectTrigger id="metric-period-type">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[
-                      'DAY',
-                      'WEEK',
-                      'MONTH',
-                      'QUARTER',
-                      'YEAR',
-                      'ROLLING_30_DAYS',
-                      'ROLLING_12_MONTHS',
-                    ].map((period) => (
-                      <SelectItem key={period} value={period}>
-                        {period}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="metric-branch">Branch scope</Label>
-                <Input
-                  id="metric-branch"
-                  placeholder="Optional branch UUID"
-                  value={form.branchId}
-                  onChange={(event) =>
-                    updateField('branchId', event.target.value)
-                  }
-                />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="metric-period-type">Period</Label>
+              <Select
+                value={form.periodType}
+                onValueChange={(value) => updateField('periodType', value)}
+              >
+                <SelectTrigger id="metric-period-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[
+                    'DAY',
+                    'WEEK',
+                    'MONTH',
+                    'QUARTER',
+                    'YEAR',
+                    'ROLLING_30_DAYS',
+                    'ROLLING_12_MONTHS',
+                  ].map((period) => (
+                    <SelectItem key={period} value={period}>
+                      {humanizeStatus(period)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="metric-period-start">Period start</Label>
-                <Input
-                  id="metric-period-start"
-                  type="date"
-                  value={form.periodStart}
-                  onChange={(event) =>
-                    updateField('periodStart', event.target.value)
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="metric-period-end">Period end</Label>
-                <Input
-                  id="metric-period-end"
-                  type="date"
-                  value={form.periodEnd}
-                  onChange={(event) =>
-                    updateField('periodEnd', event.target.value)
-                  }
-                />
-              </div>
+            <FormField id="metric-branch" label="Branch scope">
+              <Input
+                placeholder="Optional branch UUID"
+                value={form.branchId}
+                onChange={(event) => updateField('branchId', event.target.value)}
+              />
+            </FormField>
+            <FormField id="metric-period-start" label="Period start">
+              <Input
+                type="date"
+                value={form.periodStart}
+                onChange={(event) => updateField('periodStart', event.target.value)}
+              />
+            </FormField>
+            <FormField id="metric-period-end" label="Period end">
+              <Input
+                type="date"
+                value={form.periodEnd}
+                onChange={(event) => updateField('periodEnd', event.target.value)}
+              />
+            </FormField>
+            <FormField id="dimension-key" label="Dimension key">
+              <Input
+                placeholder="branch_id"
+                value={form.dimensionKey}
+                onChange={(event) => updateField('dimensionKey', event.target.value)}
+              />
+            </FormField>
+            <FormField id="dimension-value" label="Dimension value">
+              <Input
+                placeholder="Dimension value"
+                value={form.dimensionValue}
+                onChange={(event) => updateField('dimensionValue', event.target.value)}
+              />
+            </FormField>
+            <label className="flex items-center justify-between gap-4 border-t border-slate-200 pt-4 text-sm font-medium text-slate-900 sm:col-span-2">
+              Compare prior period
+              <Switch
+                checked={form.compareEnabled}
+                onCheckedChange={(checked) =>
+                  updateField('compareEnabled', checked === true)
+                }
+              />
+            </label>
+            {form.compareEnabled && (
+              <>
+            <FormField id="compare-period-start" label="Compare start">
+              <Input
+                type="date"
+                value={form.comparePeriodStart}
+                onChange={(event) => updateField('comparePeriodStart', event.target.value)}
+              />
+            </FormField>
+            <FormField id="compare-period-end" label="Compare end">
+              <Input
+                type="date"
+                value={form.comparePeriodEnd}
+                onChange={(event) => updateField('comparePeriodEnd', event.target.value)}
+              />
+            </FormField>
+              </>
+            )}
+            <div className="flex justify-end sm:col-span-2">
+              <Button
+                className="max-sm:w-full"
+                onClick={handleRun}
+                disabled={!form.metricCode || isBusy}
+              >
+                {isBusy ? 'Running query...' : 'Run metric query'}
+              </Button>
             </div>
+          </div>
+        </SectionCard>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="dimension-key">Dimension key</Label>
-                <Input
-                  id="dimension-key"
-                  placeholder="branch_id"
-                  value={form.dimensionKey}
-                  onChange={(event) =>
-                    updateField('dimensionKey', event.target.value)
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="dimension-value">Dimension value</Label>
-                <Input
-                  id="dimension-value"
-                  placeholder="Dimension value"
-                  value={form.dimensionValue}
-                  onChange={(event) =>
-                    updateField('dimensionValue', event.target.value)
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="space-y-3 rounded-lg border border-slate-200 p-4">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">
-                    Compare prior period
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Keep forecasts separate from actuals and compare periods
-                    explicitly.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant={form.compareEnabled ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() =>
-                    updateField('compareEnabled', !form.compareEnabled)
-                  }
-                >
-                  {form.compareEnabled ? 'Enabled' : 'Disabled'}
-                </Button>
-              </div>
-              {form.compareEnabled && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="compare-period-start">Compare start</Label>
-                    <Input
-                      id="compare-period-start"
-                      type="date"
-                      value={form.comparePeriodStart}
-                      onChange={(event) =>
-                        updateField('comparePeriodStart', event.target.value)
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="compare-period-end">Compare end</Label>
-                    <Input
-                      id="compare-period-end"
-                      type="date"
-                      value={form.comparePeriodEnd}
-                      onChange={(event) =>
-                        updateField('comparePeriodEnd', event.target.value)
-                      }
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <Button
-              className="w-full"
-              onClick={handleRun}
-              disabled={!form.metricCode || isBusy}
-            >
-              {isBusy ? 'Running query...' : 'Run metric query'}
-            </Button>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-5">
           {selectedDefinition ? (
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Sigma className="h-4 w-4 text-blue-600" />
-                  Metric Contract
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap gap-2">
+            <SectionCard
+              title={selectedDefinition.name}
+              action={
+                <div className="flex flex-wrap gap-1.5">
                   <Badge variant="secondary">
                     {selectedDefinition.category}
                   </Badge>
-                  <Badge variant="outline">
-                    {selectedDefinition.valueType}
-                  </Badge>
+                  <Badge variant="outline">{selectedDefinition.valueType}</Badge>
                   <Badge variant="outline">
                     v{selectedDefinition.formulaVersion}
                   </Badge>
@@ -374,113 +314,69 @@ export function AnalyticsMetricsPage() {
                     {selectedDefinition.aggregationType}
                   </Badge>
                 </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-slate-900">
-                    {selectedDefinition.name}
-                  </p>
+              }
+            >
+              <div className="space-y-4">
+                {selectedDefinition.description ? (
                   <p className="text-sm text-slate-600">
                     {selectedDefinition.description}
                   </p>
-                </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-                  <p className="font-medium text-slate-900">Formula</p>
-                  <p className="mt-1">
-                    {selectedDefinition.formulaDescription}
-                  </p>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                      Supported periods
-                    </p>
-                    <p className="mt-2 text-sm text-slate-700">
-                      {selectedDefinition.supportedPeriods.join(', ')}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                      Supported dimensions
-                    </p>
-                    <p className="mt-2 text-sm text-slate-700">
-                      {selectedDefinition.supportedDimensions.length > 0
-                        ? selectedDefinition.supportedDimensions.join(', ')
-                        : 'None'}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <Alert className="border-dashed">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Select a metric</AlertTitle>
-              <AlertDescription>
-                The explorer builds from the registered metric catalogue, so the
-                same metric contract is reused by dashboards and reporting.
-              </AlertDescription>
-            </Alert>
-          )}
+                ) : null}
+                <KeyValueGrid
+                  items={[
+                    {
+                      label: 'Formula',
+                      value: selectedDefinition.formulaDescription,
+                    },
+                    {
+                      label: 'Supported periods',
+                      value: selectedDefinition.supportedPeriods.join(', '),
+                    },
+                    {
+                      label: 'Supported dimensions',
+                      value:
+                        selectedDefinition.supportedDimensions.length > 0
+                          ? selectedDefinition.supportedDimensions.join(', ')
+                          : 'None',
+                    },
+                  ]}
+                />
+              </div>
+            </SectionCard>
+          ) : null}
 
-          <div className="grid gap-4 md:grid-cols-3">
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Current value</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-semibold text-slate-950">
-                  {formatMetricValue(
-                    currentValue?.value ?? null,
-                    currentValue?.currencyCode,
-                  )}
-                </p>
-                <p className="mt-2 text-xs text-slate-500">
-                  Freshness: {currentValue?.freshness ?? 'Not queried'}
-                </p>
-              </CardContent>
-            </Card>
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Comparison value</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-semibold text-slate-950">
-                  {formatMetricValue(
-                    comparisonValue?.value ?? null,
-                    comparisonValue?.currencyCode,
-                  )}
-                </p>
-                <p className="mt-2 text-xs text-slate-500">
-                  Forecasts and actuals remain separated by value kind.
-                </p>
-              </CardContent>
-            </Card>
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Delta</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-3xl font-semibold text-slate-950">
-                  {formatMetricValue(compareMutation.data?.delta ?? null)}
-                </p>
-                <p className="mt-2 text-xs text-slate-500">
-                  Applied filters stay server-scoped for company and branch
-                  context.
-                </p>
-              </CardContent>
-            </Card>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <DashboardCard
+              title="Current value"
+              value={formatMetricValue(
+                currentValue?.value ?? null,
+                currentValue?.currencyCode,
+              )}
+              description={`Freshness: ${currentValue?.freshness ?? 'Not queried'}`}
+            />
+            <DashboardCard
+              title="Comparison value"
+              value={formatMetricValue(
+                comparisonValue?.value ?? null,
+                comparisonValue?.currencyCode,
+              )}
+            />
+            <DashboardCard
+              title="Delta"
+              value={formatMetricValue(compareMutation.data?.delta ?? null)}
+            />
           </div>
 
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <BarChart3 className="h-4 w-4 text-blue-600" />
-                Metric Values
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+          <SectionCard title="Metric values" flush>
+            {values.length === 0 ? (
+              <EmptyState
+                title="No values yet"
+                description="Run a metric query to view values, freshness and formula version."
+              />
+            ) : (
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="hover:bg-transparent">
                     <TableHead>Period</TableHead>
                     <TableHead>Value</TableHead>
                     <TableHead>Freshness</TableHead>
@@ -489,12 +385,12 @@ export function AnalyticsMetricsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(latestCompareResult?.primary.values ?? []).map((value) => (
+                  {values.map((value) => (
                     <TableRow key={`${value.metricCode}-${value.periodStart}`}>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         {value.periodStart} to {value.periodEnd}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="tabular-nums">
                         {formatMetricValue(value.value, value.currencyCode)}
                       </TableCell>
                       <TableCell>
@@ -511,21 +407,10 @@ export function AnalyticsMetricsPage() {
                       <TableCell>v{value.formulaVersion}</TableCell>
                     </TableRow>
                   ))}
-                  {(latestCompareResult?.primary.values ?? []).length === 0 && (
-                    <TableRow>
-                      <TableCell
-                        colSpan={5}
-                        className="text-center text-slate-500"
-                      >
-                        Run a metric query to view server-scoped values,
-                        freshness, and formula version.
-                      </TableCell>
-                    </TableRow>
-                  )}
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+            )}
+          </SectionCard>
         </div>
       </div>
     </div>

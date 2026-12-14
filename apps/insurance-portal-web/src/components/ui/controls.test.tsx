@@ -9,16 +9,34 @@ import { LinkButton } from './button-group';
 
 describe('shared controls', () => {
   it('connects a required field to its error', () => {
-    render(<FormField id="customer" label="Customer" required error="Choose a customer"><Input /></FormField>);
+    render(
+      <FormField
+        id="customer"
+        label="Customer"
+        required
+        error="Choose a customer"
+      >
+        <Input />
+      </FormField>,
+    );
     const input = screen.getByRole('textbox', { name: /customer/i });
     expect(input.getAttribute('aria-required')).toBe('true');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('aria-describedby')).toBe('customer-description');
-    expect(screen.getByText('Choose a customer').id).toBe('customer-description');
+    expect(screen.getByText('Choose a customer').id).toBe(
+      'customer-description',
+    );
   });
   it('clears a populated search using its accessible action', () => {
     const clear = vi.fn();
-    render(<SearchInput aria-label="Search customers" value="Jane" onChange={() => {}} onClear={clear} />);
+    render(
+      <SearchInput
+        aria-label="Search customers"
+        value="Jane"
+        onChange={() => {}}
+        onClear={clear}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(clear).toHaveBeenCalledOnce();
   });
@@ -38,7 +56,11 @@ describe('shared controls', () => {
   });
   it('does not navigate or invoke a disabled link action', () => {
     const click = vi.fn();
-    render(<LinkButton href="/example" disabled onClick={click}>Open</LinkButton>);
+    render(
+      <LinkButton href="/example" disabled onClick={click}>
+        Open
+      </LinkButton>,
+    );
     const link = screen.getByRole('link', { name: 'Open' });
     fireEvent.click(link);
     expect(link.hasAttribute('href')).toBe(false);
@@ -47,7 +69,13 @@ describe('shared controls', () => {
   });
   it('prevents a disabled slotted link from invoking its handler', () => {
     const click = vi.fn();
-    render(<Button asChild disabled><a href="/example" onClick={click}>Open</a></Button>);
+    render(
+      <Button asChild disabled>
+        <a href="/example" onClick={click}>
+          Open
+        </a>
+      </Button>,
+    );
     const link = screen.getByText('Open');
     fireEvent.click(link);
     expect(link.hasAttribute('href')).toBe(false);

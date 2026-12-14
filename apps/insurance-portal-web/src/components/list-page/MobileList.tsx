@@ -10,8 +10,8 @@ import { coverHint, formatDate, formatRange, toIsoDate } from './format';
 import type { Attention, MobileRowView } from './types';
 
 const BAR: Record<Exclude<Attention, null>, string> = {
-  danger: 'before:bg-[#B42318]',
-  warning: 'before:bg-[#8A4B08]',
+  danger: 'before:bg-danger',
+  warning: 'before:bg-warning',
 };
 
 function MobileRow({
@@ -38,7 +38,7 @@ function MobileRow({
     <li
       className={cn(
         'relative min-h-[88px] px-4 py-3',
-        selected && 'bg-[#F7F8FC]',
+        selected && 'bg-slate-50',
         attention &&
           cn(
             "before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:content-['']",
@@ -52,19 +52,19 @@ function MobileRow({
           to={href}
           onClick={onOpen}
           aria-label={view.ariaLabel}
-          className="min-w-0 truncate text-[15px] font-bold text-[#1B1F2E] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[#3B4A8C] focus-visible:after:ring-inset"
+          className="min-w-0 truncate text-[15px] font-bold text-slate-900 after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary-600 focus-visible:after:ring-inset"
         >
           {view.title}
         </Link>
         {view.kind ? <TypeBadge kind={view.kind} /> : null}
         {view.amount ? (
-          <span className="ml-auto shrink-0 pl-2 text-[15px] font-bold tabular-nums text-[#1B1F2E]">
+          <span className="ml-auto shrink-0 pl-2 text-[15px] font-bold tabular-nums text-slate-900">
             {view.amount}
           </span>
         ) : null}
         <ChevronRight
           className={cn(
-            'h-4 w-4 shrink-0 text-[#5B6275]',
+            'h-4 w-4 shrink-0 text-slate-600',
             !view.amount && 'ml-auto',
           )}
           aria-hidden
@@ -72,18 +72,18 @@ function MobileRow({
       </div>
       {/* Line 2: customer | status */}
       <div className="mt-1 flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[13px] text-[#5B6275]">
+        <span className="min-w-0 flex-1 truncate text-[13px] text-slate-600">
           {view.subtitle}
         </span>
         {view.status ? (
-          <ToneBadge tone={view.status.tone} className="text-[11px] leading-4">
+          <ToneBadge tone={view.status.tone} className="leading-4">
             {view.status.label}
           </ToneBadge>
         ) : null}
       </div>
       {/* Line 3: cover period · issued / hint | TIRA */}
       {view.coverEnd || view.issued || view.tira ? (
-        <div className="mt-1.5 flex items-center gap-2 text-xs text-[#5B6275]">
+        <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-600">
           <span className="flex min-w-0 flex-1 items-center gap-1 truncate">
             {view.coverEnd ? (
               <>
@@ -167,7 +167,7 @@ export function MobileList<T>({
     <div ref={ref} className="pb-24">
       <div
         aria-live="polite"
-        className="flex items-end justify-center overflow-hidden text-[#5B6275] transition-[height] duration-150"
+        className="flex items-end justify-center overflow-hidden text-slate-600 transition-[height] duration-150"
         style={{ height: refreshing ? 36 : distance }}
       >
         {refreshing || distance > 0 ? (
@@ -190,7 +190,7 @@ export function MobileList<T>({
         ) : null}
       </div>
 
-      <p className="flex h-8 items-center gap-2 text-[13px] text-[#5B6275]">
+      <p className="flex h-8 items-center gap-2 text-[13px] text-slate-600">
         {loading
           ? `Loading ${noun.many}…`
           : `${total} ${total === 1 ? noun.one : noun.many}`}
@@ -199,17 +199,17 @@ export function MobileList<T>({
         ) : null}
       </p>
 
-      <div className="overflow-hidden rounded-2xl border border-[#E6E8EF] bg-white">
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         {loading ? (
-          <ul aria-hidden className="divide-y divide-[#EEF0F4]">
+          <ul aria-hidden className="divide-y divide-slate-100">
             {Array.from({ length: 6 }, (_, index) => (
               <li key={index} className="h-[88px] space-y-2 px-4 py-3">
                 <div className="flex justify-between">
-                  <div className="h-4 w-36 animate-pulse rounded bg-[#EEF0F4]" />
-                  <div className="h-4 w-20 animate-pulse rounded bg-[#EEF0F4]" />
+                  <div className="h-4 w-36 animate-pulse rounded bg-slate-100" />
+                  <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
                 </div>
-                <div className="h-3 w-44 animate-pulse rounded bg-[#EEF0F4]" />
-                <div className="h-3 w-52 animate-pulse rounded bg-[#EEF0F4]" />
+                <div className="h-3 w-44 animate-pulse rounded bg-slate-100" />
+                <div className="h-3 w-52 animate-pulse rounded bg-slate-100" />
               </li>
             ))}
           </ul>
@@ -218,7 +218,7 @@ export function MobileList<T>({
         ) : (
           <ul
             aria-label={noun.many.charAt(0).toUpperCase() + noun.many.slice(1)}
-            className="divide-y divide-[#EEF0F4]"
+            className="divide-y divide-slate-100"
           >
             {rows.map((row) => {
               const id = rowId(row);

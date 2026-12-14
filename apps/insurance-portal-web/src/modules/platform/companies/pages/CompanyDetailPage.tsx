@@ -1,9 +1,10 @@
+import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { PolicyNumberingCard } from '../components/PolicyNumberingCard';
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft,
   Building2,
   Mail,
   Phone,
@@ -103,9 +104,7 @@ type EditFormValues = z.infer<typeof editSchema>;
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-      {children}
-    </p>
+    <p className="text-xs font-semibold text-slate-500 mb-3">{children}</p>
   );
 }
 
@@ -346,7 +345,7 @@ function EditCompanyDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent side="right" size="lg">
         <DialogHeader>
           <DialogTitle>Edit Company</DialogTitle>
           <DialogDescription>
@@ -619,7 +618,7 @@ export function CompanyDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const { data: company, isLoading } = useCompany(id);
+  const { data: company, isLoading, isError, refetch } = useCompany(id);
   usePageTitle(company?.name && `Company ${company.name}`);
   const updateMutation = useUpdateCompany(id!);
   const statusMutation = useUpdateCompanyStatus();
@@ -628,7 +627,7 @@ export function CompanyDetailPage() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
+        <PageHeader title="Company" />
         <Skeleton className="h-64 w-full" />
       </div>
     );
@@ -636,12 +635,16 @@ export function CompanyDetailPage() {
 
   if (!company) {
     return (
-      <div className="text-center py-24 text-slate-500">
-        <Building2 className="h-12 w-12 mx-auto mb-3 text-slate-300" />
-        <p className="font-medium">Company not found</p>
-        <Button variant="link" onClick={() => navigate('/apps/companies')}>
-          Back to Companies
-        </Button>
+      <div className="space-y-5">
+        <PageHeader title="Company" />
+        {isError ? (
+          <ErrorState
+            title="Unable to load company"
+            onRetry={() => void refetch()}
+          />
+        ) : (
+          <EmptyState title="Company not found" />
+        )}
       </div>
     );
   }
@@ -657,81 +660,59 @@ export function CompanyDetailPage() {
     .join(', ');
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-        <div className="flex items-center gap-3 flex-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate('/apps/companies')}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          {company.logo_url ? (
-            <img
-              src={company.logo_url}
-              alt={company.name}
-              className="h-10 w-10 rounded-lg object-cover border border-slate-200"
-            />
-          ) : (
-            <div className="h-10 w-10 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
-              <Building2 className="h-5 w-5 text-blue-600" />
-            </div>
-          )}
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-900">
-                {company.name}
-              </h1>
-              <StatusBadge status={company.status} />
-            </div>
-            <code className="text-xs text-slate-400">{company.slug}</code>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {company.status === 'active' ? (
+    <div className="space-y-5">
+      <PageHeader
+        title={company.name}
+        status={<StatusBadge status={company.status} />}
+        meta={company.slug}
+        action={
+          <>
+            {company.status === 'active' ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-amber-600 border-amber-200 hover:bg-amber-50"
+                onClick={() =>
+                  statusMutation.mutate({ id: company.id, status: 'inactive' })
+                }
+                disabled={statusMutation.isPending}
+              >
+                <PowerOff className="mr-1.5 h-3.5 w-3.5" />
+                Deactivate
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-green-600 border-green-200 hover:bg-green-50"
+                onClick={() =>
+                  statusMutation.mutate({ id: company.id, status: 'active' })
+                }
+                disabled={statusMutation.isPending}
+              >
+                <Power className="mr-1.5 h-3.5 w-3.5" />
+                Activate
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
-              className="text-amber-600 border-amber-200 hover:bg-amber-50"
-              onClick={() =>
-                statusMutation.mutate({ id: company.id, status: 'inactive' })
-              }
-              disabled={statusMutation.isPending}
+              onClick={() => setEditOpen(true)}
             >
-              <PowerOff className="mr-1.5 h-3.5 w-3.5" />
-              Deactivate
+              <Pencil className="mr-1.5 h-3.5 w-3.5" />
+              Edit
             </Button>
-          ) : (
             <Button
-              variant="outline"
+              variant="destructive"
               size="sm"
-              className="text-green-600 border-green-200 hover:bg-green-50"
-              onClick={() =>
-                statusMutation.mutate({ id: company.id, status: 'active' })
-              }
-              disabled={statusMutation.isPending}
+              onClick={() => setDeleteOpen(true)}
             >
-              <Power className="mr-1.5 h-3.5 w-3.5" />
-              Activate
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Delete
             </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-            <Pencil className="mr-1.5 h-3.5 w-3.5" />
-            Edit
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Delete
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Tabs */}
       <Tabs defaultValue="profile">
@@ -757,6 +738,13 @@ export function CompanyDetailPage() {
         </TabsList>
 
         <TabsContent value="profile" className="space-y-4 mt-4">
+          {company.logo_url && (
+            <img
+              src={company.logo_url}
+              alt={company.name}
+              className="size-10 rounded-full border border-slate-200 object-cover"
+            />
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card>
               <CardHeader className="pb-2">
@@ -880,7 +868,7 @@ export function CompanyDetailPage() {
               </CardHeader>
               <CardContent className="pt-2">
                 <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-xl bg-blue-50 flex items-center justify-center">
+                  <div className="h-12 w-12 rounded-lg bg-blue-50 flex items-center justify-center">
                     <span className="text-xl font-bold text-blue-700">
                       {company.active_users_count ?? '—'}
                     </span>

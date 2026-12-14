@@ -298,41 +298,32 @@ export function InsurancePartnersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Insurance distribution"
         title="Partner relationships"
         description="Review appointments and configure each partner’s product, branch, commission, and transaction access."
       />
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Appointments</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={relationshipColumns}
-            searchPlaceholder="Search partner or agreement reference…"
-            filters={tableFilters(state.filters, [
-              {
-                key: 'status',
-                label: 'Status',
-                options: PARTNER_STATUS_OPTIONS,
-              },
-              {
-                key: 'partner_type',
-                label: 'Type',
-                options: PARTNER_TYPE_OPTIONS,
-              },
-            ])}
-            error={
-              tableProps.error
-                ? 'Could not load partner appointments.'
-                : undefined
-            }
-            rowActions={relationshipActions}
-            emptyMessage="No partner appointments have been requested yet."
-          />
-        </CardContent>
-      </Card>
+      <DataTable
+        title="Appointments"
+        {...tableProps}
+        columns={relationshipColumns}
+        searchPlaceholder="Search partner or agreement reference…"
+        filters={tableFilters(state.filters, [
+          {
+            key: 'status',
+            label: 'Status',
+            options: PARTNER_STATUS_OPTIONS,
+          },
+          {
+            key: 'partner_type',
+            label: 'Type',
+            options: PARTNER_TYPE_OPTIONS,
+          },
+        ])}
+        error={
+          tableProps.error ? 'Could not load partner appointments.' : undefined
+        }
+        rowActions={relationshipActions}
+        emptyMessage="No partner appointments have been requested yet."
+      />
 
       {selected ? (
         <Card>
@@ -400,11 +391,12 @@ export function InsurancePartnersPage() {
                               checked={scope.operations.includes(operation)}
                               onCheckedChange={(checked) =>
                                 updateDraft(product.id, {
-                                  operations: checked === true
-                                    ? [...scope.operations, operation]
-                                    : scope.operations.filter(
-                                        (item) => item !== operation,
-                                      ),
+                                  operations:
+                                    checked === true
+                                      ? [...scope.operations, operation]
+                                      : scope.operations.filter(
+                                          (item) => item !== operation,
+                                        ),
                                 })
                               }
                             />
@@ -413,7 +405,10 @@ export function InsurancePartnersPage() {
                         ))}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <label htmlFor={`commission-${product.id}`} className="text-xs font-medium">
+                        <label
+                          htmlFor={`commission-${product.id}`}
+                          className="text-xs font-medium"
+                        >
                           Commission rate
                         </label>
                         <Input
@@ -461,11 +456,15 @@ export function InsurancePartnersPage() {
                                   }
                                   onCheckedChange={(checked) =>
                                     updateDraft(product.id, {
-                                      branches: checked === true
-                                        ? [...(scope.branches ?? []), branch.id]
-                                        : (scope.branches ?? []).filter(
-                                            (id) => id !== branch.id,
-                                          ),
+                                      branches:
+                                        checked === true
+                                          ? [
+                                              ...(scope.branches ?? []),
+                                              branch.id,
+                                            ]
+                                          : (scope.branches ?? []).filter(
+                                              (id) => id !== branch.id,
+                                            ),
                                     })
                                   }
                                 />

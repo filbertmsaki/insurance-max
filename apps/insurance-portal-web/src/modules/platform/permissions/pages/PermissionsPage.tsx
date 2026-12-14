@@ -1,14 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  Lock,
-  ShieldAlert,
-  Info,
-} from 'lucide-react';
+import { Plus, Pencil, Trash2, Lock, ShieldAlert, Info } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -209,14 +202,17 @@ export function PermissionsPage() {
   const [editPerm, setEditPerm] = useState<Permission | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  const { tableProps, state } = useServerTable<Permission, PermissionFilterKey>({
-    queryKey: ['permissions'],
-    fetcher: (params, signal) => permissionsApi.listPermissions(params, signal),
-    filterKeys: PERMISSION_FILTER_KEYS,
-    defaultSortBy: 'name',
-    defaultSortOrder: 'ASC',
-    defaultLimit: 10,
-  });
+  const { tableProps, state } = useServerTable<Permission, PermissionFilterKey>(
+    {
+      queryKey: ['permissions'],
+      fetcher: (params, signal) =>
+        permissionsApi.listPermissions(params, signal),
+      filterKeys: PERMISSION_FILTER_KEYS,
+      defaultSortBy: 'name',
+      defaultSortOrder: 'ASC',
+      defaultLimit: 10,
+    },
+  );
 
   const { data: categoryCounts = [] } = useQuery({
     queryKey: ['permissions', 'categories'],
@@ -314,7 +310,7 @@ export function PermissionsPage() {
             {r.name}
           </code>
           {r.is_system_generated && (
-            <Badge className="text-xs bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-100">
+            <Badge className="text-xs bg-primary-100 text-primary-700 border-primary-200 hover:bg-primary-100">
               System
             </Badge>
           )}

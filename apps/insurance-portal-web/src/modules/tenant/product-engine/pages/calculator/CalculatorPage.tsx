@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Calculator, ChevronRight, Plus } from 'lucide-react';
+import { Calculator, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { SectionCard } from '@/components/shared/DetailSections';
 import {
   Select,
   SelectContent,
@@ -147,25 +148,13 @@ export function CalculatorPage() {
   }
 
   return (
-    <div className="max-w-5xl space-y-6 p-6">
-      <PageHeader
-        title="Premium Calculator"
-        description="Simulate premium calculations for one or more risks"
-      />
+    <div className="space-y-5">
+      <PageHeader title="Premium calculator" />
 
-      <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-5">
-        <div className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-            1
-          </div>
-          <p className="font-semibold text-slate-800">Select Risk</p>
-          <Badge variant="outline" className="text-[10px]">
-            Shared Pricing Module
-          </Badge>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-slate-500">Category</p>
+      <SectionCard title="Select risk">
+        <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
+          <div className="space-y-1.5">
+            <Label htmlFor="calculator-category">Category</Label>
             <Select
               value={selectedCategoryId || 'none'}
               onValueChange={(value) => {
@@ -174,7 +163,7 @@ export function CalculatorPage() {
                 setSelectedRiskId('');
               }}
             >
-              <SelectTrigger className="h-9 w-48">
+              <SelectTrigger id="calculator-category">
                 <SelectValue placeholder="Category..." />
               </SelectTrigger>
               <SelectContent>
@@ -187,11 +176,8 @@ export function CalculatorPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-end">
-            <ChevronRight className="mb-2 h-4 w-4 text-slate-300" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-slate-500">Product</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="calculator-product">Product</Label>
             <Select
               value={selectedProductId || 'none'}
               onValueChange={(value) => {
@@ -200,7 +186,7 @@ export function CalculatorPage() {
               }}
               disabled={!selectedCategoryId}
             >
-              <SelectTrigger className="h-9 w-48">
+              <SelectTrigger id="calculator-product">
                 <SelectValue placeholder="Product..." />
               </SelectTrigger>
               <SelectContent>
@@ -213,11 +199,8 @@ export function CalculatorPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-end">
-            <ChevronRight className="mb-2 h-4 w-4 text-slate-300" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-slate-500">Risk</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="calculator-risk">Risk</Label>
             <Select
               value={selectedRiskId || 'none'}
               onValueChange={(value) =>
@@ -225,7 +208,7 @@ export function CalculatorPage() {
               }
               disabled={!selectedProductId}
             >
-              <SelectTrigger className="h-9 w-56">
+              <SelectTrigger id="calculator-risk">
                 <SelectValue placeholder="Risk..." />
               </SelectTrigger>
               <SelectContent>
@@ -238,80 +221,55 @@ export function CalculatorPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-end">
-            <Button
-              size="sm"
-              className="h-9"
-              onClick={addRisk}
-              disabled={!selectedRiskId}
-            >
-              <Plus className="mr-2 h-3.5 w-3.5" />
-              Add Risk
-            </Button>
-          </div>
+          <Button onClick={addRisk} disabled={!selectedRiskId}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add risk
+          </Button>
         </div>
-      </div>
+      </SectionCard>
 
       {entries.length > 0 ? (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-              2
-            </div>
-            <p className="font-semibold text-slate-800">Enter Factor Values</p>
-          </div>
-          <div className="space-y-4">
-            {entries.map((entry, index) => (
-              <RiskPricingForm
-                key={entry.id}
-                index={index}
-                riskId={entry.risk_id}
-                riskName={entry.risk_name}
-                riskCode={entry.risk_code}
-                factorValues={entry.factorValues}
-                onChange={(factorValues) => updateEntry(entry.id, factorValues)}
-                onRemove={() => removeEntry(entry.id)}
-              />
-            ))}
-          </div>
+        <>
+          {entries.map((entry, index) => (
+            <RiskPricingForm
+              key={entry.id}
+              index={index}
+              riskId={entry.risk_id}
+              riskName={entry.risk_name}
+              riskCode={entry.risk_code}
+              factorValues={entry.factorValues}
+              onChange={(factorValues) => updateEntry(entry.id, factorValues)}
+              onRemove={() => removeEntry(entry.id)}
+            />
+          ))}
 
-          <div className="flex items-center gap-3 pt-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-                3
-              </div>
-              <p className="font-semibold text-slate-800">Calculate</p>
-            </div>
+          <div className="flex justify-end">
             {isSingle ? (
               <Button onClick={calculateSingle} disabled={isCalculating}>
-                <Calculator className="mr-2 h-4 w-4" />
-                {isCalculating ? 'Calculating...' : 'Calculate Premium'}
+                <Calculator className="h-4 w-4" aria-hidden="true" />
+                {isCalculating ? 'Calculating...' : 'Calculate premium'}
               </Button>
             ) : (
               <Button onClick={calculateAll} disabled={isCalculating}>
-                <Calculator className="mr-2 h-4 w-4" />
+                <Calculator className="h-4 w-4" aria-hidden="true" />
                 {isCalculating
                   ? 'Calculating...'
-                  : `Calculate All (${entries.length} risks)`}
+                  : `Calculate all (${entries.length} risks)`}
               </Button>
             )}
           </div>
-        </div>
+        </>
       ) : null}
 
       <PricingSummary total={grandTotal} state={pricingState} />
 
-      {hasResults ? (
-        <div className="space-y-4">
-          {singleResult ? <PremiumBreakdown result={singleResult} /> : null}
-          {results.map((result) => (
-            <PremiumBreakdown
-              key={`${result.risk_id}-${result.rule_id}`}
-              result={result}
-            />
-          ))}
-        </div>
-      ) : null}
+      {singleResult ? <PremiumBreakdown result={singleResult} /> : null}
+      {results.map((result) => (
+        <PremiumBreakdown
+          key={`${result.risk_id}-${result.rule_id}`}
+          result={result}
+        />
+      ))}
     </div>
   );
 }

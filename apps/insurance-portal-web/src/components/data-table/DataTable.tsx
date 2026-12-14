@@ -9,7 +9,11 @@ import {
 } from '@tanstack/react-table';
 import { MoreHorizontal } from 'lucide-react';
 
-import { EmptyState, ErrorState, TableSkeleton } from '@/components/shared/ContentStates';
+import {
+  EmptyState,
+  ErrorState,
+  TableSkeleton,
+} from '@/components/shared/ContentStates';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -44,11 +48,20 @@ function buildInitialVisibility<T>(columns: Column<T>[]): VisibilityState {
   );
 }
 
-function resolve<T>(value: boolean | ((row: T) => boolean) | undefined, row: T) {
+function resolve<T>(
+  value: boolean | ((row: T) => boolean) | undefined,
+  row: T,
+) {
   return typeof value === 'function' ? value(row) : Boolean(value);
 }
 
-function RowActionsMenu<T>({ row, actions }: { row: T; actions: DataTableRowAction<T>[] }) {
+function RowActionsMenu<T>({
+  row,
+  actions,
+}: {
+  row: T;
+  actions: DataTableRowAction<T>[];
+}) {
   const visible = actions.filter((action) => !resolve(action.hidden, row));
   if (!visible.length) return null;
   return (
@@ -64,7 +77,10 @@ function RowActionsMenu<T>({ row, actions }: { row: T; actions: DataTableRowActi
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
+      <DropdownMenuContent
+        align="end"
+        onClick={(event) => event.stopPropagation()}
+      >
         {visible.map((action, index) => {
           const Icon = action.icon;
           return (
@@ -73,7 +89,9 @@ function RowActionsMenu<T>({ row, actions }: { row: T; actions: DataTableRowActi
               <DropdownMenuItem
                 disabled={resolve(action.disabled, row)}
                 onClick={() => action.onClick(row)}
-                className={cn(action.destructive && 'text-red-600 focus:text-red-600')}
+                className={cn(
+                  action.destructive && 'text-danger focus:text-danger',
+                )}
               >
                 {Icon && <Icon className="mr-2 h-4 w-4" />}
                 {action.label}
@@ -103,6 +121,7 @@ export function DataTable<T>({
   emptyMessage = 'No records found',
   noResultsMessage,
   caption,
+  title,
   error,
   onRetry,
   showColumnVisibility = true,
@@ -127,10 +146,12 @@ export function DataTable<T>({
   onRowClick,
   rowClassName,
 }: DataTableProps<T>) {
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(() =>
-    buildInitialVisibility(columns),
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
+    () => buildInitialVisibility(columns),
   );
-  const [internalSelection, setInternalSelection] = useState<Array<string | number>>([]);
+  const [internalSelection, setInternalSelection] = useState<
+    Array<string | number>
+  >([]);
   const selection = selectedRowKeys ?? internalSelection;
   const setSelection = (keys: Array<string | number>) => {
     if (!selectedRowKeys) setInternalSelection(keys);
@@ -141,13 +162,18 @@ export function DataTable<T>({
   const keyOf = (row: T, index: number) =>
     rowKey?.(row, index) ?? (row as { id?: string | number }).id ?? index;
   const canSelect = (row: T) =>
-    typeof enableRowSelection === 'function' ? enableRowSelection(row) : Boolean(enableRowSelection);
+    typeof enableRowSelection === 'function'
+      ? enableRowSelection(row)
+      : Boolean(enableRowSelection);
 
   const pageKeys = data
     .map((row, index) => (canSelect(row) ? keyOf(row, index) : null))
     .filter((key): key is string | number => key !== null);
-  const pageSelectedCount = pageKeys.filter((key) => selectedSet.has(key)).length;
-  const allPageSelected = pageKeys.length > 0 && pageSelectedCount === pageKeys.length;
+  const pageSelectedCount = pageKeys.filter((key) =>
+    selectedSet.has(key),
+  ).length;
+  const allPageSelected =
+    pageKeys.length > 0 && pageSelectedCount === pageKeys.length;
 
   const tableColumns: ColumnDef<T>[] = [
     ...(enableRowSelection
@@ -157,11 +183,19 @@ export function DataTable<T>({
             header: () => (
               <Checkbox
                 aria-label="Select all rows on this page"
-                checked={allPageSelected ? true : pageSelectedCount > 0 ? 'indeterminate' : false}
+                checked={
+                  allPageSelected
+                    ? true
+                    : pageSelectedCount > 0
+                      ? 'indeterminate'
+                      : false
+                }
                 disabled={!pageKeys.length}
                 onCheckedChange={(checked) => {
                   const next = new Set(selection);
-                  pageKeys.forEach((key) => (checked ? next.add(key) : next.delete(key)));
+                  pageKeys.forEach((key) =>
+                    checked ? next.add(key) : next.delete(key),
+                  );
                   setSelection([...next]);
                 }}
               />
@@ -203,7 +237,10 @@ export function DataTable<T>({
           />
         ),
         cell: ({ row }) => column.cell(row.original),
-        meta: { className: column.className, hideOnMobile: column.hideOnMobile },
+        meta: {
+          className: column.className,
+          hideOnMobile: column.hideOnMobile,
+        },
       }),
     ),
     ...(rowActions?.length
@@ -211,7 +248,9 @@ export function DataTable<T>({
           {
             id: ACTIONS_ID,
             header: () => <span className="sr-only">Actions</span>,
-            cell: ({ row }) => <RowActionsMenu row={row.original} actions={rowActions} />,
+            cell: ({ row }) => (
+              <RowActionsMenu row={row.original} actions={rowActions} />
+            ),
             meta: { className: 'w-12 text-right' },
           } satisfies ColumnDef<T>,
         ]
@@ -236,7 +275,13 @@ export function DataTable<T>({
   });
 
   const visibleMap = useMemo(
-    () => Object.fromEntries(columns.map((column) => [column.key, columnVisibility[column.key] !== false])),
+    () =>
+      Object.fromEntries(
+        columns.map((column) => [
+          column.key,
+          columnVisibility[column.key] !== false,
+        ]),
+      ),
     [columnVisibility, columns],
   );
 
@@ -249,7 +294,9 @@ export function DataTable<T>({
     <DataTableToolbar
       columns={columns}
       visible={visibleMap}
-      onVisibilityChange={(key, value) => table.getColumn(key)?.toggleVisibility(value)}
+      onVisibilityChange={(key, value) =>
+        table.getColumn(key)?.toggleVisibility(value)
+      }
       showColumnVisibility={showColumnVisibility}
       search={search}
       onSearchChange={onSearchChange}
@@ -265,24 +312,32 @@ export function DataTable<T>({
     />
   );
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        {toolbar}
-        <TableSkeleton columns={Math.min(columns.length, 5)} />
-      </div>
-    );
-  }
-
-  const colSpan = table.getVisibleLeafColumns().length;
+  const hasToolbar =
+    Boolean(onSearchChange) ||
+    Boolean(filters?.length) ||
+    Boolean(toolbarActions) ||
+    Boolean(onRefresh) ||
+    Boolean(exportOptions) ||
+    showColumnVisibility;
+  const rows = table.getRowModel().rows;
 
   return (
-    <div className="space-y-4">
-      {toolbar}
+    <section
+      aria-label={caption ?? title}
+      className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
+    >
+      {title && (
+        <div className="border-b border-slate-200 px-4 py-3.5 sm:px-5">
+          <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
+        </div>
+      )}
+      {hasToolbar && (
+        <div className="border-b border-slate-200 p-3 sm:px-4">{toolbar}</div>
+      )}
       {selection.length > 0 && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-primary-100 bg-primary-50 px-4 py-2 text-sm text-primary-800"
         >
           <span>
             <span className="font-semibold">{selection.length}</span> selected
@@ -296,24 +351,31 @@ export function DataTable<T>({
           </div>
         </div>
       )}
-      <div className="relative overflow-hidden rounded-md border border-slate-200/70 bg-white shadow-sm">
-        {isFetching && !isRefreshing && (
-          <div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-blue-100">
-            <div className="h-full w-1/3 animate-pulse bg-blue-500" />
-          </div>
-        )}
-        <div className="overflow-x-auto">
+      {loading ? (
+        <TableSkeleton bare columns={Math.min(columns.length, 5)} />
+      ) : (
+        <div className="relative">
+          {isFetching && !isRefreshing && (
+            <div className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-primary-100">
+              <div className="h-full w-1/3 animate-pulse bg-primary-500" />
+            </div>
+          )}
           <Table className={tableClassName} aria-busy={isFetching || undefined}>
             {caption && <caption className="sr-only">{caption}</caption>}
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id} className="bg-slate-50 hover:bg-slate-50">
+                <TableRow key={headerGroup.id} className="hover:bg-transparent">
                   {headerGroup.headers.map((header) => {
-                    const meta = header.column.columnDef.meta as CellMeta | undefined;
+                    const meta = header.column.columnDef.meta as
+                      | CellMeta
+                      | undefined;
                     return (
                       <TableHead
                         key={header.id}
-                        className={cn(meta?.className, meta?.hideOnMobile && 'hidden md:table-cell')}
+                        className={cn(
+                          meta?.className,
+                          meta?.hideOnMobile && 'hidden md:table-cell',
+                        )}
                         aria-sort={
                           header.column.id === sortBy
                             ? sortOrder === 'DESC'
@@ -324,7 +386,10 @@ export function DataTable<T>({
                       >
                         {header.isPlaceholder
                           ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
+                          : flexRender(
+                              header.column.columnDef.header,
+                              header.getContext(),
+                            )}
                       </TableHead>
                     );
                   })}
@@ -332,58 +397,78 @@ export function DataTable<T>({
               ))}
             </TableHeader>
             <TableBody>
-              {error ? (
-                <TableRow>
-                  <TableCell colSpan={colSpan} className="p-0">
-                    <ErrorState
-                      description={typeof error === 'string' ? error : undefined}
-                      onRetry={onRetry}
-                    />
-                  </TableCell>
-                </TableRow>
-              ) : table.getRowModel().rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={colSpan} className="p-0">
-                    <EmptyState title={emptyTitle} />
-                  </TableCell>
-                </TableRow>
-              ) : (
-                table.getRowModel().rows.map((row, index) => {
+              {!error &&
+                rows.map((row, index) => {
                   const key = keyOf(row.original, index);
                   return (
                     <TableRow
                       key={key}
                       data-state={selectedSet.has(key) ? 'selected' : undefined}
-                      className={cn(onRowClick && 'cursor-pointer', rowClassName?.(row.original))}
-                      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                      className={cn(
+                        onRowClick &&
+                          'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500',
+                        rowClassName?.(row.original),
+                      )}
+                      tabIndex={onRowClick ? 0 : undefined}
+                      onClick={
+                        onRowClick ? () => onRowClick(row.original) : undefined
+                      }
+                      onKeyDown={
+                        onRowClick
+                          ? (event) => {
+                              if (event.target !== event.currentTarget) return;
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                onRowClick(row.original);
+                              }
+                            }
+                          : undefined
+                      }
                     >
                       {row.getVisibleCells().map((cell) => {
-                        const meta = cell.column.columnDef.meta as CellMeta | undefined;
+                        const meta = cell.column.columnDef.meta as
+                          | CellMeta
+                          | undefined;
                         return (
                           <TableCell
                             key={cell.id}
-                            className={cn(meta?.className, meta?.hideOnMobile && 'hidden md:table-cell')}
+                            className={cn(
+                              meta?.className,
+                              meta?.hideOnMobile && 'hidden md:table-cell',
+                            )}
                           >
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            {flexRender(
+                              cell.column.columnDef.cell,
+                              cell.getContext(),
+                            )}
                           </TableCell>
                         );
                       })}
                     </TableRow>
                   );
-                })
-              )}
+                })}
             </TableBody>
           </Table>
+          {error ? (
+            <ErrorState
+              description={typeof error === 'string' ? error : undefined}
+              onRetry={onRetry}
+            />
+          ) : rows.length === 0 ? (
+            <EmptyState title={emptyTitle} />
+          ) : null}
         </div>
+      )}
+      <div className="border-t border-slate-200 px-3 py-2.5 sm:px-4">
+        <DataTablePagination
+          page={page}
+          limit={limit}
+          total={total}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          onLimitChange={onLimitChange}
+        />
       </div>
-      <DataTablePagination
-        page={page}
-        limit={limit}
-        total={total}
-        totalPages={totalPages}
-        onPageChange={onPageChange}
-        onLimitChange={onLimitChange}
-      />
-    </div>
+    </section>
   );
 }

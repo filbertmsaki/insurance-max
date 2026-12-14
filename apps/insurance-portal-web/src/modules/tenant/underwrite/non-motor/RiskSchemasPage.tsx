@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { EmptyState } from '@/components/shared/ContentStates';
+import { EmptyState, TableSkeleton } from '@/components/shared/ContentStates';
 import { SectionCard } from '@/components/shared/DetailSections';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -107,11 +107,9 @@ export function RiskSchemasPage() {
   const previewFields = (fields.data ?? []).filter((field) => field.is_active);
 
   return (
-    <div>
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Underwrite · Non-Motor"
         title="Risk schemas"
-        description="Configure the risk details each non-motor product captures."
         action={
           productId ? (
             <Button
@@ -120,14 +118,14 @@ export function RiskSchemasPage() {
                 setDialogOpen(true);
               }}
             >
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Add field
             </Button>
           ) : undefined
         }
       />
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-1.5">
           <Label htmlFor="schema-product">Product</Label>
           <Select
@@ -177,7 +175,7 @@ export function RiskSchemasPage() {
           description="Risk fields are configured per non-motor product."
         />
       ) : (
-        <div className="grid gap-5 xl:grid-cols-5">
+        <div className="grid gap-4 xl:grid-cols-5">
           <div className="xl:col-span-3">
             <SectionCard
               title="Fields"
@@ -186,20 +184,21 @@ export function RiskSchemasPage() {
                   ? 'Fields specific to this sub-class.'
                   : 'Fields captured for every sub-class of this product.'
               }
+              flush
             >
               {fields.isLoading ? (
-                <p className="text-sm text-slate-500">Loading…</p>
+                <TableSkeleton rows={3} columns={2} bare />
               ) : ownFields.length === 0 ? (
                 <EmptyState
                   title="No risk fields yet"
                   description="Add the risk information underwriters must capture for this product."
                 />
               ) : (
-                <ul className="divide-y rounded-lg border">
+                <ul className="divide-y divide-slate-200">
                   {ownFields.map((field) => (
                     <li
                       key={field.id}
-                      className="flex items-start justify-between gap-3 p-3"
+                      className="flex items-start justify-between gap-3 px-5 py-3"
                     >
                       <div className="min-w-0">
                         <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
@@ -258,7 +257,7 @@ export function RiskSchemasPage() {
                 <div className="space-y-5">
                   {groupRiskFields(previewFields).map((group) => (
                     <fieldset key={group.section} className="space-y-3">
-                      <legend className="text-sm font-semibold text-slate-800">
+                      <legend className="text-sm font-semibold text-slate-900">
                         {group.section}
                       </legend>
                       {group.fields.map((field) => (
@@ -295,7 +294,7 @@ export function RiskSchemasPage() {
       <ConfirmDialog
         open={Boolean(removing)}
         onOpenChange={(open) => !open && setRemoving(null)}
-        title="Remove risk field"
+        title="Remove risk field?"
         description={`"${removing?.label}" will no longer be captured on new quotations. Existing quotations keep what was captured.`}
         confirmLabel="Remove"
         loading={remove.isPending}

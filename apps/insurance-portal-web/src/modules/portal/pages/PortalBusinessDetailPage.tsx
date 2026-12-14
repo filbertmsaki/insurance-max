@@ -1,15 +1,18 @@
 import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, FileText } from 'lucide-react';
+import { useParams } from 'react-router-dom';
+import { Download } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
-import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { ErrorState } from '@/components/shared/ContentStates';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import {
+  StatusBadge,
+  humanizeStatus,
+} from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import { formatDateTime, statusTone } from '@/modules/tenant/engagement/utils';
+import { Skeleton } from '@/components/ui/skeleton';
+import { formatDateTime } from '@/modules/tenant/engagement/utils';
 
 import {
   portalApi,
@@ -36,7 +39,7 @@ const titles: Record<PortalDetailResource, string> = {
   receipts: 'Receipt',
   claims: 'Claim',
   complaints: 'Complaint',
-  requests: 'Service Request',
+  requests: 'Service request',
   customers: 'Customer',
   commissions: 'Commission',
 };
@@ -65,29 +68,17 @@ export function PortalBusinessDetailPage({
   const record = query.data;
   const title = titles[resource];
   usePageTitle(record && `${title} ${primaryReference(record)}`);
-  const backPath = `/${audience}/${resource}`;
   const fields = useMemo(() => (record ? flattenRecord(record) : []), [record]);
   const attachments = arrayOfObjects(record?.attachments);
   const events = arrayOfObjects(record?.events);
   const paymentProof = objectRecord(record?.payment_proof);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Button asChild variant="ghost" size="sm" className="-ml-2">
-          <Link to={backPath}>
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </Link>
-        </Button>
-      </div>
-
+    <div className="space-y-5">
       <PageHeader
-        eyebrow={
-          audience === 'customer' ? 'Customer Portal' : 'Intermediary Portal'
-        }
         title={title}
-        description={record ? primaryReference(record) : 'Portal record detail'}
+        meta={record ? primaryReference(record) : undefined}
+        status={record ? <StatusBadge status={status(record)} /> : undefined}
       />
 
       {query.isError ? (
@@ -98,79 +89,39 @@ export function PortalBusinessDetailPage({
           }}
         />
       ) : !record ? (
-        <EmptyState
-          title={`No ${title.toLowerCase()} selected`}
-          description="The record will appear here once it has loaded."
-        />
+        <Skeleton className="h-48 w-full" />
       ) : (
         <>
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <FileText className="h-4 w-4 text-slate-500" />
-                Summary
-              </CardTitle>
-              <Badge variant="outline" className={statusTone(status(record))}>
-                {status(record)}
-              </Badge>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {fields.map((field) => (
-                  <div key={field.label} className="min-w-0">
-                    <div className="text-xs font-medium uppercase text-slate-500">
-                      {field.label}
-                    </div>
-                    <div className="mt-1 break-words text-sm text-slate-950">
-                      {field.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <SectionCard title="Summary">
+            <KeyValueGrid items={fields} />
+          </SectionCard>
 
           {paymentProof ? (
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Payment Proof</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {flattenRecord(paymentProof).map((field) => (
-                    <div key={field.label}>
-                      <div className="text-xs font-medium uppercase text-slate-500">
-                        {field.label}
-                      </div>
-                      <div className="mt-1 text-sm text-slate-950">
-                        {field.value}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+            <SectionCard title="Payment proof">
+              <KeyValueGrid items={flattenRecord(paymentProof)} />
+            </SectionCard>
           ) : null}
 
           {attachments.length > 0 ? (
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Attachments</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <SectionCard title="Attachments" flush>
+              <ul className="divide-y divide-slate-200">
                 {attachments.map((attachment) => (
-                  <div
+                  <li
                     key={String(attachment.id)}
-                    className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div>
-                      <div className="text-sm font-medium text-slate-950">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-slate-900">
                         {text(attachment.original_file_name) ?? 'Attachment'}
                       </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {text(attachment.document_type)} -{' '}
-                        {text(attachment.mime_type)} -{' '}
-                        {date(attachment.created_at)}
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {[
+                          text(attachment.document_type),
+                          text(attachment.mime_type),
+                          date(attachment.created_at),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </div>
                     </div>
                     <Button
@@ -184,43 +135,37 @@ export function PortalBusinessDetailPage({
                         )
                       }
                     >
-                      <Download className="h-4 w-4" />
+                      <Download className="h-4 w-4" aria-hidden="true" />
                       Download
                     </Button>
-                  </div>
+                  </li>
                 ))}
-              </CardContent>
-            </Card>
+              </ul>
+            </SectionCard>
           ) : null}
 
           {events.length > 0 ? (
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Timeline</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-0">
+            <SectionCard title="Timeline" flush>
+              <ol className="divide-y divide-slate-200">
                 {events.map((event, index) => (
-                  <div key={String(event.id ?? index)}>
-                    <div className="py-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline">
-                          {text(event.new_status) ?? 'UPDATE'}
-                        </Badge>
-                        <span className="text-xs text-slate-500">
-                          {date(event.created_at)}
-                        </span>
-                      </div>
-                      {text(event.message) ? (
-                        <div className="mt-2 text-sm text-slate-700">
-                          {text(event.message)}
-                        </div>
-                      ) : null}
+                  <li key={String(event.id ?? index)} className="px-5 py-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge
+                        status={text(event.new_status) ?? 'UPDATE'}
+                      />
+                      <span className="text-xs text-slate-500">
+                        {date(event.created_at)}
+                      </span>
                     </div>
-                    {index < events.length - 1 ? <Separator /> : null}
-                  </div>
+                    {text(event.message) ? (
+                      <p className="mt-1.5 text-sm text-slate-700">
+                        {text(event.message)}
+                      </p>
+                    ) : null}
+                  </li>
                 ))}
-              </CardContent>
-            </Card>
+              </ol>
+            </SectionCard>
           ) : null}
         </>
       )}
@@ -232,7 +177,7 @@ function flattenRecord(record: Record<string, unknown>) {
   return Object.entries(record)
     .filter(([key, value]) => !hiddenFields.has(key) && value !== null)
     .map(([key, value]) => ({
-      label: key.replace(/_/g, ' '),
+      label: humanizeStatus(key),
       value: display(value),
     }))
     .filter((field) => field.value !== '-');
@@ -301,7 +246,7 @@ function text(value: unknown) {
 }
 
 function date(value: unknown) {
-  return value ? formatDateTime(String(value)) : '-';
+  return value ? formatDateTime(String(value)) : null;
 }
 
 function arrayOfObjects(value: unknown): Array<Record<string, unknown>> {

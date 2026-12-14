@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { BellRing, CheckCheck, ExternalLink } from 'lucide-react';
+import { CheckCheck, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -10,12 +10,14 @@ import {
   useServerTable,
   type Column,
 } from '@/components/data-table';
-import { Badge } from '@/components/ui/badge';
+import {
+  StatusBadge,
+  humanizeStatus,
+} from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 import { engagementApi, type NotificationRecord } from '../api';
-import { formatDateTime, safeInternalLink, statusTone } from '../utils';
+import { engagementTone, formatDateTime, safeInternalLink } from '../utils';
 
 const NOTIFICATION_FILTER_KEYS = ['state', 'priority'] as const;
 type NotificationFilterKey = (typeof NOTIFICATION_FILTER_KEYS)[number];
@@ -26,7 +28,7 @@ const STATE_OPTIONS = [
   { label: 'Dismissed', value: 'dismissed' },
 ];
 const PRIORITY_OPTIONS = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL'].map(
-  (value) => ({ label: value, value }),
+  (value) => ({ label: humanizeStatus(value), value }),
 );
 
 function derivedState(notification: NotificationRecord) {
@@ -54,9 +56,10 @@ const columns: Column<NotificationRecord>[] = [
     header: 'Priority',
     sortable: true,
     cell: (notification) => (
-      <Badge variant="outline" className={statusTone(notification.priority)}>
-        {notification.priority}
-      </Badge>
+      <StatusBadge
+        status={notification.priority}
+        tone={engagementTone(notification.priority)}
+      />
     ),
   },
   {
@@ -65,9 +68,7 @@ const columns: Column<NotificationRecord>[] = [
     cell: (notification) => {
       const state = derivedState(notification);
       return (
-        <Badge variant="outline" className={statusTone(state)}>
-          {state}
-        </Badge>
+        <StatusBadge status={state} tone={engagementTone(state)} />
       );
     },
   },
@@ -115,11 +116,9 @@ export function NotificationsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div>
       <PageHeader
-        eyebrow="Engagement"
         title="Notifications"
-        description="User-facing alerts with validated deep links and inbox state tracking."
         action={
           <Button
             variant="outline"
@@ -131,15 +130,7 @@ export function NotificationsPage() {
         }
       />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <BellRing className="h-4 w-4 text-blue-600" />
-            Inbox
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
+      <DataTable
             {...tableProps}
             columns={columns}
             searchPlaceholder="Search notifications…"
@@ -166,8 +157,6 @@ export function NotificationsPage() {
             ]}
             emptyMessage="No notifications"
           />
-        </CardContent>
-      </Card>
     </div>
   );
 }

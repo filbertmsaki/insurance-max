@@ -1,3 +1,11 @@
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -48,7 +56,9 @@ export function AllocationReview({
   });
   if (query.isError)
     return (
-      <p role="alert" className="finance-form-error">Allocation previews could not be loaded for this book.</p>
+      <p role="alert" className="finance-form-error">
+        Allocation previews could not be loaded for this book.
+      </p>
     );
   if (!query.data) return <p role="status">Loading allocation previews…</p>;
   return (
@@ -75,26 +85,26 @@ export function AllocationReview({
             </p>
             <p className="break-all">Evidence hash: {row.subject_hash}</p>
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr>
-                    <th>Branch</th>
-                    <th>Role</th>
-                    <th>Debit minor units</th>
-                    <th>Credit minor units</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table className="w-full text-left">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Branch</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Debit minor units</TableHead>
+                    <TableHead>Credit minor units</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {row.payload.lines.map((line, i) => (
-                    <tr key={i}>
-                      <td>{line.branch}</td>
-                      <td>{line.role}</td>
-                      <td>{line.debitMinor}</td>
-                      <td>{line.creditMinor}</td>
-                    </tr>
+                    <TableRow key={i}>
+                      <TableCell>{line.branch}</TableCell>
+                      <TableCell>{line.role}</TableCell>
+                      <TableCell>{line.debitMinor}</TableCell>
+                      <TableCell>{line.creditMinor}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
             {!row.review_id && permissions.includes(CONFIG_REVIEW) && (
               <div className="space-y-2">

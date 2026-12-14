@@ -1,3 +1,12 @@
+import {
+  Table,
+  TableCaption,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { useFinanceBook } from '../use-finance-view';
 import { FinanceBookEmpty } from '../FinanceBookNavigation';
 import { useState } from 'react';
@@ -297,12 +306,12 @@ function BookReview({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <caption className="sr-only">
+              <Table className="w-full text-left text-sm">
+                <TableCaption className="sr-only">
                   Read-only review documents for {scope.book_code}
-                </caption>
-                <thead className="border-b text-xs text-slate-500">
-                  <tr>
+                </TableCaption>
+                <TableHeader className="border-b text-xs text-slate-500">
+                  <TableRow>
                     {[
                       'Document',
                       'Type',
@@ -312,26 +321,30 @@ function BookReview({
                       'Recorded',
                       'View',
                     ].map((h) => (
-                      <th className="p-3" key={h} scope="col">
+                      <TableHead className="p-3" key={h} scope="col">
                         {h}
-                      </th>
+                      </TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {records.data.map((d) => (
-                    <tr className="border-b last:border-0" key={d.id}>
-                      <td className="max-w-xs break-words p-3 font-medium">
+                    <TableRow className="border-b last:border-0" key={d.id}>
+                      <TableCell className="max-w-xs break-words p-3 font-medium">
                         {d.document_key}
-                      </td>
-                      <td className="p-3">{documentKinds[d.kind]}</td>
-                      <td className="p-3">{d.version}</td>
-                      <td className="p-3">{label(d.mode)}</td>
-                      <td className="p-3">
+                      </TableCell>
+                      <TableCell className="p-3">
+                        {documentKinds[d.kind]}
+                      </TableCell>
+                      <TableCell className="p-3">{d.version}</TableCell>
+                      <TableCell className="p-3">{label(d.mode)}</TableCell>
+                      <TableCell className="p-3">
                         {d.state ? label(d.state) : 'No decision recorded'}
-                      </td>
-                      <td className="p-3">{date(d.created_at)}</td>
-                      <td className="p-3">
+                      </TableCell>
+                      <TableCell className="p-3">
+                        {date(d.created_at)}
+                      </TableCell>
+                      <TableCell className="p-3">
                         <Button
                           variant="outline"
                           size="sm"
@@ -340,11 +353,11 @@ function BookReview({
                         >
                           View {d.document_key}
                         </Button>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           )}
         </CardContent>

@@ -39,7 +39,7 @@ const COLUMNS: ListColumn<SubjectMatterRecord>[] = [
     ),
     secondary: (row) =>
       row.subject_type ? (
-        <ToneBadge tone="neutral" icon={null} className="text-[11px] leading-4">
+        <ToneBadge tone="neutral" icon={null} className="text-xs leading-4">
           {humanizeStatus(row.subject_type)}
         </ToneBadge>
       ) : null,

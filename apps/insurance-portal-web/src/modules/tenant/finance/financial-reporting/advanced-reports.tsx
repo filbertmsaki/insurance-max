@@ -1,5 +1,7 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   FINANCIAL_REPORTS,
   REPORT_DIMENSIONS,
@@ -186,7 +188,7 @@ export function Builder({
               </Button>
             </Grid>
           ))}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {i > 0 && (
               <Button
                 variant="outline"
@@ -214,7 +216,7 @@ export function Builder({
           </div>
         </fieldset>
       ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
           onClick={() => update({ rows: [...def.rows, newRow()] })}
@@ -315,7 +317,7 @@ export function GroupForm({
   return (
     <>
       <Panel title="Share an approved entity report">
-        <p className="text-sm">
+        <p className="text-[13px] text-slate-600">
           This book ID is {book}. The receiving group sees the approved version
           after independent review.
         </p>
@@ -333,7 +335,7 @@ export function GroupForm({
           />
           <Input label="Entity label" value={label} change={setLabel} />
         </Grid>
-        <div>
+        <div className="flex justify-end">
           <Button
             disabled={!sourceReport || !targetBook || !label}
             onClick={() =>
@@ -656,7 +658,7 @@ export function GroupForm({
           value={comparisonReason}
           change={setComparisonReason}
         />
-        <div>
+        <div className="flex justify-end">
           <Button
             disabled={
               !name || members.length < 2 || members.some((m) => !m.reportId)
@@ -783,11 +785,10 @@ export function Schedules({
             />
           </Grid>
           <label className="flex items-center gap-2">
-            <input
+            <Checkbox
               className="finance-choice-control"
-              type="checkbox"
               checked={autoPrepare}
-              onChange={(e) => setAutoPrepare(e.target.checked)}
+              onCheckedChange={(checked) => setAutoPrepare(checked === true)}
             />
             Automatically prepare statements for independent review when the
             period ends
@@ -798,7 +799,7 @@ export function Schedules({
             value={recipients}
             change={setRecipients}
           />
-          <div>
+          <div className="flex justify-end">
             <Button
               disabled={!firstPeriod || !recipients.length}
               onClick={() =>
@@ -821,27 +822,39 @@ export function Schedules({
           </div>
         </>
       )}
-      {w.schedules.map((s) => (
-        <div
-          key={s.id}
-          className="flex items-center justify-between gap-3 rounded border p-2"
-        >
-          <span>
-            {s.group_name ?? 'Legal entity'} · {s.currency} · {s.section} ·{' '}
-            {s.frequency} · {s.format} ·{' '}
-            {s.active ? 'Next period ' + s.period_start : 'Stopped'}{' '}
-            {s.preparation_error}
-          </span>
-          {canPrepare && s.active && (
-            <Button
-              variant="outline"
-              onClick={() => void save('schedules/' + s.id + '/stop', {})}
-            >
-              Stop schedule
-            </Button>
-          )}
+      {!!w.schedules.length && (
+        <div className="grid gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Distribution schedules
+          </h3>
+          <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+            {w.schedules.map((s) => (
+              <li
+                key={s.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]"
+              >
+                <span className="min-w-0 text-slate-700">
+                  {s.group_name ?? 'Legal entity'} · {s.currency} · {s.section}{' '}
+                  · {s.frequency} · {s.format} ·{' '}
+                  {s.active ? 'Next period ' + s.period_start : 'Stopped'}{' '}
+                  {s.preparation_error && (
+                    <span className="text-red-700">{s.preparation_error}</span>
+                  )}
+                </span>
+                {canPrepare && s.active && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void save('schedules/' + s.id + '/stop', {})}
+                  >
+                    Stop schedule
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
-      ))}
+      )}
       {w.deliveries.some((d) => d.status === 'UNCERTAIN') && canReview && (
         <Input
           label="Transport verification evidence"
@@ -849,31 +862,51 @@ export function Schedules({
           change={setReason}
         />
       )}
-      {w.deliveries.map((d) => (
-        <div key={d.id} className="rounded border p-2">
-          {d.period_start} ·{' '}
-          {w.recipients.find((r) => r.id === d.recipient)?.email ?? d.recipient}{' '}
-          · {d.status} {d.last_error}
-          {canReview && d.status === 'UNCERTAIN' && (
-            <div>
-              {[true, false].map((ok) => (
-                <Button
-                  key={String(ok)}
-                  disabled={!reason}
-                  onClick={() =>
-                    void save('deliveries/' + d.id + '/resolve', {
-                      delivered: ok,
-                      reason,
-                    })
-                  }
-                >
-                  {ok ? 'Confirm delivered' : 'Confirm undelivered and retry'}
-                </Button>
-              ))}
-            </div>
-          )}
+      {!!w.deliveries.length && (
+        <div className="grid gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">Deliveries</h3>
+          <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+            {w.deliveries.map((d) => (
+              <li
+                key={d.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]"
+              >
+                <span className="flex min-w-0 flex-wrap items-center gap-2 text-slate-700">
+                  {d.period_start} ·{' '}
+                  {w.recipients.find((r) => r.id === d.recipient)?.email ??
+                    d.recipient}
+                  <StatusBadge status={d.status} />
+                  {d.last_error && (
+                    <span className="text-red-700">{d.last_error}</span>
+                  )}
+                </span>
+                {canReview && d.status === 'UNCERTAIN' && (
+                  <div className="flex flex-wrap gap-2">
+                    {[false, true].map((ok) => (
+                      <Button
+                        key={String(ok)}
+                        size="sm"
+                        variant={ok ? 'default' : 'outline'}
+                        disabled={!reason}
+                        onClick={() =>
+                          void save('deliveries/' + d.id + '/resolve', {
+                            delivered: ok,
+                            reason,
+                          })
+                        }
+                      >
+                        {ok
+                          ? 'Confirm delivered'
+                          : 'Confirm undelivered and retry'}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
-      ))}
+      )}
     </Panel>
   );
 }

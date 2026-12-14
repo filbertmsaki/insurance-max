@@ -1,6 +1,7 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Play } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Play } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -204,40 +205,17 @@ export function PolicyCancellationPage() {
   const handleCreate = () => submitNew.mutate();
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Back to policy"
-          onClick={() => {
-            if (policyId) {
-              navigate(paths.policyDetail(policyId));
-              return;
-            }
-
-            navigate(-1);
-          }}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Policy Cancellation
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {policy?.policy_no} ·{' '}
-            {isNew
-              ? 'Create a cancellation request'
-              : 'Review and manage cancellation'}
-          </p>
-        </div>
-        {tx && (
-          <div className="ml-auto">
-            <StatusBadge status={tx.stage} />
-          </div>
-        )}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Policy cancellation"
+        meta={policy?.policy_no}
+        status={tx ? <StatusBadge status={tx.stage} /> : undefined}
+        breadcrumbs={
+          policyId
+            ? [{ label: 'Policy', to: paths.policyDetail(policyId) }]
+            : undefined
+        }
+      />
 
       {policyError || contextError ? (
         <Alert variant="destructive">
@@ -249,7 +227,7 @@ export function PolicyCancellationPage() {
       ) : policyLoading || (!isNew && contextLoading) ? (
         <div
           role="status"
-          className="rounded-xl border bg-white p-8 text-sm text-slate-500"
+          className="rounded-lg border bg-white p-8 text-sm text-slate-500"
         >
           Loading policy details…
         </div>
@@ -379,7 +357,7 @@ export function PolicyCancellationPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-1">
-                  <div className="mb-4 rounded-xl bg-slate-900 p-5 text-white">
+                  <div className="mb-4 rounded-lg bg-slate-900 p-5 text-white">
                     <p className="text-sm text-slate-300">Return premium</p>
                     <p className="mt-1 text-2xl font-semibold tracking-tight">
                       {money(cancellation.refund_amount, tx.currency_code)}

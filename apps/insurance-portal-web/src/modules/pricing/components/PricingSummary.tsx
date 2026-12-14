@@ -37,7 +37,7 @@ export function PricingSummary({
           </p>
         </div>
         <div className="text-right">
-          <Badge variant="outline" className="mb-2 text-[10px]">
+          <Badge variant="outline" className="mb-2 text-xs">
             {STATE_LABELS[state]}
           </Badge>
           <p className="text-xs text-slate-500">Grand Total</p>

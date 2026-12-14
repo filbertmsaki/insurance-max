@@ -4,6 +4,9 @@ import { useSearchParams } from 'react-router-dom';
 import { FINANCIAL_REPORTS, type ReportRow } from '@insurance-max/contracts';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ViewTab, ViewTabs } from '../pages/workspace-ui';
 import { apiClient } from '@/modules/shared/api/client';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -12,7 +15,15 @@ import {
   FinanceBookEmpty,
   FinanceBookWorkspace,
 } from '../FinanceBookNavigation';
-import { Figures, Grid, Input, Select, Panel, Evidence } from './report-fields';
+import {
+  Actions,
+  Figures,
+  Grid,
+  Input,
+  Select,
+  Panel,
+  Evidence,
+} from './report-fields';
 import {
   formatAmount,
   versions,
@@ -47,13 +58,17 @@ export function FinancialReportingPage() {
     queryFn: ({ signal }) => foundationReadApi.scopes(signal),
   });
   return (
-    <main className="space-y-4">
+    <main className="space-y-5">
       <PageHeader
         title="Financial reporting"
-        description="Statements, disclosures and supporting reports from the posted ledger"
+        description="Statements, disclosures and supporting reports from the posted ledger."
       />
       {books.error && <p role="alert" className="finance-form-error">{getApiErrorMessage(books.error)}</p>}
-      {books.isLoading && <p role="status">Loading authorized books…</p>}
+      {books.isLoading && (
+        <div role="status" aria-label="Loading authorized books">
+          <Skeleton className="h-64 w-full" />
+        </div>
+      )}
       {active &&
         books.data &&
         (books.data.length ? (
@@ -86,18 +101,21 @@ function FinancialPerformance({
   const largest = Math.max(...totals.map((r) => Math.abs(Number(r.amount))), 1);
   return (
     <Panel title={'Financial performance in ' + currency}>
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {totals.map((r) => (
           <div key={r.key}>
-            <dt className="text-sm text-muted-foreground">{r.label}</dt>
-            <dd className="font-semibold tabular-nums">
+            <dt className="text-xs font-medium text-slate-500">{r.label}</dt>
+            <dd className="mt-0.5 text-[22px] font-semibold leading-tight tabular-nums text-slate-900">
               {formatAmount(r.amount)}
             </dd>
-            <div aria-hidden="true" className="mt-1 h-1.5 rounded bg-muted">
+            <div
+              aria-hidden="true"
+              className="mt-2 h-1.5 rounded-full bg-slate-100"
+            >
               <div
                 className={
-                  'h-full rounded ' +
-                  (Number(r.amount) < 0 ? 'bg-destructive' : 'bg-primary')
+                  'h-full rounded-full ' +
+                  (Number(r.amount) < 0 ? 'bg-red-500' : 'bg-primary-600')
                 }
                 style={{
                   width: (Math.abs(Number(r.amount)) / largest) * 100 + '%',
@@ -327,7 +345,12 @@ function Workspace({
   }
   if (workspace.error)
     return <p role="alert" className="finance-form-error">{getApiErrorMessage(workspace.error)}</p>;
-  if (!w) return <p role="status">Loading financial reporting…</p>;
+  if (!w)
+    return (
+      <div role="status" aria-label="Loading financial reporting">
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
   const templates = versions(
     w.documents.filter((v) => v.kind === 'TEMPLATE' && v.state === 'APPROVED'),
   );
@@ -337,11 +360,8 @@ function Workspace({
   const activeView =
     w.visibility && !scoped.includes(section) ? 'profit' : section;
   return (
-    <div className="space-y-4">
-      <nav
-        aria-label="Financial reporting tasks"
-        className="flex flex-wrap gap-2"
-      >
+    <div className="space-y-5">
+      <ViewTabs label="Financial reporting tasks">
         {[
           ['Reports', w.visibility ? 'profit' : 'position'],
           ...(canPrepare
@@ -359,22 +379,22 @@ function Workspace({
               ]
             : []),
         ].map(([label, v]) => (
-          <Button
+          <ViewTab
             key={label}
-            variant={section === v ? 'default' : 'outline'}
+            active={section === v}
             onClick={() => go({ view: v })}
           >
             {label}
-          </Button>
+          </ViewTab>
         ))}
-      </nav>
+      </ViewTabs>
       {error && (
-        <p role="alert" className="rounded border border-destructive p-3">
+        <p role="alert" className="finance-form-error">
           {error}
         </p>
       )}
       {notice && <p role="status" className="finance-form-success">{notice}</p>}
-      <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <fieldset disabled={busy} className="min-w-0 space-y-5">
         {activeView === 'mapping' && canPrepare && (
           <MappingForm w={w} save={save} load={load} />
         )}
@@ -394,9 +414,14 @@ function Workspace({
             )}
             {evidence.data && (
               <>
-                <p>
-                  {evidence.data.state} · Version {evidence.data.version} ·{' '}
-                  {evidence.data.subject_hash}
+                <p className="flex flex-wrap items-center gap-2 text-[13px] text-slate-600">
+                  <StatusBadge status={evidence.data.state} />
+                  <span>
+                    Version {evidence.data.version} ·{' '}
+                    <span className="break-all font-mono text-xs">
+                      {evidence.data.subject_hash}
+                    </span>
+                  </span>
                 </p>
                 {['PACK', 'GROUP'].includes(evidence.data.kind) && (
                   <Button
@@ -406,12 +431,21 @@ function Workspace({
                     Inspect all statement figures
                   </Button>
                 )}
-                <details open>
-                  <summary>Submitted evidence</summary>
-                  <Evidence data={evidence.data.payload} />
+                <details
+                  open
+                  className="rounded-lg border border-slate-200 p-4 text-[13px]"
+                >
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-900">
+                    Submitted evidence
+                  </summary>
+                  <div className="mt-3">
+                    <Evidence data={evidence.data.payload} />
+                  </div>
                 </details>
                 {evidence.data.reason && (
-                  <p>Review decision · {evidence.data.reason}</p>
+                  <p className="text-[13px] text-slate-600">
+                    Review decision · {evidence.data.reason}
+                  </p>
                 )}
                 {canReview && evidence.data.state === 'PENDING' && (
                   <>
@@ -420,8 +454,8 @@ function Workspace({
                       value={reason}
                       change={setReason}
                     />
-                    <div className="flex gap-2">
-                      {['APPROVED', 'REJECTED'].map((d) => (
+                    <Actions>
+                      {['REJECTED', 'APPROVED'].map((d) => (
                         <Button
                           key={d}
                           variant={d === 'APPROVED' ? 'default' : 'outline'}
@@ -439,7 +473,7 @@ function Workspace({
                             : 'Reject version'}
                         </Button>
                       ))}
-                    </div>
+                    </Actions>
                   </>
                 )}
               </>
@@ -529,7 +563,7 @@ function Workspace({
               </Grid>
             )}
             {!snapshots.length && (
-              <p>
+              <p className="text-[13px] text-slate-600">
                 {section === 'group'
                   ? 'Prepare a consolidated group from approved entity statements.'
                   : 'Generate the first statement pack after approving its account mapping.'}
@@ -543,10 +577,14 @@ function Workspace({
             {report.error && showReport && (
               <p role="alert" className="finance-form-error">{getApiErrorMessage(report.error)}</p>
             )}
-            {report.isFetching && <p role="status">Reading report…</p>}
+            {report.isFetching && (
+              <p role="status" className="text-[13px] text-slate-500">
+                Reading report…
+              </p>
+            )}
             {showReport && report.data && (
               <>
-                <p>
+                <p className="text-[13px] text-slate-600">
                   {report.data.identity && (
                     <>
                       {report.data.identity.legalName} ·{' '}
@@ -559,28 +597,31 @@ function Workspace({
                   {report.data.to} · Version {report.data.version}
                 </p>
                 {report.data.comparisonPeriod && (
-                  <p>
+                  <p className="text-[13px] text-slate-600">
                     Comparative period {report.data.comparisonPeriod.from} —{' '}
                     {report.data.comparisonPeriod.to}
                   </p>
                 )}
                 {report.data.positionComparisonPeriod && (
-                  <p>
+                  <p className="text-[13px] text-slate-600">
                     Comparative financial position at{' '}
                     {report.data.positionComparisonPeriod.to}
                   </p>
                 )}
                 {!!report.data.issues.length && (
-                  <ul className="list-disc pl-5" role="alert">
+                  <ul
+                    className="finance-form-error list-disc pl-8"
+                    role="alert"
+                  >
                     {report.data.issues.map((s) => (
                       <li key={s}>{s}</li>
                     ))}
                   </ul>
                 )}
                 {report.data.comparisonReason && (
-                  <p>Comparative basis · {report.data.comparisonReason}</p>
+                  <p className="text-[13px] text-slate-600">Comparative basis · {report.data.comparisonReason}</p>
                 )}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
                   {['PDF', 'XLSX', 'CSV'].map((f) => (
                     <Button
                       variant={
@@ -627,9 +668,11 @@ function Workspace({
           ))}
         {drill && (
           <>
-            <Button variant="outline" onClick={() => setDrill(null)}>
-              Close journal detail
-            </Button>
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={() => setDrill(null)}>
+                Close journal detail
+              </Button>
+            </div>
             {journal.error && (
               <p role="alert" className="finance-form-error">{getApiErrorMessage(journal.error)}</p>
             )}

@@ -2,14 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  MoreHorizontal,
-  ToggleLeft,
-  ToggleRight,
-} from 'lucide-react';
+import { Plus, Pencil, Trash2, ToggleLeft, ToggleRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -21,13 +14,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
   Form,
   FormControl,
@@ -49,9 +35,11 @@ import {
   tableFilters,
   useServerTable,
   type Column,
+  type DataTableRowAction,
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
   useCreateCategory,
@@ -73,20 +61,6 @@ const schema = z.object({
   is_active: z.boolean(),
 });
 type FormValues = z.infer<typeof schema>;
-
-// ─── Status badge ─────────────────────────────────────────────────────────────
-
-function ActiveBadge({ active }: { active: boolean }) {
-  return active ? (
-    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-      Active
-    </Badge>
-  ) : (
-    <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100">
-      Inactive
-    </Badge>
-  );
-}
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -191,7 +165,7 @@ export function CategoriesPage() {
     { key: 'name', header: 'Name', sortable: true, cell: (row) => row.name },
     {
       key: 'business_line',
-      header: 'Business Line',
+      header: 'Business line',
       cell: (row) => (
         <Badge variant="outline">
           {row.business_line === 'MOTOR' ? 'Motor' : 'Non-Motor'}
@@ -202,7 +176,9 @@ export function CategoriesPage() {
       key: 'is_active',
       header: 'Status',
       sortable: true,
-      cell: (row) => <ActiveBadge active={row.is_active} />,
+      cell: (row) => (
+        <StatusBadge status={row.is_active ? 'active' : 'inactive'} />
+      ),
     },
     {
       key: 'created_at',
@@ -214,73 +190,49 @@ export function CategoriesPage() {
         </span>
       ),
     },
+  ];
+
+  const rowActions: DataTableRowAction<InsuranceCategory>[] = [
+    { label: 'Edit', icon: Pencil, onClick: openEdit, hidden: !canUpdate },
     {
-      key: 'actions',
-      header: '',
-      className: 'w-12',
-      cell: (row) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8">
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {canUpdate && (
-              <DropdownMenuItem onClick={() => openEdit(row)}>
-                <Pencil className="mr-2 h-4 w-4" /> Edit
-              </DropdownMenuItem>
-            )}
-            {canUpdate && (
-              <DropdownMenuItem onClick={() => toggleActive(row)}>
-                {row.is_active ? (
-                  <>
-                    <ToggleLeft className="mr-2 h-4 w-4" />
-                    Deactivate
-                  </>
-                ) : (
-                  <>
-                    <ToggleRight className="mr-2 h-4 w-4" />
-                    Activate
-                  </>
-                )}
-              </DropdownMenuItem>
-            )}
-            {canDelete && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => setDeleteItem(row)}
-                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                >
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
+      label: 'Deactivate',
+      icon: ToggleLeft,
+      onClick: toggleActive,
+      hidden: (row) => !canUpdate || !row.is_active,
+    },
+    {
+      label: 'Activate',
+      icon: ToggleRight,
+      onClick: toggleActive,
+      hidden: (row) => !canUpdate || row.is_active,
+    },
+    {
+      label: 'Delete',
+      icon: Trash2,
+      onClick: setDeleteItem,
+      hidden: !canDelete,
+      destructive: true,
+      separator: true,
     },
   ];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Insurance Categories"
-        description="Manage top-level insurance product categories"
+        title="Insurance categories"
         action={
           canCreate ? (
             <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" /> New Category
+              <Plus className="h-4 w-4" aria-hidden="true" /> New category
             </Button>
           ) : undefined
         }
       />
 
-      {/* Filters */}
       <DataTable
         {...tableProps}
         columns={columns}
+        rowActions={rowActions}
         searchPlaceholder="Search categories…"
         filters={tableFilters(state.filters, [
           {
@@ -294,10 +246,10 @@ export function CategoriesPage() {
 
       {/* Create / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent side="right" size="md">
           <DialogHeader>
             <DialogTitle>
-              {editItem ? 'Edit Category' : 'New Category'}
+              {editItem ? 'Edit category' : 'New category'}
             </DialogTitle>
           </DialogHeader>
           <Form {...form}>
@@ -360,7 +312,7 @@ export function CategoriesPage() {
                 name="business_line"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Business Line</FormLabel>
+                    <FormLabel>Business line</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
@@ -405,7 +357,7 @@ export function CategoriesPage() {
                     createMutation.isPending || updateMutation.isPending
                   }
                 >
-                  {editItem ? 'Save Changes' : 'Create'}
+                  {editItem ? 'Save changes' : 'Create'}
                 </Button>
               </DialogFooter>
             </form>
@@ -419,7 +371,7 @@ export function CategoriesPage() {
         onOpenChange={(o) => {
           if (!o) setDeleteItem(null);
         }}
-        title="Delete Category"
+        title="Delete category?"
         description={`Delete "${deleteItem?.name}"? This action cannot be undone.`}
         confirmLabel="Delete"
         loading={deleteMutation.isPending}

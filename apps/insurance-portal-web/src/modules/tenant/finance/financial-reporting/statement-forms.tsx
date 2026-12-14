@@ -1,3 +1,12 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { useState } from 'react';
 import {
   FLOW_CLASSES,
@@ -170,10 +179,10 @@ export function MappingForm({
           change={setEffective}
         />
       </Grid>
-      <div className="max-h-[36rem] overflow-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr>
+      <div className="max-h-[36rem] overflow-auto rounded-lg border border-slate-200">
+        <Table className="w-full text-left text-[13px] text-slate-800">
+          <TableHeader className="sticky top-0 z-10 bg-slate-50">
+            <TableRow className="border-b border-slate-200">
               {[
                 'Account',
                 'Statement line',
@@ -183,21 +192,27 @@ export function MappingForm({
                 'Supporting report',
                 'Intercompany',
               ].map((x) => (
-                <th className="p-2" key={x}>
+                <TableHead
+                  className="whitespace-nowrap px-3 py-2.5 text-xs font-medium text-slate-500"
+                  key={x}
+                >
                   {x}
-                </th>
+                </TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="divide-y divide-slate-200">
             {accounts.map((a) => {
               const item = w.accounts.find((x) => x.account === a.account)!;
               return (
-                <tr key={a.account}>
-                  <th className="p-2">
+                <TableRow key={a.account} className="align-top">
+                  <TableHead
+                    scope="row"
+                    className="min-w-40 px-3 py-2.5 font-medium text-slate-900"
+                  >
                     {a.account} {item.name}
-                  </th>
-                  <td>
+                  </TableHead>
+                  <TableCell className="min-w-44 px-3 py-2">
                     <Select
                       label={'Statement line ' + a.account}
                       value={a.section}
@@ -225,8 +240,8 @@ export function MappingForm({
                         })
                       }
                     />
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell className="min-w-44 px-3 py-2">
                     <Select
                       label={'Cash flow ' + a.account}
                       value={a.flow}
@@ -235,8 +250,8 @@ export function MappingForm({
                         modify(a.account, { flow: s as AccountMapping['flow'] })
                       }
                     />
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell className="min-w-44 px-3 py-2">
                     {['INCOME', 'EXPENSE'].includes(item.type) &&
                       a.section !== 'OCI' && (
                         <Select
@@ -256,8 +271,8 @@ export function MappingForm({
                           }
                         />
                       )}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell className="min-w-44 px-3 py-2">
                     <Select
                       label={'Tax ' + a.account}
                       value={a.tax}
@@ -266,8 +281,8 @@ export function MappingForm({
                         modify(a.account, { tax: s as AccountMapping['tax'] })
                       }
                     />
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell className="min-w-44 px-3 py-2">
                     <Select
                       label={'Supporting report ' + a.account}
                       value={a.supporting ?? ''}
@@ -280,32 +295,31 @@ export function MappingForm({
                         })
                       }
                     />
-                  </td>
-                  <td>
-                    <label className="flex gap-2">
-                      <input
+                  </TableCell>
+                  <TableCell className="min-w-44 px-3 py-2">
+                    <label className="flex gap-2 pt-2">
+                      <Checkbox
                         className="finance-choice-control"
-                        type="checkbox"
                         checked={!!a.intercompany}
-                        onChange={(e) =>
-                          modify(a.account, { intercompany: e.target.checked })
+                        onCheckedChange={(checked) =>
+                          modify(a.account, { intercompany: checked === true })
                         }
                       />
                       Reciprocal account {a.account}
                     </label>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       <Memo
         label="Required disclosure titles, one per line"
         value={requiredNotes}
         change={setRequiredNotes}
       />
-      <div>
+      <div className="flex justify-end">
         <Button
           disabled={!basis || !effective || !accounts.length}
           onClick={() =>
@@ -555,7 +569,7 @@ export function PrepareForm({
           </Button>
         </fieldset>
       ))}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
           onClick={() =>

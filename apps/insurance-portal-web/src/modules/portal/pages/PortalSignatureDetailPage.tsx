@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 
-import { ErrorState } from '@/components/shared/ContentStates';
+import {
+  EmptyState,
+  ErrorState,
+  TableSkeleton,
+} from '@/components/shared/ContentStates';
+import { SectionCard } from '@/components/shared/DetailSections';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   Table,
   TableBody,
@@ -13,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { formatDateTime, statusTone } from '@/modules/tenant/engagement/utils';
+import { formatDateTime } from '@/modules/tenant/engagement/utils';
 
 import { portalApi, type PortalAudience } from '../api';
 import { usePageTitle } from '@/modules/shared/meta/page-title';
@@ -36,19 +40,14 @@ export function PortalSignatureDetailPage({
 
   const request = signatureQuery.data;
 
+  const participants = request?.participants ?? [];
+  const events = request?.events ?? [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Customer portal"
         title={request?.request_no ?? 'Signature request'}
-        description="Participants and lifecycle events visible through the portal."
-        status={
-          request ? (
-            <Badge variant="outline" className={statusTone(request.status)}>
-              {request.status}
-            </Badge>
-          ) : undefined
-        }
+        status={request ? <StatusBadge status={request.status} /> : undefined}
       />
 
       {signatureQuery.isError ? (
@@ -56,13 +55,14 @@ export function PortalSignatureDetailPage({
           description="Signature request detail could not be loaded."
           onRetry={() => signatureQuery.refetch()}
         />
+      ) : signatureQuery.isLoading ? (
+        <TableSkeleton rows={4} columns={4} />
       ) : (
         <>
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-base">Participants</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <SectionCard title="Participants" flush>
+            {participants.length === 0 ? (
+              <EmptyState title="No participants" />
+            ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -73,26 +73,19 @@ export function PortalSignatureDetailPage({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(request?.participants ?? []).map((participant) => (
+                  {participants.map((participant) => (
                     <TableRow key={participant.id}>
                       <TableCell>
-                        <div className="space-y-1">
-                          <div className="font-medium text-slate-900">
-                            {participant.name}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {participant.email}
-                          </div>
+                        <div className="font-medium text-slate-900">
+                          {participant.name}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {participant.email}
                         </div>
                       </TableCell>
                       <TableCell>{participant.participant_type}</TableCell>
                       <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={statusTone(participant.status)}
-                        >
-                          {participant.status}
-                        </Badge>
+                        <StatusBadge status={participant.status} />
                       </TableCell>
                       <TableCell>
                         {formatDateTime(participant.signed_at)}
@@ -101,14 +94,13 @@ export function PortalSignatureDetailPage({
                   ))}
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+            )}
+          </SectionCard>
 
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-base">Event history</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <SectionCard title="Event history" flush>
+            {events.length === 0 ? (
+              <EmptyState title="No events recorded" />
+            ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -119,18 +111,18 @@ export function PortalSignatureDetailPage({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(request?.events ?? []).map((event) => (
+                  {events.map((event) => (
                     <TableRow key={event.id}>
                       <TableCell>{event.event_type}</TableCell>
                       <TableCell>{event.actor_type}</TableCell>
                       <TableCell>{formatDateTime(event.created_at)}</TableCell>
-                      <TableCell>{event.notes ?? '-'}</TableCell>
+                      <TableCell>{event.notes ?? '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+            )}
+          </SectionCard>
         </>
       )}
     </div>

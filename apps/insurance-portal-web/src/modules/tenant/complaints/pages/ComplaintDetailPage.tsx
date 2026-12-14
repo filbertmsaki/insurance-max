@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { CheckCircle2, MessageSquarePlus, UserPlus } from 'lucide-react';
 
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import {
+  StatusBadge,
+  humanizeStatus,
+} from '@/components/shared/StatusBadge';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
+import { Card } from '@/components/ui/card';
+import { ErrorState } from '@/components/shared/ContentStates';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,14 +19,16 @@ import { complaintsApi } from '../api';
 import { complaintTone, formatComplaintDate } from '../utils';
 import { usePageTitle } from '@/modules/shared/meta/page-title';
 
-function Detail({ label, value }: { label: string; value?: string | null }) {
-  return (
-    <div>
-      <div className="text-xs uppercase text-slate-500">{label}</div>
-      <div className="mt-1 font-medium text-slate-900">{value || '-'}</div>
-    </div>
-  );
-}
+const DECISIONS = [
+  'resolve',
+  'escalate',
+  'close',
+  'reopen',
+  'cancel',
+  'appeal',
+] as const;
+
+const show = (value?: string | null) => (value ? humanizeStatus(value) : '—');
 
 export function ComplaintDetailPage() {
   const { id } = useParams();
@@ -71,108 +78,118 @@ export function ComplaintDetailPage() {
   });
 
   const complaint = complaintQuery.data;
+  if (complaintQuery.isError) {
+    return (
+      <Card>
+        <ErrorState
+          title="Unable to load complaint"
+          onRetry={() => complaintQuery.refetch()}
+        />
+      </Card>
+    );
+  }
   if (complaintQuery.isLoading || !complaint) {
     return <Skeleton className="h-[640px] w-full" />;
   }
 
+  const comments = commentsQuery.data ?? [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Complaints"
         title={complaint.complaint_no}
-        description={complaint.subject}
-        action={
-          <Button asChild variant="outline">
-            <Link to="/apps/complaints">Back</Link>
-          </Button>
+        status={
+          <StatusBadge
+            status={complaint.status}
+            tone={complaintTone(complaint.status)}
+          />
         }
+        meta={complaint.subject}
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-base">Complaint Profile</CardTitle>
-              <Badge
-                variant="outline"
-                className={complaintTone(complaint.status)}
-              >
-                {complaint.status}
-              </Badge>
-            </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-3">
-              <Detail label="Category" value={complaint.category} />
-              <Detail label="Priority" value={complaint.priority} />
-              <Detail label="Channel" value={complaint.reported_channel} />
-              <Detail
-                label="Acknowledgement Due"
-                value={formatComplaintDate(complaint.acknowledgement_due_at)}
-              />
-              <Detail
-                label="Resolution Due"
-                value={formatComplaintDate(complaint.resolution_due_at)}
-              />
-              <Detail
-                label="Customer Acceptance"
-                value={complaint.customer_acceptance_status}
-              />
-            </CardContent>
-          </Card>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-5">
+          <SectionCard title="Details">
+            <KeyValueGrid
+              items={[
+                { label: 'Category', value: complaint.category || '—' },
+                { label: 'Priority', value: show(complaint.priority) },
+                { label: 'Channel', value: show(complaint.reported_channel) },
+                {
+                  label: 'Acknowledgement due',
+                  value: formatComplaintDate(complaint.acknowledgement_due_at),
+                },
+                {
+                  label: 'Resolution due',
+                  value: formatComplaintDate(complaint.resolution_due_at),
+                },
+                {
+                  label: 'Customer acceptance',
+                  value: show(complaint.customer_acceptance_status),
+                },
+              ]}
+            />
+          </SectionCard>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Resolution Notes</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-slate-700">
-              <p>{complaint.description}</p>
-              <Detail label="Resolution" value={complaint.resolution} />
-              <Detail label="Root Cause" value={complaint.root_cause} />
-              <Detail
-                label="Corrective Action"
-                value={complaint.corrective_action}
+          <SectionCard title="Resolution">
+            <div className="space-y-4">
+              {complaint.description ? (
+                <p className="text-sm text-slate-700">
+                  {complaint.description}
+                </p>
+              ) : null}
+              <KeyValueGrid
+                columns={2}
+                items={[
+                  { label: 'Resolution', value: complaint.resolution || '—' },
+                  { label: 'Root cause', value: complaint.root_cause || '—' },
+                  {
+                    label: 'Corrective action',
+                    value: complaint.corrective_action || '—',
+                  },
+                  {
+                    label: 'Preventive action',
+                    value: complaint.preventive_action || '—',
+                  },
+                ]}
               />
-              <Detail
-                label="Preventive Action"
-                value={complaint.preventive_action}
-              />
-            </CardContent>
-          </Card>
+            </div>
+          </SectionCard>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Comments</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {(commentsQuery.data ?? []).map((comment) => (
-                <div key={comment.id} className="border-b pb-3 last:border-b-0">
-                  <div className="text-sm text-slate-700">{comment.body}</div>
-                  <div className="mt-1 text-xs text-slate-500">
-                    {formatComplaintDate(comment.created_at)} ·{' '}
-                    {comment.is_customer_visible
-                      ? 'Customer visible'
-                      : 'Internal'}
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <SectionCard title="Comments">
+            {comments.length ? (
+              <ul className="divide-y divide-slate-100">
+                {comments.map((comment) => (
+                  <li key={comment.id} className="py-3 first:pt-0 last:pb-0">
+                    <p className="text-sm text-slate-700">{comment.body}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {formatComplaintDate(comment.created_at)} ·{' '}
+                      {comment.is_customer_visible
+                        ? 'Customer visible'
+                        : 'Internal'}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">No comments yet.</p>
+            )}
+          </SectionCard>
         </div>
 
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Actions</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Button
-                className="w-full justify-start"
-                variant="outline"
-                onClick={() => acknowledgeMutation.mutate()}
-              >
-                <CheckCircle2 className="mr-2 h-4 w-4" />
-                Acknowledge
-              </Button>
+        <SectionCard title="Actions" className="self-start">
+          <div className="space-y-3">
+            <Button
+              className="w-full justify-start"
+              variant="outline"
+              onClick={() => acknowledgeMutation.mutate()}
+            >
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              Acknowledge
+            </Button>
+            <div className="space-y-2 border-t border-slate-100 pt-3">
               <Input
+                aria-label="Assigned user ID"
                 value={assignee}
                 onChange={(event) => setAssignee(event.target.value)}
                 placeholder="Assigned user ID"
@@ -183,10 +200,13 @@ export function ComplaintDetailPage() {
                 disabled={!assignee}
                 onClick={() => assignMutation.mutate()}
               >
-                <UserPlus className="mr-2 h-4 w-4" />
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
                 Assign
               </Button>
+            </div>
+            <div className="space-y-2 border-t border-slate-100 pt-3">
               <Textarea
+                aria-label="Comment or decision reason"
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="Comment or decision reason"
@@ -197,32 +217,24 @@ export function ComplaintDetailPage() {
                 disabled={!note}
                 onClick={() => commentMutation.mutate()}
               >
-                <MessageSquarePlus className="mr-2 h-4 w-4" />
+                <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
                 Add customer-visible comment
               </Button>
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    'resolve',
-                    'escalate',
-                    'close',
-                    'reopen',
-                    'cancel',
-                    'appeal',
-                  ] as const
-                ).map((action) => (
-                  <Button
-                    key={action}
-                    variant="ghost"
-                    onClick={() => decisionMutation.mutate(action)}
-                  >
-                    {action}
-                  </Button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+              {DECISIONS.map((action) => (
+                <Button
+                  key={action}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => decisionMutation.mutate(action)}
+                >
+                  {humanizeStatus(action)}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </SectionCard>
       </div>
     </div>
   );

@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { AppBarConfig } from '@/components/layout/app-bar/AppBarConfig';
+import { PageHeader } from '@/components/shared/PageHeader';
 import type { Chip } from './types';
 
 /**
- * Breadcrumb, title, description and the primary action. On phones the
- * breadcrumb and description are hidden, the title sits in a 56px bar and the
- * primary action becomes a floating button.
+ * The standard PageHeader with the register's actions.
  */
 export function ListHeader({
   title,
@@ -24,76 +21,29 @@ export function ListHeader({
   primaryAction?: { label: string; onClick: () => void };
   extras?: ReactNode;
 }) {
+  const trail = breadcrumb.map((crumb, index) => ({
+    label: crumb.label,
+    to: index < breadcrumb.length - 1 ? crumb.href : undefined,
+  }));
   return (
-    <>
-      {/* Phones: the title lives in the shared app bar. */}
-      <AppBarConfig title={title} />
-      <header className="mb-4 flex items-end justify-between gap-3 max-md:hidden">
-        <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="mb-1 max-md:hidden">
-            <ol className="flex flex-wrap items-center gap-1 text-xs text-[#5B6275]">
-              {breadcrumb.map((crumb, index) => (
-                <li key={crumb.label} className="flex items-center gap-1">
-                  {index > 0 ? (
-                    <ChevronRight className="h-3 w-3" aria-hidden />
-                  ) : null}
-                  {crumb.href && index < breadcrumb.length - 1 ? (
-                    <Link
-                      to={crumb.href}
-                      className="rounded hover:text-[#1B1F2E] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C]"
-                    >
-                      {crumb.label}
-                    </Link>
-                  ) : (
-                    <span
-                      aria-current={
-                        index === breadcrumb.length - 1 ? 'page' : undefined
-                      }
-                    >
-                      {crumb.label}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </nav>
-          <h1 className="truncate text-lg font-bold text-[#1B1F2E] md:text-[22px] md:leading-8 lg:text-2xl">
-            {title}
-          </h1>
-          {description ? (
-            <p className="mt-0.5 truncate text-sm text-[#5B6275] max-md:hidden">
-              {description}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {extras ? <div className="max-md:hidden">{extras}</div> : null}
-          {primaryAction ? (
-            <Button
-              type="button"
-              onClick={primaryAction.onClick}
-              className="max-md:hidden"
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              {primaryAction.label}
-            </Button>
-          ) : null}
-        </div>
-      </header>
-
-      {primaryAction ? (
-        <Button
-          type="button"
-          onClick={primaryAction.onClick}
-          size="lg"
-          className="fixed right-4 bottom-5 z-30 shadow-lg md:hidden"
-          style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
-        >
-          <Plus className="h-5 w-5" aria-hidden />
-          {primaryAction.label}
-        </Button>
-      ) : null}
-    </>
+    <PageHeader
+      title={title}
+      description={description}
+      breadcrumbs={trail}
+      action={
+        extras || primaryAction ? (
+          <>
+            {extras}
+            {primaryAction ? (
+              <Button type="button" onClick={primaryAction.onClick}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {primaryAction.label}
+              </Button>
+            ) : null}
+          </>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -112,11 +62,7 @@ export function SummaryChips({
   label: string;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
-    >
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {chips.map((chip) => {
         const id = chip.id === 'all' ? '' : chip.id;
         const selected = value === id;
@@ -138,7 +84,7 @@ export function SummaryChips({
                   'min-w-6 rounded-full px-1.5 text-xs tabular-nums',
                   selected
                     ? 'bg-white/20 text-white'
-                    : 'bg-[#EEF0F4] text-[#4A5165]',
+                    : 'bg-slate-100 text-slate-700',
                 )}
               >
                 {count}

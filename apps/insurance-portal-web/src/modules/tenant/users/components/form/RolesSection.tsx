@@ -33,11 +33,11 @@ export function RolesSection({ options }: { options: UserAccessOptions }) {
               badges={
                 <>
                   {role.is_administrative && (
-                    <Badge variant="warning" className="text-[10px]">
+                    <Badge variant="warning" className="text-xs">
                       Administrator
                     </Badge>
                   )}
-                  <Badge variant="muted" className="text-[10px]">
+                  <Badge variant="muted" className="text-xs">
                     {role.permissions.length} permissions
                   </Badge>
                 </>

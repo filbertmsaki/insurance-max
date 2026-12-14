@@ -59,7 +59,7 @@ const COLUMNS: ListColumn<CustomerRecord>[] = [
       <ToneBadge
         tone={row.customer_type === 'CORPORATE' ? 'info' : 'neutral'}
         icon={null}
-        className="text-[11px] leading-4"
+        className="text-xs leading-4"
       >
         {typeLabel(row)}
       </ToneBadge>

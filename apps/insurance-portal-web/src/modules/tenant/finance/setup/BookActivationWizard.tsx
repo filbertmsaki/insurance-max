@@ -227,7 +227,7 @@ export function BookActivationWizard({
       </WizardRail>
       <div className="finance-wizard-main">
         <WizardStepHeader
-          eyebrow={`Step ${index + 1} of ${activationSteps.length} · Book activation for ${overview.inventory.book.book_code}`}
+          progress={`Step ${index + 1} of ${activationSteps.length} · Book activation for ${overview.inventory.book.book_code}`}
           title={selected.title}
           description={selected.description}
           status={

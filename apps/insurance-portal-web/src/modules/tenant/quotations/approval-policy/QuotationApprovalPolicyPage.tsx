@@ -9,13 +9,14 @@ import { Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { TableSkeleton } from '@/components/shared/ContentStates';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { ErrorState } from '@/components/shared/ContentStates';
+import { Skeleton } from '@/components/ui/skeleton';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { usePageTitle } from '@/modules/shared/meta/page-title';
@@ -79,7 +80,7 @@ function MultiPick({
                 aria-label={`Remove ${labelFor(id)}`}
                 onClick={() => onChange(value.filter((item) => item !== id))}
               >
-                <X className="h-3 w-3" />
+                <X className="h-3 w-3" aria-hidden="true" />
               </button>
             )}
           </Badge>
@@ -256,7 +257,7 @@ function ScopeFields({
  * enforces every rule; users cannot change their own approval entry.
  */
 export function QuotationApprovalPolicyPage() {
-  usePageTitle('Quotation Approval');
+  usePageTitle('Quotation approval');
   const queryClient = useQueryClient();
   const currentUserId = useAuthStore((state) => state.user?.id);
   const policyQuery = useQuery({
@@ -308,12 +309,25 @@ export function QuotationApprovalPolicyPage() {
 
   if (policyQuery.isError) {
     return (
-      <p role="alert" className="text-sm text-red-600">
-        {getApiErrorMessage(policyQuery.error)}
-      </p>
+      <>
+        <PageHeader title="Quotation approval" />
+        <ErrorState
+          title="Unable to load approval settings"
+          description={getApiErrorMessage(policyQuery.error)}
+          onRetry={() => void policyQuery.refetch()}
+        />
+      </>
     );
   }
-  if (!draft) return <TableSkeleton />;
+  if (!draft) {
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
 
   const update = (next: Partial<QuotationApprovalPolicy>) =>
     setEdited({ ...draft, ...next });
@@ -329,10 +343,10 @@ export function QuotationApprovalPolicyPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Quotation Approval"
-        description="Approve eligible quotations automatically, or let selected users complete and approve their own. Quotations outside these rules follow the normal approval process."
+        title="Quotation approval"
+        description="Quotations outside these rules follow the normal approval process."
         action={
           <Button onClick={() => save.mutate(draft)} disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save changes'}
@@ -340,18 +354,11 @@ export function QuotationApprovalPolicyPage() {
         }
       />
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-          <div>
-            <CardTitle className="text-base">Automatic approval</CardTitle>
-            <p className="text-sm text-slate-500">
-              When a quotation that needs approval is completed and matches an
-              enabled rule, the system approves it and records the rule. With
-              “Create invoice automatically”, every completed quotation the rule
-              covers also gets its payment invoice straight away (no “Request
-              Payment” step); payment is still recorded in Finance.
-            </p>
-          </div>
+      <SectionCard
+        title="Automatic approval"
+        description="Completed quotations that match an enabled rule are approved automatically. With “Create invoice automatically” the invoice is issued at once; payment is still recorded in Finance."
+        flush
+        action={
           <Switch
             aria-label="Enable automatic approval"
             checked={auto.enabled}
@@ -359,14 +366,15 @@ export function QuotationApprovalPolicyPage() {
               update({ auto_approval: { ...auto, enabled } })
             }
           />
-        </CardHeader>
-        <CardContent className="space-y-4">
+        }
+      >
+        <div className="divide-y divide-slate-200">
           {auto.rules.map((rule, index) => (
-            <div key={rule.id} className="space-y-3 rounded-lg border p-3">
+            <div key={rule.id} className="space-y-4 px-5 py-4">
               <div className="flex flex-wrap items-center gap-3">
                 <Input
                   aria-label="Rule name"
-                  className="max-w-xs"
+                  className="sm:max-w-xs"
                   value={rule.name}
                   onChange={(event) => {
                     const rules = [...auto.rules];
@@ -430,7 +438,7 @@ export function QuotationApprovalPolicyPage() {
                     })
                   }
                 >
-                  <Trash2 className="mr-1 h-4 w-4" />
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                   Remove
                 </Button>
               </div>
@@ -446,6 +454,7 @@ export function QuotationApprovalPolicyPage() {
               />
             </div>
           ))}
+          <div className="px-5 py-4">
           <Button
             variant="outline"
             size="sm"
@@ -466,22 +475,18 @@ export function QuotationApprovalPolicyPage() {
               })
             }
           >
-            <Plus className="mr-1 h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             Add rule
           </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
-          <div>
-            <CardTitle className="text-base">Direct approval</CardTitle>
-            <p className="text-sm text-slate-500">
-              Listed users see “Complete and Approve” on their own quotations
-              within their limits. They also need the “Complete and approve own
-              quotations” permission, given in user management.
-            </p>
           </div>
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        title="Direct approval"
+        description="Listed users can complete and approve their own quotations within their limits. They also need the “Complete and approve own quotations” permission in user management."
+        flush
+        action={
           <Switch
             aria-label="Enable direct approval"
             checked={direct.enabled}
@@ -489,8 +494,9 @@ export function QuotationApprovalPolicyPage() {
               update({ direct_approval: { ...direct, enabled } })
             }
           />
-        </CardHeader>
-        <CardContent className="space-y-4">
+        }
+      >
+        <div className="divide-y divide-slate-200">
           {direct.approvers.map((approver, index) => {
             const isOwn = approver.user_id === currentUserId;
             // Locked unless the caller is the only policy administrator.
@@ -507,21 +513,20 @@ export function QuotationApprovalPolicyPage() {
                 },
               });
             return (
-              <div
-                key={approver.user_id}
-                className="space-y-3 rounded-lg border p-3"
-              >
+              <div key={approver.user_id} className="space-y-4 px-5 py-4">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-medium text-slate-900">
-                    {userLabel(approver.user_id)}
-                  </span>
-                  {isOwn && (
-                    <Badge variant="muted">
-                      {isSelf
-                        ? 'Your own authority — ask another administrator to change it'
-                        : 'Your own authority — editable because you are the only administrator; changes are audited'}
-                    </Badge>
-                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900">
+                      {userLabel(approver.user_id)}
+                    </p>
+                    {isOwn && (
+                      <p className="text-xs text-slate-500">
+                        {isSelf
+                          ? 'Your own authority — ask another administrator to change it'
+                          : 'Your own authority — editable because you are the only administrator; changes are audited'}
+                      </p>
+                    )}
+                  </div>
                   <label className="flex items-center gap-2 text-sm">
                     <Switch
                       checked={approver.enabled}
@@ -568,7 +573,7 @@ export function QuotationApprovalPolicyPage() {
                       className="ml-auto"
                       onClick={() => setApprover(null)}
                     >
-                      <Trash2 className="mr-1 h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                       Remove
                     </Button>
                   )}
@@ -584,7 +589,7 @@ export function QuotationApprovalPolicyPage() {
             );
           })}
           {unlistedUsers.length > 0 && (
-            <div className="max-w-sm">
+            <div className="max-w-sm px-5 py-4">
               <Combobox
                 options={unlistedUsers}
                 value=""
@@ -605,8 +610,8 @@ export function QuotationApprovalPolicyPage() {
               />
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
     </div>
   );
 }

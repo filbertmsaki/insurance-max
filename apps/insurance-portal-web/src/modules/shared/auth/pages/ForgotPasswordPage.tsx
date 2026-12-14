@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -12,7 +13,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import {
   Form,
@@ -43,7 +43,7 @@ export function ForgotPasswordPage() {
         <Card className="w-full max-w-md text-center">
           <CardContent className="pt-8 pb-8 space-y-4">
             <Mail className="h-16 w-16 text-blue-500 mx-auto" />
-            <h2 className="text-xl font-semibold">Check your email</h2>
+            <PageHeader title="Check your email" className="mb-0" />
             <p className="text-slate-500 text-sm">
               If an account exists for that email, we've sent password reset
               instructions.
@@ -68,9 +68,7 @@ export function ForgotPasswordPage() {
         </div>
         <Card>
           <CardHeader>
-            <CardTitle role="heading" aria-level={1}>
-              Reset your password
-            </CardTitle>
+            <PageHeader title="Reset your password" className="mb-0" />
             <CardDescription>
               Enter your email and we'll send you a reset link
             </CardDescription>

@@ -1,3 +1,4 @@
+import { NativeSelect } from '@/components/ui/native-select';
 import { Check, CircleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -70,11 +71,11 @@ export function QuotationJourneyProgress({
 
   return (
     <nav aria-label={`${journeyLabel} progress`}>
-      <select
+      <NativeSelect
         aria-label={`Navigate ${journeyLabel.toLowerCase()} steps`}
         value={currentStep}
         onChange={(event) => onStepClick?.(event.target.value)}
-        className="mb-4 min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 text-base sm:hidden"
+        containerClassName="mb-4 sm:hidden"
       >
         {steps.map((step, index) => (
           <option
@@ -88,7 +89,7 @@ export function QuotationJourneyProgress({
             {errorSteps.includes(step.id) ? ' — Needs attention' : ''}
           </option>
         ))}
-      </select>
+      </NativeSelect>
 
       <ol className="hidden items-center gap-2 sm:flex">
         {steps.map((step, index) => {
@@ -109,7 +110,10 @@ export function QuotationJourneyProgress({
           return (
             <li
               key={step.id}
-              className={cn('flex min-w-0 items-center gap-2', !isLast && 'flex-1')}
+              className={cn(
+                'flex min-w-0 items-center gap-2',
+                !isLast && 'flex-1',
+              )}
             >
               <button
                 type="button"
@@ -120,12 +124,14 @@ export function QuotationJourneyProgress({
                 className={cn(
                   'group flex shrink-0 items-center gap-2 rounded-full py-0.5 pr-2 transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500',
-                  clickable ? 'cursor-pointer hover:bg-slate-50' : 'cursor-default',
+                  clickable
+                    ? 'cursor-pointer hover:bg-slate-50'
+                    : 'cursor-default',
                 )}
               >
                 <span
                   className={cn(
-                    'flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold transition-all duration-300',
+                    'flex h-6 w-6 items-center justify-center rounded-full border text-xs font-semibold transition-all duration-300',
                     MARKER_CLASSES[status],
                   )}
                 >
@@ -151,7 +157,9 @@ export function QuotationJourneyProgress({
                   aria-hidden="true"
                   className={cn(
                     'h-px min-w-4 flex-1 transition-colors duration-300',
-                    isPassed[index] ? LINE_FILLED_CLASSES : LINE_UPCOMING_CLASSES,
+                    isPassed[index]
+                      ? LINE_FILLED_CLASSES
+                      : LINE_UPCOMING_CLASSES,
                   )}
                 />
               )}

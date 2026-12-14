@@ -1,3 +1,11 @@
+import {
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+} from '@/components/ui/table';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -211,24 +219,24 @@ export function OperatingPostings({
                   </Button>
                 </p>
               )}
-              <table className="my-2 w-full text-left">
-                <thead>
-                  <tr>
-                    <th>Account</th>
-                    <th>Role</th>
-                    <th>Debit</th>
-                    <th>Credit</th>
-                    <th>Dimensions</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table className="my-2 w-full text-left">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Account</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Debit</TableHead>
+                    <TableHead>Credit</TableHead>
+                    <TableHead>Dimensions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {item.lines.map((line, i) => (
-                    <tr key={i}>
-                      <td>{line.account}</td>
-                      <td>{line.role}</td>
-                      <td>{line.debit}</td>
-                      <td>{line.credit}</td>
-                      <td>
+                    <TableRow key={i}>
+                      <TableCell>{line.account}</TableCell>
+                      <TableCell>{line.role}</TableCell>
+                      <TableCell>{line.debit}</TableCell>
+                      <TableCell>{line.credit}</TableCell>
+                      <TableCell>
                         {Object.entries(line.dimensions ?? {})
                           .filter(([k]) =>
                             [
@@ -240,11 +248,11 @@ export function OperatingPostings({
                           )
                           .map(([k, v]) => k + ' ' + v)
                           .join(', ')}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
               <p>
                 {item.expired
                   ? 'Approval expired. The preparer can renew this request.'

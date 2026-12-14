@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { SetupOverview } from './api';
@@ -115,14 +116,13 @@ export function ProductScopeSelector({
         <div className="max-h-80 space-y-2 overflow-y-auto">
           {shown.map((product) => (
             <label key={product.id} className="flex items-start gap-2 text-sm">
-              <input
+              <Checkbox
                 className="finance-choice-control"
-                type="checkbox"
                 disabled={disabled}
                 checked={selectedSet.has(product.id)}
-                onChange={(event) =>
+                onCheckedChange={(checked) =>
                   onChange(
-                    event.target.checked
+                    checked === true
                       ? [...new Set([...selected, product.id])]
                       : selected.filter((id) => id !== product.id),
                   )

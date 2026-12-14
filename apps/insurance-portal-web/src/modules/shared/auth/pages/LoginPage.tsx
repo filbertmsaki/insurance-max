@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -13,7 +14,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import {
   Form,
@@ -91,9 +91,7 @@ export function LoginPage() {
       <div className="w-full max-w-md">
         <Card>
           <CardHeader className="px-6 pb-2 pt-8 sm:px-8">
-            <CardTitle role="heading" aria-level={1} className="text-xl">
-              Sign in
-            </CardTitle>
+            <PageHeader title="Sign in" className="mb-0" />
             <CardDescription>
               Enter your email and password to continue.
             </CardDescription>

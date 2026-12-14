@@ -4,15 +4,26 @@ import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { ActionMenu } from '@/components/shared/ActionMenu';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { EmptyState } from '@/components/shared/ContentStates';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 
 import { engagementApi } from '../api';
-import { formatDateTime, statusTone } from '../utils';
+import { engagementTone, formatDateTime } from '../utils';
 import { usePageTitle } from '@/modules/shared/meta/page-title';
 
 export function DocumentTemplateDetailPage() {
@@ -28,6 +39,7 @@ export function DocumentTemplateDetailPage() {
     '{\n  "policy": { "number": "POL-2026-0001" },\n  "customer": { "name": "Amina Juma" }\n}',
   );
   const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
+  const [tab, setTab] = useState('versions');
 
   const templateQuery = useQuery({
     queryKey: ['engagement', 'document-template', id],
@@ -82,115 +94,103 @@ export function DocumentTemplateDetailPage() {
   });
 
   const template = templateQuery.data;
+  const versions = template?.versions ?? [];
+  const runAction = (action: string, versionId: string) =>
+    versionActionMutation.mutate({ action, versionId });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Engagement"
-        title={template?.template_code ?? 'Template detail'}
-        description={template?.template_name ?? 'Template versions and preview'}
+        title={template?.template_code ?? 'Template'}
+        meta={template?.template_name}
       />
 
-      <Tabs defaultValue="versions" className="space-y-4">
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList>
           <TabsTrigger value="versions">Versions</TabsTrigger>
-          <TabsTrigger value="new">New Version</TabsTrigger>
+          <TabsTrigger value="new">New version</TabsTrigger>
           <TabsTrigger value="preview">Preview</TabsTrigger>
         </TabsList>
 
         <TabsContent value="versions">
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardContent className="space-y-4 pt-6">
-              {(template?.versions ?? []).map((version) => (
-                <div
-                  key={version.id}
-                  className="rounded-lg border border-slate-200 p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="font-medium text-slate-900">
+          <Card className="overflow-hidden">
+            {versions.length ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Version</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="w-px text-right">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {versions.map((version) => (
+                    <TableRow key={version.id}>
+                      <TableCell className="font-medium text-slate-900">
                         Version {version.version_number}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {formatDateTime(version.created_at)}
-                      </div>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={statusTone(version.status)}
-                    >
-                      {version.status}
-                    </Badge>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setPreviewVersionId(version.id)}
-                    >
-                      Preview
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        versionActionMutation.mutate({
-                          action: 'submit',
-                          versionId: version.id,
-                        })
-                      }
-                    >
-                      Submit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        versionActionMutation.mutate({
-                          action: 'approve',
-                          versionId: version.id,
-                        })
-                      }
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        versionActionMutation.mutate({
-                          action: 'publish',
-                          versionId: version.id,
-                        })
-                      }
-                    >
-                      Publish
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        versionActionMutation.mutate({
-                          action: 'retire',
-                          versionId: version.id,
-                        })
-                      }
-                    >
-                      Retire
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
+                      </TableCell>
+                      <TableCell>{formatDateTime(version.created_at)}</TableCell>
+                      <TableCell>
+                        <StatusBadge
+                          status={version.status}
+                          tone={engagementTone(version.status)}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setPreviewVersionId(version.id);
+                              setTab('preview');
+                            }}
+                          >
+                            Preview
+                          </Button>
+                          <ActionMenu
+                            ariaLabel={`Actions for version ${version.version_number}`}
+                            items={[
+                              {
+                                label: 'Submit',
+                                onClick: () => runAction('submit', version.id),
+                              },
+                              {
+                                label: 'Approve',
+                                onClick: () =>
+                                  runAction('approve', version.id),
+                              },
+                              {
+                                label: 'Publish',
+                                onClick: () =>
+                                  runAction('publish', version.id),
+                              },
+                              {
+                                label: 'Retire',
+                                destructive: true,
+                                separatorBefore: true,
+                                onClick: () => runAction('retire', version.id),
+                              },
+                            ]}
+                          />
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <EmptyState title="No versions yet" />
+            )}
           </Card>
         </TabsContent>
 
         <TabsContent value="new">
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-base">Create version</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <SectionCard title="New version" className="max-w-4xl">
+            <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="template-content">Template content</Label>
                 <Textarea
@@ -215,30 +215,30 @@ export function DocumentTemplateDetailPage() {
                   onChange={(e) => setSampleData(e.target.value)}
                 />
               </div>
-              <Button
-                onClick={() => createVersionMutation.mutate()}
-                disabled={createVersionMutation.isPending}
-              >
-                Save version
-              </Button>
-            </CardContent>
-          </Card>
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => createVersionMutation.mutate()}
+                  disabled={createVersionMutation.isPending}
+                >
+                  Save version
+                </Button>
+              </div>
+            </div>
+          </SectionCard>
         </TabsContent>
 
         <TabsContent value="preview">
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardContent className="pt-6">
-              {previewQuery.data ? (
-                <pre className="whitespace-pre-wrap rounded-lg bg-slate-950 p-4 text-sm text-slate-100">
-                  {previewQuery.data.rendered}
-                </pre>
-              ) : (
-                <div className="text-sm text-slate-500">
-                  Select a version from the Versions tab to preview it.
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <SectionCard title="Preview">
+            {previewQuery.data ? (
+              <pre className="whitespace-pre-wrap rounded-md bg-slate-50 p-4 text-sm text-slate-800">
+                {previewQuery.data.rendered}
+              </pre>
+            ) : (
+              <p className="text-sm text-slate-500">
+                Choose Preview on a version to see it here.
+              </p>
+            )}
+          </SectionCard>
         </TabsContent>
       </Tabs>
     </div>

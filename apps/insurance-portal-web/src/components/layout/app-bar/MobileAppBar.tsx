@@ -90,12 +90,12 @@ export function MobileAppBar({
 
         <div className="min-w-0 flex-1 px-1 leading-tight">
           {inner && config?.subtitle ? (
-            <p className="truncate text-[11px] font-medium tracking-wide text-[var(--color-text-muted)] uppercase">
+            <p className="truncate text-xs font-medium text-[var(--color-text-muted)]">
               {config.subtitle}
             </p>
           ) : null}
           {title ? (
-            <h1 className="truncate text-base font-bold text-[var(--color-text)]">
+            <h1 className="line-clamp-2 break-words text-base font-semibold text-text">
               {title}
             </h1>
           ) : logoUrl ? (
@@ -124,7 +124,7 @@ export function MobileAppBar({
               {unreadCount > 0 ? (
                 <span
                   aria-hidden
-                  className="absolute top-1.5 right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--color-danger)] px-1 text-[10px] leading-none font-semibold text-white ring-2 ring-[var(--color-surface)]"
+                  className="absolute top-1.5 right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--color-danger)] px-1 text-xs leading-none font-semibold text-white ring-2 ring-[var(--color-surface)]"
                 >
                   {unreadLabel(unreadCount)}
                 </span>

@@ -59,9 +59,15 @@ export const TextInput = React.forwardRef<HTMLInputElement, TextInputProps>(
           className={cn(password && 'pr-12', className)}
           style={{
             ...style,
-            ...(prefix ? { paddingInlineStart: `calc(${widths.prefix}px + 2 * var(--control-padding-x))` } : {}),
+            ...(prefix
+              ? {
+                  paddingInlineStart: `calc(${widths.prefix}px + 2 * var(--control-padding-x))`,
+                }
+              : {}),
             ...(suffix && !password
-              ? { paddingInlineEnd: `calc(${widths.suffix}px + 2 * var(--control-padding-x))` }
+              ? {
+                  paddingInlineEnd: `calc(${widths.suffix}px + 2 * var(--control-padding-x))`,
+                }
               : {}),
           }}
         />

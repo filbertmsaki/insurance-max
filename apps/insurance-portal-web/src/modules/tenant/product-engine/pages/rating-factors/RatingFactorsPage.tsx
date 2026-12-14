@@ -2,15 +2,7 @@ import { useState, useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  MoreHorizontal,
-  ToggleLeft,
-  ToggleRight,
-  X,
-} from 'lucide-react';
+import { Plus, Pencil, Trash2, ToggleLeft, ToggleRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -22,13 +14,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
   Form,
   FormControl,
@@ -50,9 +35,11 @@ import {
   tableFilters,
   useServerTable,
   type Column,
+  type DataTableRowAction,
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
   useCreateFactor,
@@ -146,7 +133,6 @@ function TagInput({
             }
           }}
           placeholder="Type option and press Enter"
-          className="h-8"
         />
         <Button type="button" variant="outline" size="sm" onClick={add}>
           Add
@@ -155,41 +141,21 @@ function TagInput({
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((opt) => (
-            <span
-              key={opt}
-              className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full border border-blue-200"
-            >
+            <Badge key={opt} variant="primary">
               {opt}
               <button
                 type="button"
                 onClick={() => remove(opt)}
-                className="hover:text-red-500"
+                className="rounded-full hover:text-red-600"
+                aria-label={`Remove ${opt}`}
               >
-                <X className="h-2.5 w-2.5" />
+                <X aria-hidden="true" />
               </button>
-            </span>
+            </Badge>
           ))}
         </div>
       )}
     </div>
-  );
-}
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
-
-function DataTypeBadge({ type }: { type: FactorDataType }) {
-  const colors: Record<FactorDataType, string> = {
-    NUMBER: 'bg-blue-50 text-blue-700 border-blue-200',
-    DECIMAL: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-    INTEGER: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    TEXT: 'bg-slate-50 text-slate-700 border-slate-200',
-    DATE: 'bg-purple-50 text-purple-700 border-purple-200',
-    BOOLEAN: 'bg-yellow-50 text-yellow-700 border-yellow-200',
-    SELECT: 'bg-green-50 text-green-700 border-green-200',
-    MULTI_SELECT: 'bg-orange-50 text-orange-700 border-orange-200',
-  };
-  return (
-    <Badge className={`${colors[type]} hover:${colors[type]}`}>{type}</Badge>
   );
 }
 
@@ -308,9 +274,9 @@ export function RatingFactorsPage() {
     { key: 'name', header: 'Name', sortable: true, cell: (row) => row.name },
     {
       key: 'data_type',
-      header: 'Data Type',
+      header: 'Data type',
       sortable: true,
-      cell: (row) => <DataTypeBadge type={row.data_type} />,
+      cell: (row) => <Badge variant="outline">{row.data_type}</Badge>,
     },
     {
       key: 'is_required',
@@ -318,93 +284,60 @@ export function RatingFactorsPage() {
       sortable: true,
       cell: (row) =>
         row.is_required ? (
-          <Badge className="bg-red-50 text-red-600 border-red-200 hover:bg-red-50">
-            Yes
-          </Badge>
+          <Badge variant="warning">Yes</Badge>
         ) : (
-          <span className="text-slate-400 text-sm">No</span>
+          <span className="text-sm text-slate-500">No</span>
         ),
     },
     {
       key: 'is_active',
       header: 'Status',
       sortable: true,
-      cell: (row) =>
-        row.is_active ? (
-          <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-            Active
-          </Badge>
-        ) : (
-          <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100">
-            Inactive
-          </Badge>
-        ),
-    },
-    {
-      key: 'actions',
-      header: '',
-      className: 'w-12',
       cell: (row) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8">
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {canUpdate && (
-              <DropdownMenuItem onClick={() => openEdit(row)}>
-                <Pencil className="mr-2 h-4 w-4" /> Edit
-              </DropdownMenuItem>
-            )}
-            {canUpdate && (
-              <DropdownMenuItem
-                onClick={() =>
-                  updateMutation.mutate({
-                    id: row.id,
-                    data: { is_active: !row.is_active },
-                  })
-                }
-              >
-                {row.is_active ? (
-                  <>
-                    <ToggleLeft className="mr-2 h-4 w-4" />
-                    Deactivate
-                  </>
-                ) : (
-                  <>
-                    <ToggleRight className="mr-2 h-4 w-4" />
-                    Activate
-                  </>
-                )}
-              </DropdownMenuItem>
-            )}
-            {canDelete && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => setDeleteItem(row)}
-                  className="text-red-600 focus:text-red-600 focus:bg-red-50"
-                >
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <StatusBadge status={row.is_active ? 'active' : 'inactive'} />
       ),
     },
   ];
 
+  function toggleActive(row: RatingFactor) {
+    updateMutation.mutate({
+      id: row.id,
+      data: { is_active: !row.is_active },
+    });
+  }
+
+  const rowActions: DataTableRowAction<RatingFactor>[] = [
+    { label: 'Edit', icon: Pencil, onClick: openEdit, hidden: !canUpdate },
+    {
+      label: 'Deactivate',
+      icon: ToggleLeft,
+      onClick: toggleActive,
+      hidden: (row) => !canUpdate || !row.is_active,
+    },
+    {
+      label: 'Activate',
+      icon: ToggleRight,
+      onClick: toggleActive,
+      hidden: (row) => !canUpdate || row.is_active,
+    },
+    {
+      label: 'Delete',
+      icon: Trash2,
+      onClick: setDeleteItem,
+      hidden: !canDelete,
+      destructive: true,
+      separator: true,
+    },
+  ];
+
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Rating Factors"
-        description="Define the factors used for premium calculation"
+        title="Rating factors"
         action={
           canCreate ? (
             <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" /> New Factor
+              <Plus className="h-4 w-4" aria-hidden="true" /> New factor
             </Button>
           ) : undefined
         }
@@ -413,12 +346,13 @@ export function RatingFactorsPage() {
       <DataTable
         {...tableProps}
         columns={columns}
+        rowActions={rowActions}
         searchPlaceholder="Search factors…"
         filters={tableFilters(state.filters, [
           {
             key: 'data_type',
             label: 'Type',
-            placeholder: 'All Types',
+            placeholder: 'All types',
             options: DATA_TYPES.map((t) => ({ value: t, label: t })),
           },
           {
@@ -431,15 +365,15 @@ export function RatingFactorsPage() {
       />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent side="right" size="lg">
           <DialogHeader>
             <DialogTitle>
-              {editItem ? 'Edit Factor' : 'New Rating Factor'}
+              {editItem ? 'Edit rating factor' : 'New rating factor'}
             </DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="code"
@@ -467,7 +401,7 @@ export function RatingFactorsPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Data Type <span className="text-red-500">*</span>
+                        Data type <span className="text-red-500">*</span>
                       </FormLabel>
                       <Select
                         value={field.value}
@@ -562,7 +496,7 @@ export function RatingFactorsPage() {
                 name="default_value"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Default Value</FormLabel>
+                    <FormLabel>Default value</FormLabel>
                     <FormControl>
                       <Input {...field} placeholder="Optional default" />
                     </FormControl>
@@ -570,7 +504,7 @@ export function RatingFactorsPage() {
                   </FormItem>
                 )}
               />
-              <div className="flex gap-6">
+              <div className="flex flex-wrap gap-6">
                 <FormField
                   control={form.control}
                   name="is_required"
@@ -616,7 +550,7 @@ export function RatingFactorsPage() {
                     createMutation.isPending || updateMutation.isPending
                   }
                 >
-                  {editItem ? 'Save Changes' : 'Create'}
+                  {editItem ? 'Save changes' : 'Create'}
                 </Button>
               </DialogFooter>
             </form>
@@ -629,7 +563,7 @@ export function RatingFactorsPage() {
         onOpenChange={(o) => {
           if (!o) setDeleteItem(null);
         }}
-        title="Delete Factor"
+        title="Delete rating factor?"
         description={`Delete factor "${deleteItem?.name}"? This cannot be undone.`}
         confirmLabel="Delete"
         loading={deleteMutation.isPending}

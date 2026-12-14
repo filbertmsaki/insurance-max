@@ -332,7 +332,6 @@ export function IntermediaryQuotationFormPage() {
             </Link>
           </Button>
           <PageHeader
-            eyebrow="Intermediary Portal"
             title={isEdit ? 'Edit Quotation Draft' : 'New Quotation Draft'}
             description="Capture the customer, product, risk, and cover basics before underwriting finalization."
           />
@@ -351,7 +350,7 @@ export function IntermediaryQuotationFormPage() {
       </div>
 
       <form className="space-y-6" onSubmit={submit}>
-        <Card className="rounded-xl border-slate-200 shadow-sm">
+        <Card className="rounded-lg border-slate-200 shadow-sm">
           <CardHeader>
             <CardTitle className="text-base">Quotation Scope</CardTitle>
           </CardHeader>
@@ -600,7 +599,7 @@ export function IntermediaryQuotationFormPage() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-xl border-slate-200 shadow-sm">
+        <Card className="rounded-lg border-slate-200 shadow-sm">
           <CardHeader>
             <CardTitle className="text-base">Cover Basics</CardTitle>
           </CardHeader>

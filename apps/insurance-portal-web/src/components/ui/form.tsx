@@ -133,7 +133,10 @@ const FormDescription = React.forwardRef<
     <p
       ref={ref}
       id={formDescriptionId}
-      className={cn('text-[length:var(--helper-font-size)] text-[var(--color-text-muted)]', className)}
+      className={cn(
+        'text-[length:var(--helper-font-size)] text-[var(--color-text-muted)]',
+        className,
+      )}
       {...props}
     />
   );
@@ -156,7 +159,10 @@ const FormMessage = React.forwardRef<
       ref={ref}
       id={formMessageId}
       role="alert"
-      className={cn('text-[length:var(--helper-font-size)] text-[var(--color-danger)]', className)}
+      className={cn(
+        'text-[length:var(--helper-font-size)] text-[var(--color-danger)]',
+        className,
+      )}
       {...props}
     >
       {body}

@@ -7,10 +7,9 @@ import {
   useServerTable,
   type Column,
 } from '@/components/data-table';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { StatusBadge, humanizeStatus } from '@/components/shared/StatusBadge';
 import type { SignatureRequestRecord } from '@/modules/tenant/engagement/api';
-import { formatDateTime, statusTone } from '@/modules/tenant/engagement/utils';
+import { formatDateTime } from '@/modules/tenant/engagement/utils';
 
 import { portalApi, type PortalAudience } from '../api';
 
@@ -24,14 +23,14 @@ const STATUS_OPTIONS = [
   'DECLINED',
   'CANCELLED',
   'EXPIRED',
-].map((value) => ({ label: value, value }));
+].map((value) => ({ label: humanizeStatus(value), value }));
 
 export function PortalSignaturesPage({
   audience,
 }: {
   audience: PortalAudience;
 }) {
-  const basePath = `/${audience}/signatures`;
+  const basePath = `/apps/${audience}/signatures`;
 
   const { tableProps, state } = useServerTable<
     SignatureRequestRecord,
@@ -68,11 +67,7 @@ export function PortalSignaturesPage({
       key: 'status',
       header: 'Status',
       sortable: true,
-      cell: (request) => (
-        <Badge variant="outline" className={statusTone(request.status)}>
-          {request.status}
-        </Badge>
-      ),
+      cell: (request) => <StatusBadge status={request.status} />,
     },
     {
       key: 'created_at',
@@ -83,29 +78,18 @@ export function PortalSignaturesPage({
   ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Customer portal"
-        title="Signature Requests"
-        description="Requests tied to portal-visible documents and their current execution state."
-      />
+    <div className="space-y-5">
+      <PageHeader title="Signature requests" />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Request list</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search signature requests…"
-            filters={tableFilters(state.filters, [
-              { key: 'status', label: 'Status', options: STATUS_OPTIONS },
-            ])}
-            emptyMessage="No signature requests. New requests will appear here when a shared document needs signature activity."
-          />
-        </CardContent>
-      </Card>
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search signature requests…"
+        filters={tableFilters(state.filters, [
+          { key: 'status', label: 'Status', options: STATUS_OPTIONS },
+        ])}
+        emptyMessage="No signature requests."
+      />
     </div>
   );
 }

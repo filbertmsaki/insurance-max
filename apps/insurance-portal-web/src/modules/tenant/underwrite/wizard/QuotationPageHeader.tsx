@@ -1,53 +1,34 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/shared/PageHeader';
 
 /**
- * Page header shared by the quotation create, edit and view screens: a round
- * back button, an eyebrow with an optional badge, the title and optional
- * actions (stacked full-width on mobile).
+ * Page header shared by the quotation create, edit and view screens. It is
+ * the standard PageHeader: the route breadcrumb links back to the list, the
+ * badge sits beside the title and actions align right.
  */
 export function QuotationPageHeader({
-  eyebrow,
   title,
   badge,
-  backLabel,
-  onBack,
+  meta,
   actions,
 }: {
-  eyebrow: string;
-  title: ReactNode;
+  title: string;
   badge?: ReactNode;
-  backLabel: string;
-  onBack: () => void;
+  /** Secondary line under the title, such as the quotation number. */
+  meta?: ReactNode;
+  /** @deprecated The breadcrumb links back to the list. */
+  backLabel?: string;
+  /** @deprecated The breadcrumb links back to the list. */
+  onBack?: () => void;
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-center gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-9 w-9 shrink-0 rounded-full px-0 sm:h-8 sm:w-8"
-          aria-label={backLabel}
-          title={backLabel}
-          onClick={onBack}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <h1 className="text-base font-semibold leading-tight text-slate-900 [overflow-wrap:anywhere]">
-            {title}
-          </h1>
-          <span className="text-xs text-slate-500">· {eyebrow}</span>
-          {badge}
-        </div>
-      </div>
-      {actions ? (
-        <div className="grid auto-cols-fr grid-flow-col gap-2 sm:flex [&_button]:min-h-11 sm:[&_button]:min-h-10">
-          {actions}
-        </div>
-      ) : null}
-    </div>
+    <PageHeader
+      title={title}
+      status={badge}
+      meta={meta}
+      action={actions}
+      className="mb-0"
+    />
   );
 }

@@ -36,6 +36,7 @@ import {
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, type Column } from '@/components/data-table';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { StatusBadge, humanizeStatus } from '@/components/shared/StatusBadge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
   useAllActiveCategories,
@@ -77,13 +78,6 @@ const STATUSES: ProductRuleStatus[] = [
   'SUSPENDED',
   'EXPIRED',
 ];
-
-const STATUS_STYLES: Record<ProductRuleStatus, string> = {
-  ACTIVE: 'bg-green-50 text-green-700 border-green-200',
-  INACTIVE: 'bg-slate-100 text-slate-500 border-slate-200',
-  SUSPENDED: 'bg-amber-50 text-amber-700 border-amber-200',
-  EXPIRED: 'bg-red-50 text-red-700 border-red-200',
-};
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
 
@@ -213,16 +207,15 @@ export function TaxRulesPage() {
   const columns: Column<ProductTaxRule>[] = [
     {
       key: 'tax_code',
-      header: 'Tax Code',
+      header: 'Tax code',
       sortable: true,
       className: 'font-mono text-xs font-medium',
       cell: (rule) => rule.tax_code,
     },
     {
       key: 'tax_name',
-      header: 'Tax Name',
+      header: 'Tax name',
       sortable: true,
-      className: 'text-sm',
       cell: (rule) => rule.tax_name,
     },
     {
@@ -230,55 +223,45 @@ export function TaxRulesPage() {
       header: 'Category',
       sortable: true,
       cell: (rule) => (
-        <Badge variant="outline" className="text-[10px]">
-          {rule.charge_category.replace('_', ' ')}
-        </Badge>
+        <Badge variant="outline">{humanizeStatus(rule.charge_category)}</Badge>
       ),
     },
     {
       key: 'tax_type',
       header: 'Type',
       sortable: true,
-      className: 'text-sm',
-      cell: (rule) => rule.tax_type,
+      cell: (rule) => humanizeStatus(rule.tax_type),
     },
     {
       key: 'rate',
-      header: 'Rate / Amount',
-      className: 'text-sm font-mono',
+      header: 'Rate / amount',
+      className: 'font-mono tabular-nums',
       cell: (rule) => rateValueSummary(rule),
     },
     {
       key: 'scope',
       header: 'Scope',
-      className: 'text-xs text-slate-500',
+      className: 'text-slate-600',
       cell: (rule) => scopeSummary(rule),
     },
     {
       key: 'calculation_base',
-      header: 'Calc. Base',
-      className: 'text-xs text-slate-500',
-      cell: (rule) => rule.calculation_base.replace('_', ' '),
+      header: 'Calculation base',
+      className: 'text-slate-600',
+      cell: (rule) => humanizeStatus(rule.calculation_base),
     },
     {
       key: 'effective_from',
-      header: 'Effective Period',
+      header: 'Effective period',
       sortable: true,
-      className: 'text-xs text-slate-500',
+      className: 'whitespace-nowrap text-slate-600',
       cell: (rule) => `${rule.effective_from} → ${rule.effective_to}`,
     },
     {
       key: 'status',
       header: 'Status',
       sortable: true,
-      cell: (rule) => (
-        <Badge
-          variant="outline"
-          className={`text-[10px] ${STATUS_STYLES[rule.status]}`}
-        >
-          {rule.status}
-        </Badge>
-      ),
+      cell: (rule) => <StatusBadge status={rule.status} />,
     },
   ];
 
@@ -318,14 +301,14 @@ export function TaxRulesPage() {
   }
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Tax Rules"
-        description="Configure taxes, levies and fees applied to risk premiums during pricing"
+        title="Tax rules"
+        description="Taxes, levies and fees applied to risk premiums during pricing."
         action={
           canCreate ? (
             <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" /> New Tax Rule
+              <Plus className="h-4 w-4" aria-hidden="true" /> New tax rule
             </Button>
           ) : undefined
         }
@@ -336,7 +319,7 @@ export function TaxRulesPage() {
         columns={columns}
         rowKey={(rule) => rule.id}
         searchPlaceholder="Search tax code or name"
-        emptyMessage='No tax rules yet. Click "New Tax Rule" to add one.'
+        emptyMessage="No tax rules yet"
         rowActions={[
           {
             label: 'Delete',
@@ -350,20 +333,20 @@ export function TaxRulesPage() {
 
       {/* Create Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogContent side="right" size="lg">
           <DialogHeader>
-            <DialogTitle>New Tax Rule</DialogTitle>
+            <DialogTitle>New tax rule</DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="tax_name"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Tax Name <span className="text-red-500">*</span>
+                        Tax name <span className="text-red-500">*</span>
                       </FormLabel>
                       <FormControl>
                         <Input {...field} placeholder="e.g. VAT" />
@@ -378,7 +361,7 @@ export function TaxRulesPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        Tax Code <span className="text-red-500">*</span>
+                        Tax code <span className="text-red-500">*</span>
                       </FormLabel>
                       <FormControl>
                         <Input {...field} placeholder="e.g. VAT-MAINLAND" />
@@ -389,13 +372,13 @@ export function TaxRulesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="tax_type"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Tax Type</FormLabel>
+                      <FormLabel>Tax type</FormLabel>
                       <Select
                         value={field.value}
                         onValueChange={field.onChange}
@@ -408,7 +391,7 @@ export function TaxRulesPage() {
                         <SelectContent>
                           {TAX_TYPES.map((t) => (
                             <SelectItem key={t} value={t}>
-                              {t}
+                              {humanizeStatus(t)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -472,33 +455,35 @@ export function TaxRulesPage() {
                 )}
               </div>
 
-              <button
+              <Button
                 type="button"
-                className="text-xs font-medium text-slate-500 hover:text-slate-700"
+                variant="link"
+                className="h-auto px-0"
+                aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((v) => !v)}
               >
                 {showAdvanced
                   ? 'Hide advanced options'
-                  : 'Show advanced options (dates, scope, category, limits, status)'}
-              </button>
+                  : 'Show advanced options'}
+              </Button>
 
               {showAdvanced && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-4">
+                <div className="space-y-4 border-t border-slate-200 pt-4">
                   <div>
-                    <p className="text-sm font-medium text-slate-900">
-                      Effective Period
-                    </p>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Effective period
+                    </h3>
                     <p className="text-xs text-slate-500">
                       Defaults to active from today with no end date.
                     </p>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <FormField
                       control={form.control}
                       name="effective_from"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-xs">From</FormLabel>
+                          <FormLabel>From</FormLabel>
                           <FormControl>
                             <Input
                               type="date"
@@ -515,7 +500,7 @@ export function TaxRulesPage() {
                       name="effective_to"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-xs">To</FormLabel>
+                          <FormLabel>To</FormLabel>
                           <FormControl>
                             <Input
                               type="date"
@@ -529,19 +514,21 @@ export function TaxRulesPage() {
                     />
                   </div>
 
-                  <div>
-                    <p className="text-sm font-medium text-slate-900">Scope</p>
+                  <div className="border-t border-slate-200 pt-4">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Scope
+                    </h3>
                     <p className="text-xs text-slate-500">
                       Leave blank to apply to all products.
                     </p>
                   </div>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <FormField
                       control={form.control}
                       name="category_id"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-xs">Category</FormLabel>
+                          <FormLabel>Category</FormLabel>
                           <Select
                             value={field.value || 'none'}
                             onValueChange={(v) => {
@@ -572,7 +559,7 @@ export function TaxRulesPage() {
                       name="product_id"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-xs">Product</FormLabel>
+                          <FormLabel>Product</FormLabel>
                           <Select
                             value={field.value || 'none'}
                             onValueChange={(v) => {
@@ -602,7 +589,7 @@ export function TaxRulesPage() {
                       name="risk_id"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-xs">Risk</FormLabel>
+                          <FormLabel>Risk</FormLabel>
                           <Select
                             value={field.value || 'none'}
                             onValueChange={(v) =>
@@ -629,13 +616,13 @@ export function TaxRulesPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
                     <FormField
                       control={form.control}
                       name="charge_category"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Charge Category</FormLabel>
+                          <FormLabel>Charge category</FormLabel>
                           <Select
                             value={field.value}
                             onValueChange={field.onChange}
@@ -648,7 +635,7 @@ export function TaxRulesPage() {
                             <SelectContent>
                               {CHARGE_CATEGORIES.map((c) => (
                                 <SelectItem key={c} value={c}>
-                                  {c.replace('_', ' ')}
+                                  {humanizeStatus(c)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -662,7 +649,7 @@ export function TaxRulesPage() {
                       name="calculation_base"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Calculation Base</FormLabel>
+                          <FormLabel>Calculation base</FormLabel>
                           <Select
                             value={field.value}
                             onValueChange={field.onChange}
@@ -675,7 +662,7 @@ export function TaxRulesPage() {
                             <SelectContent>
                               {CALCULATION_BASES.map((b) => (
                                 <SelectItem key={b} value={b}>
-                                  {b.replace('_', ' ')}
+                                  {humanizeStatus(b)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -686,13 +673,13 @@ export function TaxRulesPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <FormField
                       control={form.control}
                       name="minimum_charge_amount"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Minimum Charge</FormLabel>
+                          <FormLabel>Minimum charge</FormLabel>
                           <FormControl>
                             <Input
                               type="number"
@@ -716,7 +703,7 @@ export function TaxRulesPage() {
                       name="maximum_charge_amount"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Maximum Charge</FormLabel>
+                          <FormLabel>Maximum charge</FormLabel>
                           <FormControl>
                             <Input
                               type="number"
@@ -755,7 +742,7 @@ export function TaxRulesPage() {
                           <SelectContent>
                             {STATUSES.map((s) => (
                               <SelectItem key={s} value={s}>
-                                {s}
+                                {humanizeStatus(s)}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -777,7 +764,7 @@ export function TaxRulesPage() {
                           />
                         </FormControl>
                         <FormLabel className="!mt-0">
-                          Taxable (this charge is itself subject to further tax)
+                          Taxable (subject to further tax)
                         </FormLabel>
                       </FormItem>
                     )}
@@ -807,7 +794,7 @@ export function TaxRulesPage() {
         onOpenChange={(o) => {
           if (!o) setDeleteRule(null);
         }}
-        title="Delete Tax Rule"
+        title="Delete tax rule?"
         description={`Delete tax rule "${deleteRule?.tax_name}"? This cannot be undone.`}
         confirmLabel="Delete"
         loading={deleteMutation.isPending}

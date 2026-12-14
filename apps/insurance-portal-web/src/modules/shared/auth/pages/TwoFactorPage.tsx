@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
@@ -11,7 +12,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -77,9 +77,7 @@ export function TwoFactorPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle role="heading" aria-level={1}>
-              Two-factor authentication
-            </CardTitle>
+            <PageHeader title="Two-factor authentication" className="mb-0" />
             <CardDescription>
               {useBackup
                 ? 'Enter one of your backup codes'

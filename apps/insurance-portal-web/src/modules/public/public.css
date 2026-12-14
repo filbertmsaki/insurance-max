@@ -1,38 +1,37 @@
 ﻿/*
  * Public website theme.
- * Material Design tokens (colour roles, type scale, 8px spacing grid, shape and
- * elevation) applied to the existing Insurance Max brand. Every rule is scoped
- * to public surfaces so the authenticated app's Tailwind theme is unaffected.
+ * The public pages keep their own marketing layout but use the application
+ * tokens (src/tokens.css) for colour, radius, control height and type, so they
+ * read as the same product. Every rule is scoped to public surfaces.
  */
 .public-site {
-  /* Colour roles */
-  --md-primary: #405189;
-  --md-primary-hover: #364574;
+  /* Colour roles, mapped onto the application tokens (src/tokens.css). */
+  --md-primary: var(--color-primary-600);
+  --md-primary-hover: var(--color-primary-700);
   --md-on-primary: #fff;
-  --md-primary-container: #e8ebf5;
-  --md-on-primary-container: #232c4b;
-  --md-secondary: #087e70;
-  --md-secondary-container: #e3f4f1;
-  --md-surface: #fff;
-  --md-surface-low: #f6f7fa;
-  --md-surface-variant: #eef0f5;
-  --md-on-surface: #1d2433;
-  --md-on-surface-variant: #4b5565;
-  --md-outline: #7b8494;
-  --md-outline-variant: #dde1e8;
-  --md-error: #b3261e;
-  --md-error-container: #fcefee;
-  --md-on-error-container: #8c1d18;
-  --md-warning-container: #fff4d6;
-  --md-on-warning-container: #5c4300;
+  --md-primary-container: var(--color-primary-50);
+  --md-on-primary-container: var(--color-primary-800);
+  --md-secondary: var(--color-success);
+  --md-secondary-container: var(--color-success-bg);
+  --md-surface: var(--color-surface);
+  --md-surface-low: var(--color-canvas);
+  --md-surface-variant: var(--color-surface-muted);
+  --md-on-surface: var(--color-text);
+  --md-on-surface-variant: var(--color-text-muted);
+  --md-outline: var(--color-border-hover);
+  --md-outline-variant: var(--color-border);
+  --md-error: var(--color-danger);
+  --md-error-container: var(--color-danger-bg);
+  --md-on-error-container: var(--color-danger);
+  --md-warning-container: var(--color-warning-bg);
+  --md-on-warning-container: var(--color-warning);
 
-  /* Shape, elevation, spacing */
-  --md-radius-xs: 4px;
-  --md-radius-sm: 8px;
-  --md-radius-md: 12px;
+  /* Shape, elevation, spacing: controls 6px, cards 8px. */
+  --md-radius-xs: var(--radius-control);
+  --md-radius-sm: var(--radius-control);
+  --md-radius-md: var(--radius-card);
   --md-radius-full: 999px;
-  --md-elevation-1:
-    0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --md-elevation-1: 0 1px 2px rgba(16, 24, 40, 0.05);
   --md-elevation-2:
     0 2px 4px rgba(16, 24, 40, 0.06), 0 4px 12px rgba(16, 24, 40, 0.08);
   --md-gutter: 24px;
@@ -41,8 +40,8 @@
 
   color: var(--md-on-surface);
   background: var(--md-surface);
-  font-family: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
-  font-size: 16px;
+  font-family: var(--font-family);
+  font-size: 15px;
   line-height: 1.5;
   min-height: 100dvh;
   display: flex;
@@ -74,15 +73,15 @@
   overflow-wrap: break-word;
 }
 .public-site h1 {
-  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.25rem);
+  font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
   line-height: 1.2;
 }
 .public-site h2 {
-  font-size: clamp(1.375rem, 1.2rem + 0.6vw, 1.625rem);
+  font-size: clamp(1.25rem, 1.15rem + 0.4vw, 1.5rem);
   line-height: 1.3;
 }
 .public-site h3 {
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.4;
 }
 .public-site .md-body-secondary {
@@ -186,9 +185,9 @@
   align-items: center;
   min-height: 40px;
   padding: 8px 12px;
-  border-radius: var(--md-radius-full);
+  border-radius: var(--md-radius-sm);
   color: var(--md-on-surface-variant);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -214,13 +213,13 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 10px 24px;
+  min-height: var(--control-height-md);
+  padding: 8px 16px;
   border: 1px solid var(--md-primary);
-  border-radius: var(--md-radius-full);
+  border-radius: var(--md-radius-sm);
   background: var(--md-primary);
   color: var(--md-on-primary);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
@@ -228,28 +227,31 @@
 .public-site .button:hover {
   background: var(--md-primary-hover);
   border-color: var(--md-primary-hover);
-  box-shadow: var(--md-elevation-1);
 }
 .public-site .button-small {
-  min-height: 40px;
-  padding: 8px 20px;
+  min-height: var(--control-height-sm);
+  padding: 6px 12px;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 .public-site .button-outline {
-  background: transparent;
-  border-color: var(--md-outline);
-  color: var(--md-primary);
+  background: var(--md-surface);
+  border-color: var(--md-outline-variant);
+  color: var(--md-on-surface);
 }
 .public-site .button-outline:hover {
-  background: var(--md-primary-container);
-  border-color: var(--md-outline);
-  box-shadow: none;
+  background: var(--md-surface-variant);
+  border-color: var(--md-outline-variant);
 }
-.public-site button:disabled,
-.public-site .button:disabled {
-  opacity: 0.5;
+.public-site button:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
-  box-shadow: none;
+}
+.public-site .button:disabled {
+  opacity: 1;
+  border-color: var(--color-disabled-bg);
+  background: var(--color-disabled-bg);
+  color: var(--color-disabled-text);
 }
 .public-site .text-link {
   display: inline-flex;
@@ -257,7 +259,7 @@
   gap: 6px;
   min-height: 40px;
   color: var(--md-primary);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 .public-site .text-link:hover {
@@ -282,7 +284,7 @@
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: var(--md-radius-full);
+  border-radius: var(--md-radius-sm);
   background: transparent;
   color: var(--md-on-surface);
 }
@@ -375,6 +377,7 @@
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-radius-md);
   background: var(--md-surface);
+  box-shadow: var(--md-elevation-1);
 }
 .category-grid {
   display: grid;
@@ -390,13 +393,11 @@
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-radius-md);
   background: var(--md-surface);
-  transition:
-    box-shadow 150ms ease,
-    border-color 150ms ease;
+  box-shadow: var(--md-elevation-1);
+  transition: border-color 150ms ease;
 }
 .category-card:hover {
   border-color: var(--md-outline);
-  box-shadow: var(--md-elevation-1);
 }
 .category-card p {
   margin-top: 4px;
@@ -417,7 +418,7 @@
   flex-shrink: 0;
   width: 40px;
   height: 40px;
-  border-radius: var(--md-radius-sm);
+  border-radius: var(--md-radius-full);
   background: var(--md-primary-container);
   color: var(--md-primary);
 }
@@ -432,9 +433,9 @@
   border-radius: var(--md-radius-md);
   color: var(--md-on-surface-variant);
 }
-.catalogue-empty > svg {
+.catalogue-empty > .result-icon {
   flex-shrink: 0;
-  color: var(--md-primary);
+  margin-bottom: 0;
 }
 .catalogue-empty h3 {
   margin-bottom: 4px;
@@ -471,7 +472,7 @@
 .step p {
   margin-top: 4px;
   color: var(--md-on-surface-variant);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 
 /* Help (FAQ + support) */
@@ -610,7 +611,7 @@
 .public-site label {
   display: block;
   min-width: 0;
-  font-size: 0.875rem;
+  font-size: var(--label-font-size);
 }
 .public-field,
 .motor-panel label {
@@ -620,13 +621,13 @@
 .public-field > label {
   margin-bottom: 6px;
   color: var(--md-on-surface);
-  font-weight: 600;
+  font-weight: 500;
 }
 .public-site label > span:first-child {
   display: block;
   margin-bottom: 6px;
   color: var(--md-on-surface);
-  font-weight: 600;
+  font-weight: 500;
 }
 .public-site .field-optional {
   color: var(--md-on-surface-variant);
@@ -690,8 +691,8 @@
 .form-success p {
   color: var(--md-on-surface-variant);
 }
-.form-success > svg {
-  color: var(--md-secondary);
+.form-success .result-icon {
+  margin-bottom: 0;
 }
 
 /* Catalogue */
@@ -752,7 +753,7 @@
 }
 .product-card p {
   color: var(--md-on-surface-variant);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .product-meta {
   color: var(--md-on-surface-variant);
@@ -765,7 +766,7 @@
 .catalogue-note {
   margin-top: 24px;
   color: var(--md-on-surface-variant);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 
 /* Motor purchase */
@@ -837,6 +838,7 @@
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-radius-md);
   background: var(--md-surface);
+  box-shadow: var(--md-elevation-1);
 }
 .motor-panel .section-header {
   margin-bottom: 20px;
@@ -887,7 +889,7 @@
   flex-wrap: wrap;
   margin-top: 16px;
   padding: 16px 20px;
-  border-radius: var(--md-radius-sm);
+  border-radius: var(--md-radius-md);
   background: var(--md-primary-container);
   color: var(--md-on-primary-container);
 }
@@ -918,12 +920,14 @@
 .motor-alert {
   margin-top: 16px;
   padding: 12px 16px;
-  border-radius: var(--md-radius-sm);
+  border: 1px solid var(--color-info-border);
+  border-radius: var(--md-radius-md);
   background: var(--md-primary-container);
   color: var(--md-on-primary-container);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .motor-alert-error {
+  border-color: var(--color-danger-border);
   background: var(--md-error-container);
   color: var(--md-on-error-container);
 }
@@ -935,9 +939,20 @@
   font-weight: 600;
   text-decoration: underline;
 }
-.motor-result-panel > svg {
+.result-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
   margin-bottom: 12px;
+  border-radius: var(--md-radius-full);
+  background: var(--md-secondary-container);
   color: var(--md-secondary);
+}
+.result-icon-info {
+  background: var(--md-primary-container);
+  color: var(--md-primary);
 }
 .motor-result-panel p {
   margin-top: 12px;
@@ -1018,7 +1033,7 @@
 
 .public-connection-notice {
   padding-block: 10px;
-  border-bottom: 1px solid #e8d49c;
+  border-bottom: 1px solid var(--color-warning-border);
   background: var(--md-warning-container);
   color: var(--md-on-warning-container);
   font-size: 0.875rem;
@@ -1118,10 +1133,6 @@
   .brand-mark {
     width: 32px;
     height: 32px;
-  }
-  .nav-actions .button-small {
-    min-height: 40px;
-    padding-inline: 16px;
   }
   .public-section {
     padding-block: 40px;

@@ -109,7 +109,6 @@ export function AuditLogsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Security"
         title="Audit log"
         description="Review recorded activity and verify the audit hash chain. Results follow your organization access permissions."
         action={

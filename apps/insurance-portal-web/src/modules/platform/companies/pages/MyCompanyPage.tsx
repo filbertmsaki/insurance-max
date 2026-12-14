@@ -118,9 +118,7 @@ type EditFormValues = z.infer<typeof editSchema>;
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-      {children}
-    </p>
+    <p className="text-xs font-semibold text-slate-500 mb-3">{children}</p>
   );
 }
 
@@ -562,15 +560,15 @@ export function MyCompanyPage() {
       />
 
       {/* Company identity card */}
-      <div className="flex items-center gap-4 p-4 rounded-xl border border-slate-200 bg-white">
+      <div className="flex items-center gap-4 p-4 rounded-lg border border-slate-200 bg-white">
         {company.logo_url ? (
           <img
             src={company.logo_url}
             alt={company.name}
-            className="h-16 w-16 rounded-xl object-cover border border-slate-200"
+            className="h-16 w-16 rounded-lg object-cover border border-slate-200"
           />
         ) : (
-          <div className="h-16 w-16 rounded-xl bg-blue-100 flex items-center justify-center shrink-0">
+          <div className="h-16 w-16 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
             <Building2 className="h-8 w-8 text-blue-600" />
           </div>
         )}

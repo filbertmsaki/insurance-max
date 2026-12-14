@@ -517,7 +517,7 @@ export function VerificationsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Verifications"
         description="Verify motor and cover note records against TIRAMIS."

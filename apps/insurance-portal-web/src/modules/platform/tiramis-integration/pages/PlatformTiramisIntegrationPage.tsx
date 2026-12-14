@@ -381,7 +381,7 @@ function envLabel(env: TiramisEnvironment) {
 function SourceBadge({ source }: { source?: TiramisFieldSource }) {
   if (!source) return null;
   return (
-    <Badge variant={sourceVariant(source)} className="ml-2 text-[10px]">
+    <Badge variant={sourceVariant(source)} className="ml-2 text-xs">
       {source}
     </Badge>
   );
@@ -1031,7 +1031,6 @@ export function PlatformTiramisIntegrationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Platform"
         title="TIRAMIS Integration"
         description="Manage the platform's TIRAMIS credentials and insurer access centrally."
         action={

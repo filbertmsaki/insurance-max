@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import type { StatusTone } from '@/components/shared/StatusBadge';
 
 export function formatDateTime(value: string | null | undefined) {
   if (!value) {
@@ -67,5 +68,38 @@ export function statusTone(value: string | null | undefined) {
       return 'bg-rose-50 text-rose-700 border-rose-200';
     default:
       return 'bg-slate-100 text-slate-700 border-slate-200';
+  }
+}
+
+/** Engagement status and priority values mapped onto the shared status tones. */
+export function engagementTone(value: string | null | undefined): StatusTone {
+  switch ((value ?? '').toUpperCase()) {
+    case 'AVAILABLE':
+    case 'DELIVERED':
+    case 'COMPLETED':
+    case 'SENT':
+    case 'SUCCESS':
+    case 'SIGNED':
+    case 'PUBLISHED':
+    case 'ACTIVE':
+      return 'success';
+    case 'IN_PROGRESS':
+    case 'UNREAD':
+      return 'info';
+    case 'OPEN':
+    case 'CREATED':
+    case 'PENDING':
+    case 'SCAN_PENDING':
+    case 'HIGH':
+      return 'warning';
+    case 'REJECTED':
+    case 'CANCELLED':
+    case 'FAILED':
+    case 'OVERDUE':
+    case 'CRITICAL':
+    case 'DECLINED':
+      return 'danger';
+    default:
+      return 'muted';
   }
 }

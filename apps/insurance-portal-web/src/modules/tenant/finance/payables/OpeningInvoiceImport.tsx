@@ -4,6 +4,7 @@ import { csvRows } from '../setup/chartCsvParser';
 import { downloadCsv } from './ap-export';
 import type { Info } from './ap-model';
 import { Input } from '@/components/ui/input';
+import { StaticTable } from '../pages/workspace-ui';
 
 const required = [
   'supplierCode',
@@ -90,9 +91,9 @@ export function OpeningInvoiceImport({
     }
   }
   return (
-    <fieldset className="finance-form-item space-y-2">
+    <fieldset className="finance-form-item space-y-3">
       <legend>Opening invoices</legend>
-      <p>
+      <p className="text-sm text-slate-600">
         Enter outstanding amounts as positive numbers. Use CREDIT in the
         documentType column for an unused supplier credit. Invoices less credits
         must match the unallocated GL balance in {currency}. Enter the branch
@@ -121,40 +122,31 @@ export function OpeningInvoiceImport({
             {lines.length} opening items selected. Showing the first{' '}
             {Math.min(lines.length, 20)}.
           </p>
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                {[
-                  'Supplier',
-                  'Branch',
-                  'Type',
-                  'Invoice',
-                  'Due date',
-                  'Outstanding',
-                  'Carrying amount',
-                ].map((h) => (
-                  <th key={h}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {lines.slice(0, 20).map((l, i) => (
-                <tr key={i}>
-                  <td>{l.supplierCode}</td>
-                  <td>{l.branchCode || '—'}</td>
-                  <td>{l.documentType || 'BILL'}</td>
-                  <td>{l.reference}</td>
-                  <td>{l.dueDate}</td>
-                  <td>
-                    {l.currency} {l.amount}
-                  </td>
-                  <td>
-                    {currency} {l.functionalAmount || l.amount}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="overflow-hidden rounded-lg border border-slate-200">
+            <StaticTable
+              caption="Opening invoices to import"
+              columns={[
+                'Supplier',
+                'Branch',
+                'Type',
+                'Invoice',
+                'Due date',
+                'Outstanding',
+                'Carrying amount',
+              ]}
+              rows={lines
+                .slice(0, 20)
+                .map((l) => [
+                  l.supplierCode,
+                  l.branchCode || '—',
+                  l.documentType || 'BILL',
+                  l.reference,
+                  l.dueDate,
+                  `${l.currency} ${l.amount}`,
+                  `${currency} ${l.functionalAmount || l.amount}`,
+                ])}
+            />
+          </div>
         </>
       )}
     </fieldset>

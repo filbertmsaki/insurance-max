@@ -3,10 +3,8 @@
 @import './modules/tenant/finance/finance-forms.css';
 
 /*
- * Velzon-inspired design system.
- * The Tailwind palettes used throughout the app are remapped onto the Velzon
- * palette so every page (which uses classes like bg-blue-600 / text-slate-500)
- * inherits the look without per-page edits.
+ * Application theme. Colours, radii and control sizes come from tokens.css;
+ * the standards for using them are in docs/ui-standards.md.
  */
 @theme {
   --font-sans: var(--font-family);
@@ -14,150 +12,201 @@
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.25rem;
 
-  --radius-md: 0.25rem;
-  --radius-lg: 0.3rem;
-  --radius-xl: 0.4rem;
-  --radius-2xl: 0.5rem;
+  /* Two radii: controls (md) and surfaces (lg and up). */
+  --radius-sm: 0.25rem;
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-card);
+  --radius-xl: var(--radius-card);
+  --radius-2xl: var(--radius-card);
+  --radius-3xl: var(--radius-card);
 
-  --shadow-sm: 0 1px 2px rgba(56, 65, 74, 0.15);
-  --shadow: 0 1px 2px rgba(56, 65, 74, 0.15);
-  --shadow-md: 0 5px 10px rgba(30, 32, 37, 0.12);
-  --shadow-lg: 0 5px 18px rgba(30, 32, 37, 0.14);
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 4px 12px -2px rgba(16, 24, 40, 0.1);
+  --shadow-lg: 0 12px 24px -6px rgba(16, 24, 40, 0.16);
+  --shadow-xl: 0 20px 40px -12px rgba(16, 24, 40, 0.22);
 
-  /* Primary — Velzon indigo #405189 */
+  /*
+   * Tailwind palettes are mapped onto the design tokens, so every page that
+   * uses bg-blue-600 / text-slate-500 / bg-green-50 renders the same colours.
+   * Neutral 500 and above meet WCAG AA contrast on white.
+   */
+
+  /* Primary (blue and indigo) */
   --color-blue-50: var(--color-primary-50);
   --color-blue-100: var(--color-primary-100);
   --color-blue-200: var(--color-primary-200);
-  --color-blue-300: #8c97c6;
-  --color-blue-400: #6674b3;
+  --color-blue-300: var(--color-primary-300);
+  --color-blue-400: var(--color-primary-400);
   --color-blue-500: var(--color-primary-500);
   --color-blue-600: var(--color-primary-600);
   --color-blue-700: var(--color-primary-700);
   --color-blue-800: var(--color-primary-800);
-  --color-blue-900: #232c4b;
-  --color-blue-950: #182038;
+  --color-blue-900: var(--color-primary-900);
+  --color-blue-950: var(--color-primary-950);
+  --color-indigo-50: var(--color-primary-50);
+  --color-indigo-100: var(--color-primary-100);
+  --color-indigo-200: var(--color-primary-200);
+  --color-indigo-300: var(--color-primary-300);
+  --color-indigo-400: var(--color-primary-400);
+  --color-indigo-500: var(--color-primary-500);
+  --color-indigo-600: var(--color-primary-600);
+  --color-indigo-700: var(--color-primary-700);
+  --color-indigo-800: var(--color-primary-800);
+  --color-indigo-900: var(--color-primary-900);
+  --color-indigo-950: var(--color-primary-950);
 
-  --color-indigo-50: #eceef6;
-  --color-indigo-100: #d9dcec;
-  --color-indigo-200: #b3b9d9;
-  --color-indigo-300: #8c97c6;
-  --color-indigo-400: #6674b3;
-  --color-indigo-500: #4a5ca0;
-  --color-indigo-600: #405189;
-  --color-indigo-700: #364574;
-  --color-indigo-800: #2c3960;
-  --color-indigo-900: #232c4b;
-  --color-indigo-950: #182038;
+  /* Info (sky and cyan) */
+  --color-sky-50: #eaf4fb;
+  --color-sky-100: #d3e8f6;
+  --color-sky-200: #a7d1ed;
+  --color-sky-300: #73b6e2;
+  --color-sky-400: #3f99d4;
+  --color-sky-500: #1f7fbf;
+  --color-sky-600: #19689e;
+  --color-sky-700: #15557f;
+  --color-sky-800: #114465;
+  --color-sky-900: #0d3450;
+  --color-sky-950: #082235;
+  --color-cyan-50: #eaf4fb;
+  --color-cyan-100: #d3e8f6;
+  --color-cyan-200: #a7d1ed;
+  --color-cyan-300: #73b6e2;
+  --color-cyan-400: #3f99d4;
+  --color-cyan-500: #1f7fbf;
+  --color-cyan-600: #19689e;
+  --color-cyan-700: #15557f;
+  --color-cyan-800: #114465;
+  --color-cyan-900: #0d3450;
+  --color-cyan-950: #082235;
 
-  /* Info — #299cdb */
-  --color-sky-50: #eaf5fb;
-  --color-sky-100: #d4ebf8;
-  --color-sky-200: #a9d7f1;
-  --color-sky-300: #7fc4e9;
-  --color-sky-400: #54b0e2;
-  --color-sky-500: #299cdb;
-  --color-sky-600: #258cc5;
-  --color-sky-700: #1f75a4;
-  --color-sky-800: #195e83;
-  --color-sky-900: #124662;
-  --color-sky-950: #0c2f42;
+  /* Success (green and emerald) */
+  --color-green-50: var(--color-success-bg);
+  --color-green-100: #c8ebd9;
+  --color-green-200: var(--color-success-border);
+  --color-green-300: #6dbe95;
+  --color-green-400: #3fa672;
+  --color-green-500: #1f8a55;
+  --color-green-600: var(--color-success);
+  --color-green-700: #105a38;
+  --color-green-800: #0d472d;
+  --color-green-900: #0a3622;
+  --color-green-950: #062316;
+  --color-emerald-50: var(--color-success-bg);
+  --color-emerald-100: #c8ebd9;
+  --color-emerald-200: var(--color-success-border);
+  --color-emerald-300: #6dbe95;
+  --color-emerald-400: #3fa672;
+  --color-emerald-500: #1f8a55;
+  --color-emerald-600: var(--color-success);
+  --color-emerald-700: #105a38;
+  --color-emerald-800: #0d472d;
+  --color-emerald-900: #0a3622;
+  --color-emerald-950: #062316;
 
-  --color-cyan-50: #eaf5fb;
-  --color-cyan-100: #d4ebf8;
-  --color-cyan-200: #a9d7f1;
-  --color-cyan-300: #7fc4e9;
-  --color-cyan-400: #54b0e2;
-  --color-cyan-500: #299cdb;
-  --color-cyan-600: #258cc5;
-  --color-cyan-700: #1f75a4;
-  --color-cyan-800: #195e83;
-  --color-cyan-900: #124662;
-  --color-cyan-950: #0c2f42;
+  /* Danger (red and rose) */
+  --color-red-50: var(--color-danger-bg);
+  --color-red-100: #fbd5d3;
+  --color-red-200: var(--color-danger-border);
+  --color-red-300: #eb7f77;
+  --color-red-400: #e0574d;
+  --color-red-500: #d03b2f;
+  --color-red-600: var(--color-danger);
+  --color-red-700: #912018;
+  --color-red-800: #741c16;
+  --color-red-900: #5a1712;
+  --color-red-950: #3a0e0b;
+  --color-rose-50: var(--color-danger-bg);
+  --color-rose-100: #fbd5d3;
+  --color-rose-200: var(--color-danger-border);
+  --color-rose-300: #eb7f77;
+  --color-rose-400: #e0574d;
+  --color-rose-500: #d03b2f;
+  --color-rose-600: var(--color-danger);
+  --color-rose-700: #912018;
+  --color-rose-800: #741c16;
+  --color-rose-900: #5a1712;
+  --color-rose-950: #3a0e0b;
 
-  /* Success — #0ab39c */
-  --color-green-50: #e7f7f5;
-  --color-green-100: #cef0eb;
-  --color-green-200: #9de1d7;
-  --color-green-300: #6cd1c4;
-  --color-green-400: #3bc2b0;
-  --color-green-500: #0ab39c;
-  --color-green-600: #09a18c;
-  --color-green-700: #088a78;
-  --color-green-800: #067264;
-  --color-green-900: #055b50;
-  --color-green-950: #033d35;
+  /* Warning (amber, orange and yellow) */
+  --color-amber-50: var(--color-warning-bg);
+  --color-amber-100: #fbe3bc;
+  --color-amber-200: var(--color-warning-border);
+  --color-amber-300: #ebaf58;
+  --color-amber-400: #e39a2f;
+  --color-amber-500: var(--color-accent-500);
+  --color-amber-600: #b06f05;
+  --color-amber-700: var(--color-warning);
+  --color-amber-800: #6e3c07;
+  --color-amber-900: #552e06;
+  --color-amber-950: #3a1f04;
+  --color-orange-50: var(--color-warning-bg);
+  --color-orange-100: #fbe3bc;
+  --color-orange-200: var(--color-warning-border);
+  --color-orange-300: #ebaf58;
+  --color-orange-400: #e39a2f;
+  --color-orange-500: var(--color-accent-500);
+  --color-orange-600: #b06f05;
+  --color-orange-700: var(--color-warning);
+  --color-orange-800: #6e3c07;
+  --color-orange-900: #552e06;
+  --color-orange-950: #3a1f04;
+  --color-yellow-50: var(--color-warning-bg);
+  --color-yellow-100: #fbe3bc;
+  --color-yellow-200: var(--color-warning-border);
+  --color-yellow-300: #ebaf58;
+  --color-yellow-400: #e39a2f;
+  --color-yellow-500: var(--color-accent-500);
+  --color-yellow-600: #b06f05;
+  --color-yellow-700: var(--color-warning);
+  --color-yellow-800: #6e3c07;
+  --color-yellow-900: #552e06;
+  --color-yellow-950: #3a1f04;
 
-  --color-emerald-50: #e7f7f5;
-  --color-emerald-100: #cef0eb;
-  --color-emerald-200: #9de1d7;
-  --color-emerald-300: #6cd1c4;
-  --color-emerald-400: #3bc2b0;
-  --color-emerald-500: #0ab39c;
-  --color-emerald-600: #09a18c;
-  --color-emerald-700: #088a78;
-  --color-emerald-800: #067264;
-  --color-emerald-900: #055b50;
-  --color-emerald-950: #033d35;
+  /* Neutrals (slate, gray, zinc) */
+  --color-slate-50: #f7f8fa;
+  --color-slate-100: #eef0f4;
+  --color-slate-200: #e6e8ef;
+  --color-slate-300: #d5d9e2;
+  --color-slate-400: #aeb4c2;
+  --color-slate-500: #6b7280;
+  --color-slate-600: #5b6275;
+  --color-slate-700: #3f4657;
+  --color-slate-800: #2a2f3d;
+  --color-slate-900: #1b1f2e;
+  --color-slate-950: #12151f;
+  --color-gray-50: #f7f8fa;
+  --color-gray-100: #eef0f4;
+  --color-gray-200: #e6e8ef;
+  --color-gray-300: #d5d9e2;
+  --color-gray-400: #aeb4c2;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #5b6275;
+  --color-gray-700: #3f4657;
+  --color-gray-800: #2a2f3d;
+  --color-gray-900: #1b1f2e;
+  --color-gray-950: #12151f;
+  --color-zinc-50: #f7f8fa;
+  --color-zinc-100: #eef0f4;
+  --color-zinc-200: #e6e8ef;
+  --color-zinc-300: #d5d9e2;
+  --color-zinc-400: #aeb4c2;
+  --color-zinc-500: #6b7280;
+  --color-zinc-600: #5b6275;
+  --color-zinc-700: #3f4657;
+  --color-zinc-800: #2a2f3d;
+  --color-zinc-900: #1b1f2e;
+  --color-zinc-950: #12151f;
 
-  /* Danger — #f06548 */
-  --color-red-50: #fef0ed;
-  --color-red-100: #fce0da;
-  --color-red-200: #f9c1b6;
-  --color-red-300: #f6a391;
-  --color-red-400: #f3846d;
-  --color-red-500: #f06548;
-  --color-red-600: #d85b41;
-  --color-red-700: #b44c36;
-  --color-red-800: #903d2b;
-  --color-red-900: #6c2d20;
-  --color-red-950: #481e16;
-
-  /* Warning — #f7b84b */
-  --color-amber-50: #fef8ed;
-  --color-amber-100: #fdf1db;
-  --color-amber-200: #fce3b7;
-  --color-amber-300: #fad493;
-  --color-amber-400: #f9c66f;
-  --color-amber-500: #f7b84b;
-  --color-amber-600: #dea644;
-  --color-amber-700: #b98a38;
-  --color-amber-800: #946e2d;
-  --color-amber-900: #6f5322;
-  --color-amber-950: #4a3717;
-
-  /* Neutrals — Velzon greys */
-  --color-slate-50: #f3f6f9;
-  --color-slate-100: #eff2f7;
-  --color-slate-200: #e9ebec;
-  --color-slate-300: #ced4da;
-  --color-slate-400: #adb5bd;
-  --color-slate-500: #878a99;
-  --color-slate-600: #6c757d;
-  --color-slate-700: #495057;
-  --color-slate-800: #343a40;
-  --color-slate-900: #212529;
-  --color-slate-950: #1a1d21;
-
-  --color-gray-50: #f3f6f9;
-  --color-gray-100: #eff2f7;
-  --color-gray-200: #e9ebec;
-  --color-gray-300: #ced4da;
-  --color-gray-400: #adb5bd;
-  --color-gray-500: #878a99;
-  --color-gray-600: #6c757d;
-  --color-gray-700: #495057;
-  --color-gray-800: #343a40;
-  --color-gray-900: #212529;
-  --color-gray-950: #1a1d21;
-
-  /* Velzon layout tokens */
-  --color-vz-body: #f3f3f9;
-  --color-vz-sidebar: #405189;
-  --color-vz-sidebar-item: #abb9e8;
-  --color-vz-sidebar-title: #838fb9;
-  --color-vz-heading: #495057;
-  --color-vz-purple: #6559cc;
-  --color-vz-secondary: #3577f1;
+  /* Legacy layout aliases, kept so older classes resolve to the tokens. */
+  --color-vz-body: var(--color-canvas);
+  --color-vz-sidebar: var(--color-sidebar);
+  --color-vz-sidebar-item: var(--color-sidebar-item);
+  --color-vz-sidebar-title: var(--color-sidebar-title);
+  --color-vz-heading: var(--color-text);
+  --color-vz-purple: var(--color-primary-600);
+  --color-vz-secondary: var(--color-primary-500);
 
   /* Top-of-page progress bar shown while moving between protected pages */
   --animate-route-progress: route-progress 1.1s ease-in-out infinite;
@@ -175,26 +224,26 @@
 
 @layer base {
   :root {
-    --background: 240 23% 96%;
-    --foreground: 210 11% 15%;
+    --background: 216 27% 97%;
+    --foreground: 228 26% 14%;
     --card: 0 0% 100%;
-    --card-foreground: 210 11% 15%;
+    --card-foreground: 228 26% 14%;
     --popover: 0 0% 100%;
-    --popover-foreground: 210 11% 15%;
-    --primary: 226 36% 39%;
+    --popover-foreground: 228 26% 14%;
+    --primary: 215 64% 34%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 210 33% 96%;
-    --secondary-foreground: 210 9% 31%;
-    --muted: 210 33% 96%;
-    --muted-foreground: 232 7% 57%;
-    --accent: 210 33% 96%;
-    --accent-foreground: 210 9% 31%;
-    --destructive: 10 85% 61%;
+    --secondary: 220 20% 95%;
+    --secondary-foreground: 223 14% 31%;
+    --muted: 220 20% 95%;
+    --muted-foreground: 223 12% 41%;
+    --accent: 220 20% 95%;
+    --accent-foreground: 223 14% 31%;
+    --destructive: 4 76% 40%;
     --destructive-foreground: 0 0% 100%;
-    --border: 200 7% 92%;
-    --input: 210 14% 83%;
-    --ring: 226 36% 39%;
-    --radius: 0.25rem;
+    --border: 228 20% 92%;
+    --input: 222 17% 86%;
+    --ring: 215 64% 34%;
+    --radius: 0.375rem;
     --sidebar-width: 250px;
   }
 
@@ -203,8 +252,8 @@
   }
 
   body {
-    background-color: var(--color-vz-body);
-    color: var(--color-slate-900);
+    background-color: var(--color-canvas);
+    color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 0.8125rem;
     margin: 0;
@@ -246,7 +295,7 @@
 }
 
 @layer components {
-  /* Velzon sidebar scrollbar */
+  /* Sidebar scrollbar */
   .vz-scroll {
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
@@ -262,7 +311,7 @@
   /* Content scrollbar */
   .vz-main {
     scrollbar-width: thin;
-    scrollbar-color: #ced4da transparent;
+    scrollbar-color: var(--color-border) transparent;
   }
 }
 
@@ -273,7 +322,7 @@
     height: 100dvh;
     width: 100%;
     overflow: hidden;
-    background: #f5f7fb;
+    background: var(--color-canvas);
   }
 
   /* Left brand panel (desktop only) */
@@ -289,11 +338,10 @@
     overflow: hidden;
     isolation: isolate;
     padding: 2.5rem 3rem;
-    background-color: #1a2550;
+    background-color: var(--color-primary-900);
     background-image:
-      radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.5) 0, transparent 50%),
-      radial-gradient(at 100% 100%, rgba(10, 179, 156, 0.35) 0, transparent 45%),
-      linear-gradient(160deg, #1a2550 0%, #2b3a74 55%, #405189 100%);
+      radial-gradient(at 0% 0%, rgba(79, 131, 198, 0.35) 0, transparent 50%),
+      linear-gradient(160deg, var(--color-primary-900) 0%, var(--color-primary-800) 55%, var(--color-primary-700) 100%);
   }
   @media (min-width: 1024px) {
     .vz-auth-hero {
@@ -311,20 +359,6 @@
     background-size: 44px 44px;
     mask-image: linear-gradient(180deg, #000 0%, transparent 85%);
   }
-  .vz-auth-hero::after {
-    content: '';
-    position: absolute;
-    right: -140px;
-    bottom: -140px;
-    z-index: -1;
-    height: 420px;
-    width: 420px;
-    border-radius: 9999px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow:
-      0 0 0 60px rgba(255, 255, 255, 0.025),
-      0 0 0 120px rgba(255, 255, 255, 0.02);
-  }
   .vz-auth-hero-icon {
     display: flex;
     height: 2.5rem;
@@ -334,7 +368,7 @@
     justify-content: center;
     border-radius: 0.75rem;
     background: rgba(255, 255, 255, 0.1);
-    color: #a5b4fc;
+    color: var(--color-primary-200);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   }
 
@@ -352,16 +386,13 @@
     overflow-x: hidden;
     overflow-y: auto;
     padding: 1.5rem 1rem;
-    background-color: #f5f7fb;
-    background-image:
-      radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.08) 0, transparent 45%),
-      radial-gradient(at 0% 100%, rgba(10, 179, 156, 0.07) 0, transparent 45%);
+    background-color: var(--color-canvas);
   }
   .vz-auth-tagline {
     margin: -0.75rem 0 1.25rem;
     text-align: center;
     font-size: 0.9375rem;
-    color: #64748b;
+    color: var(--color-text-muted);
   }
   .vz-auth-brand {
     margin-bottom: 1.25rem;
@@ -382,14 +413,14 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
   }
   .vz-auth .vz-auth-logo {
-    background: linear-gradient(135deg, #405189, #6366f1);
-    box-shadow: 0 6px 16px -6px rgba(64, 81, 137, 0.6);
+    background: var(--color-primary-600);
+    box-shadow: none;
   }
 }
 
 /* Unlayered overrides so they beat Tailwind utilities used in the pages */
 .vz-auth .vz-auth-brand .text-white {
-  color: #1e293b;
+  color: var(--color-text);
 }
 @media (min-width: 1024px) {
   /* The brand panel already shows logo + tagline on desktop */
@@ -400,11 +431,9 @@
 }
 .vz-auth > .bg-white,
 .vz-auth > div > .bg-white {
-  border-radius: 1rem;
-  border-color: #e7eaf3;
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 16px 40px -20px rgba(30, 41, 90, 0.25);
+  border-radius: var(--radius-card);
+  border-color: var(--color-divider);
+  box-shadow: var(--shadow-md);
 }
 
 /* Compact auth layout on short viewports so forms fit without scrolling.

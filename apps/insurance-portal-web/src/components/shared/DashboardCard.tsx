@@ -15,12 +15,12 @@ export type DashboardCardTone =
   | 'secondary';
 
 const TONE_CLASSES: Record<DashboardCardTone, string> = {
-  primary: 'bg-blue-600/10 text-blue-600',
-  success: 'bg-green-500/10 text-green-600',
-  info: 'bg-sky-500/10 text-sky-600',
-  warning: 'bg-amber-500/15 text-amber-600',
-  danger: 'bg-red-500/10 text-red-500',
-  secondary: 'bg-vz-secondary/10 text-vz-secondary',
+  primary: 'bg-primary-50 text-primary-600',
+  success: 'bg-success-bg text-success',
+  info: 'bg-sky-50 text-sky-700',
+  warning: 'bg-warning-bg text-warning',
+  danger: 'bg-danger-bg text-danger',
+  secondary: 'bg-slate-100 text-slate-600',
 };
 
 interface DashboardCardProps {
@@ -36,7 +36,7 @@ interface DashboardCardProps {
   tone?: DashboardCardTone;
 }
 
-/** Velzon "tile" widget: uppercase label, trend, big value and a soft icon. */
+/** Standard KPI tile: label, value, optional trend and a round tone icon. */
 export function DashboardCard({
   title,
   value,
@@ -50,14 +50,9 @@ export function DashboardCard({
   tone = 'primary',
 }: DashboardCardProps) {
   return (
-    <Card
-      className={cn(
-        'flex h-full flex-col p-5 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md',
-        className,
-      )}
-    >
+    <Card className={cn('flex h-full flex-col p-4', className)}>
       <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 truncate text-[13px] font-medium uppercase tracking-wide text-slate-500">
+        <p className="min-w-0 truncate text-[13px] font-medium text-slate-600">
           {title}
         </p>
         {!loading && trend ? (
@@ -65,9 +60,9 @@ export function DashboardCard({
             className={cn(
               'flex shrink-0 items-center gap-0.5 text-[13px] font-medium',
               trend.direction === 'up'
-                ? 'text-green-500'
+                ? 'text-success'
                 : trend.direction === 'down'
-                  ? 'text-red-500'
+                  ? 'text-danger'
                   : 'text-slate-500',
             )}
           >
@@ -84,13 +79,13 @@ export function DashboardCard({
         {action}
       </div>
 
-      <div className="mt-4 flex flex-1 items-end justify-between gap-3">
+      <div className="mt-2 flex flex-1 items-end justify-between gap-3">
         <div className="min-w-0 space-y-2">
           {loading ? (
             <Skeleton className="h-8 w-28" />
           ) : (
             <div className="flex flex-wrap items-baseline gap-2">
-              <p className="text-[22px] font-semibold leading-tight text-slate-800">
+              <p className="text-[22px] font-semibold leading-tight tabular-nums text-slate-900">
                 {value ?? '—'}
               </p>
               {status}
@@ -107,11 +102,11 @@ export function DashboardCard({
         {Icon && (
           <span
             className={cn(
-              'flex h-12 w-12 shrink-0 items-center justify-center rounded-md',
+              'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
               TONE_CLASSES[tone],
             )}
           >
-            <Icon className="h-6 w-6" aria-hidden="true" />
+            <Icon className="h-5 w-5" aria-hidden="true" />
           </span>
         )}
       </div>

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, type ReactNode } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Columns3, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SearchInput } from '@/components/ui/search-input';
@@ -33,7 +33,6 @@ import type { ListStateApi } from './useListState';
 
 const ALL = '__all__';
 const SEARCH_DEBOUNCE_MS = 300;
-
 
 /** Search box that reports its value 300ms after the user stops typing. */
 export function SearchField({
@@ -94,7 +93,10 @@ export function TypeChips({
       aria-label={label}
       value={value}
       onChange={onChange}
-      options={chips.map((chip) => ({ value: chip.id === 'all' ? '' : chip.id, label: chip.label }))}
+      options={chips.map((chip) => ({
+        value: chip.id === 'all' ? '' : chip.id,
+        label: chip.label,
+      }))}
     />
   );
 }
@@ -121,10 +123,7 @@ function SelectFilter({
     >
       <SelectTrigger
         aria-label={label}
-        className={cn(
-          'md:w-auto md:min-w-36',
-          className,
-        )}
+        className={cn('md:w-auto md:min-w-36', className)}
       >
         <SelectValue />
       </SelectTrigger>
@@ -174,7 +173,7 @@ export function DateRangeFilter({
         value={state.state.filters[def.fromKey] ?? ''}
         onChange={(iso) => state.setFilter(def.fromKey, iso)}
       />
-      <span className="mt-2.5 text-sm text-[#5B6275] md:mt-1.5" aria-hidden>
+      <span className="mt-2.5 text-sm text-slate-600 md:mt-1.5" aria-hidden>
         –
       </span>
       <DateBox
@@ -304,7 +303,7 @@ function FilterControls({
         def.kind === 'select' ? (
           <label key={def.key} className={cn(stacked && 'block space-y-1.5')}>
             {stacked ? (
-              <span className="text-[13px] font-medium text-[#1B1F2E]">
+              <span className="text-[13px] font-medium text-slate-900">
                 {def.label}
               </span>
             ) : null}
@@ -320,7 +319,7 @@ function FilterControls({
         ) : (
           <div key={def.fromKey} className={cn(stacked && 'space-y-1.5')}>
             {stacked ? (
-              <span className="text-[13px] font-medium text-[#1B1F2E]">
+              <span className="text-[13px] font-medium text-slate-900">
                 {def.label}
               </span>
             ) : null}
@@ -361,7 +360,7 @@ export function ListToolbar<T>({
   onDensityChange: (density: 'comfortable' | 'compact') => void;
 }) {
   return (
-    <div className="space-y-2 border-b border-[#EEF0F4] p-3">
+    <div className="space-y-2 border-b border-slate-100 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
           value={state.state.search}
@@ -421,7 +420,7 @@ export function ListToolbar<T>({
                 >
                   {column.header}
                   {column.mandatory ? (
-                    <span className="ml-auto text-xs text-[#5B6275]">
+                    <span className="ml-auto text-xs text-slate-600">
                       Always
                     </span>
                   ) : null}
@@ -454,7 +453,6 @@ export function MobileToolbar({
   typeChips,
   typeLabel,
   filters,
-  sheetExtras,
   resultLabel,
 }: {
   state: ListStateApi;
@@ -462,7 +460,6 @@ export function MobileToolbar({
   typeChips?: Chip[];
   typeLabel: string;
   filters: FilterDef[];
-  sheetExtras?: ReactNode;
   resultLabel: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -486,7 +483,7 @@ export function MobileToolbar({
           <SlidersHorizontal className="h-4 w-4" aria-hidden />
           Filter
           {count ? (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-[var(--radius-badge)] bg-[var(--color-primary-600)] px-1 text-[11px] text-white">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-[var(--radius-badge)] bg-[var(--color-primary-600)] px-1 text-xs text-white">
               {count}
             </span>
           ) : null}
@@ -503,7 +500,7 @@ export function MobileToolbar({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="top-auto bottom-0 left-0 max-h-[85dvh] w-full max-w-none translate-x-0 translate-y-0 gap-4 overflow-y-auto rounded-t-2xl rounded-b-none p-4 pb-[calc(16px+env(safe-area-inset-bottom))] shadow-xl data-[state=open]:slide-in-from-bottom">
           <div
-            className="mx-auto h-1 w-10 rounded-full bg-[#E6E8EF]"
+            className="mx-auto h-1 w-10 rounded-full bg-slate-200"
             aria-hidden
           />
           <DialogTitle className="text-base">Filters</DialogTitle>
@@ -511,7 +508,6 @@ export function MobileToolbar({
             Narrow the list
           </DialogDescription>
           <div className="space-y-4">
-            {sheetExtras}
             <FilterControls filters={filters} state={state} stacked />
           </div>
           <div className="flex gap-2 pt-1">

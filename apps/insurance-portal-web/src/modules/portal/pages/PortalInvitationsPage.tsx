@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { MailCheck, RotateCcw, XCircle } from 'lucide-react';
+import { RotateCcw, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -12,8 +12,8 @@ import {
 } from '@/components/data-table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { formatDateTime } from '@/components/shared/detailFormat';
+import { humanizeStatus } from '@/components/shared/StatusBadge';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 
 import {
@@ -50,7 +50,7 @@ const deliveryVariant = (status: PortalInvitationDeliveryStatus) =>
         ? 'warning'
         : 'muted';
 
-const label = (value: string) => value.replaceAll('_', ' ').toLowerCase();
+const label = (value: string) => humanizeStatus(value);
 
 const INVITATION_FILTER_KEYS = [
   'status',
@@ -68,8 +68,8 @@ const DELIVERY_OPTIONS = DELIVERY_STATUSES.map((value) => ({
   value,
 }));
 const ACTOR_OPTIONS = [
-  { label: 'customer', value: 'CUSTOMER' },
-  { label: 'intermediary', value: 'INTERMEDIARY' },
+  { label: 'Customer', value: 'CUSTOMER' },
+  { label: 'Intermediary', value: 'INTERMEDIARY' },
 ];
 
 const columns: Column<PortalInvitationRecord>[] = [
@@ -79,7 +79,7 @@ const columns: Column<PortalInvitationRecord>[] = [
     sortable: true,
     cell: (invitation) => (
       <>
-        <div className="font-medium">
+        <div className="font-medium text-slate-900">
           {[invitation.first_name, invitation.last_name]
             .filter(Boolean)
             .join(' ') || '—'}
@@ -193,58 +193,44 @@ export function PortalInvitationsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Engagement"
-        title="Portal Invitations"
-        description="Track customer and intermediary invitations and their email delivery. Failed emails retry automatically; dead-lettered ones need a resend."
+        title="Portal invitations"
+        description="Failed emails retry automatically; dead-lettered ones need a resend."
       />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <MailCheck className="h-4 w-4 text-slate-500" />
-            Invitations
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search name, email or phone…"
-            filters={tableFilters(state.filters, [
-              { key: 'status', label: 'Status', options: STATUS_OPTIONS },
-              {
-                key: 'delivery_status',
-                label: 'Delivery',
-                options: DELIVERY_OPTIONS,
-              },
-              { key: 'actor_type', label: 'Type', options: ACTOR_OPTIONS },
-            ])}
-            rowActions={[
-              {
-                label: 'Resend',
-                icon: RotateCcw,
-                hidden: (invitation) =>
-                  !canManage ||
-                  !['PENDING', 'EXPIRED'].includes(invitation.status),
-                onClick: (invitation) =>
-                  setPending({ kind: 'resend', invitation }),
-              },
-              {
-                label: 'Revoke',
-                icon: XCircle,
-                destructive: true,
-                hidden: (invitation) =>
-                  !canManage || invitation.status !== 'PENDING',
-                onClick: (invitation) =>
-                  setPending({ kind: 'revoke', invitation }),
-              },
-            ]}
-            emptyMessage="No invitations. Invitations sent to customers and intermediaries will appear here."
-          />
-        </CardContent>
-      </Card>
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search name, email or phone…"
+        filters={tableFilters(state.filters, [
+          { key: 'status', label: 'Status', options: STATUS_OPTIONS },
+          {
+            key: 'delivery_status',
+            label: 'Delivery',
+            options: DELIVERY_OPTIONS,
+          },
+          { key: 'actor_type', label: 'Type', options: ACTOR_OPTIONS },
+        ])}
+        rowActions={[
+          {
+            label: 'Resend',
+            icon: RotateCcw,
+            hidden: (invitation) =>
+              !canManage || !['PENDING', 'EXPIRED'].includes(invitation.status),
+            onClick: (invitation) => setPending({ kind: 'resend', invitation }),
+          },
+          {
+            label: 'Revoke',
+            icon: XCircle,
+            destructive: true,
+            hidden: (invitation) =>
+              !canManage || invitation.status !== 'PENDING',
+            onClick: (invitation) => setPending({ kind: 'revoke', invitation }),
+          },
+        ]}
+        emptyMessage="No invitations yet."
+      />
 
       {pending ? (
         <ConfirmDialog
@@ -254,8 +240,8 @@ export function PortalInvitationsPage() {
           }}
           title={
             pending.kind === 'resend'
-              ? 'Resend invitation'
-              : 'Revoke invitation'
+              ? 'Resend invitation?'
+              : 'Revoke invitation?'
           }
           description={
             pending.kind === 'resend'

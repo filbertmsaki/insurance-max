@@ -204,7 +204,7 @@ export function AssetForm({
           label,
         }))}
       />
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {field('date', 'Effective date', undefined, 'date')}
         {setup || newAsset
           ? field('code', setup ? 'Setup code' : 'New asset code')
@@ -525,7 +525,7 @@ export function AssetForm({
             ))}
       </div>
       {kind === 'CATEGORY' && (
-        <fieldset className="finance-form-section grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <fieldset className="finance-form-section grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <legend className="font-medium">Posting accounts</legend>
           <Field
             label="Inter-branch clearing"
@@ -571,9 +571,11 @@ export function AssetForm({
         change={E}
       />
       {error && <p role="alert" className="finance-form-error">{error}</p>}
-      <Button type="submit" disabled={busy}>
-        Submit for independent review
-      </Button>
+      <div className="flex justify-end">
+        <Button type="submit" disabled={busy}>
+          Submit for independent review
+        </Button>
+      </div>
     </form>
   );
 }

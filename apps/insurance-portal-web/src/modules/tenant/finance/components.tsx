@@ -1,8 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
 
 import type { ReactNode } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DashboardCard } from '@/components/shared/DashboardCard';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { createBrowserSafeId } from '@/lib/ids';
 import { formatMoney as formatConfiguredMoney } from '@/modules/shared/formatting/number-format';
 
@@ -49,20 +50,7 @@ export function partyName(
 }
 
 export function FinanceStatusBadge({ status }: { status?: string | null }) {
-  const normalized = String(status ?? 'UNKNOWN').toUpperCase();
-  const variant =
-    normalized.includes('PAID') ||
-    normalized === 'POSTED' ||
-    normalized === 'MATCHED'
-      ? 'default'
-      : normalized.includes('REVERSE') ||
-          normalized.includes('VOID') ||
-          normalized.includes('FAILED') ||
-          normalized.includes('CANCEL')
-        ? 'destructive'
-        : 'secondary';
-
-  return <Badge variant={variant}>{normalized}</Badge>;
+  return <StatusBadge status={String(status ?? 'UNKNOWN')} />;
 }
 
 export function DetailRow({
@@ -89,32 +77,15 @@ export function MetricCard({
   value: ReactNode;
   hint?: ReactNode;
 }) {
-  return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-slate-500">
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-semibold text-slate-900">{value}</div>
-        {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
-      </CardContent>
-    </Card>
-  );
+  return <DashboardCard title={title} value={value} description={hint} />;
 }
 
 export function JsonCard({ title, value }: { title: string; value: unknown }) {
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <pre className="overflow-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100">
-          {JSON.stringify(value, null, 2)}
-        </pre>
-      </CardContent>
-    </Card>
+    <SectionCard title={title}>
+      <pre className="overflow-auto rounded-md bg-slate-950 p-4 text-xs text-slate-100">
+        {JSON.stringify(value, null, 2)}
+      </pre>
+    </SectionCard>
   );
 }

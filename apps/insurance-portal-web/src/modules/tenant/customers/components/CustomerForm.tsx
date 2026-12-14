@@ -3,8 +3,7 @@ import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
+import { SectionCard } from '@/components/shared/DetailSections';
 import {
   Form,
   FormControl,
@@ -64,18 +63,17 @@ export function CustomerForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Policyholder</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-2">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+        <SectionCard
+          title="Policyholder"
+          contentClassName="grid gap-4 sm:grid-cols-2"
+        >
             <FormField
               control={form.control}
               name="policy_holder_type"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel required>Policyholder Type</FormLabel>
+                  <FormLabel required>Policyholder type</FormLabel>
                   <Select
                     value={String(field.value)}
                     onValueChange={(value) => field.onChange(Number(value))}
@@ -106,7 +104,7 @@ export function CustomerForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel required>
-                    {isIndividual ? 'Full Name' : 'Registered Company Name'}
+                    {isIndividual ? 'Full name' : 'Registered company name'}
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -127,7 +125,7 @@ export function CustomerForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel required>
-                    {isIndividual ? 'Date of Birth' : 'Incorporation Date'}
+                    {isIndividual ? 'Date of birth' : 'Incorporation date'}
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -169,20 +167,18 @@ export function CustomerForm({
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
+        </SectionCard>
 
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Identification</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-2">
+        <SectionCard
+          title="Identification"
+          contentClassName="grid gap-4 sm:grid-cols-2"
+        >
             <FormField
               control={form.control}
               name="policy_holder_id_type"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel required>ID Type</FormLabel>
+                  <FormLabel required>ID type</FormLabel>
                   <Select
                     value={field.value ? String(field.value) : undefined}
                     onValueChange={(value) => field.onChange(Number(value))}
@@ -212,7 +208,7 @@ export function CustomerForm({
               name="policy_holder_id_number"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel required>ID Number</FormLabel>
+                  <FormLabel required>ID number</FormLabel>
                   <FormControl>
                     <Input
                       maxLength={MAX.policy_holder_id_number}
@@ -224,20 +220,18 @@ export function CustomerForm({
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
+        </SectionCard>
 
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Contact and Address</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-2">
+        <SectionCard
+          title="Contact and address"
+          contentClassName="grid gap-4 sm:grid-cols-2"
+        >
             <FormField
               control={form.control}
               name="policy_holder_phone_number"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel required>Phone Number</FormLabel>
+                  <FormLabel required>Phone number</FormLabel>
                   <FormControl>
                     <Input
                       maxLength={MAX.policy_holder_phone_number}
@@ -266,8 +260,8 @@ export function CustomerForm({
               control={form.control}
               name="email_address"
               render={({ field }) => (
-                <FormItem className="md:col-span-2">
-                  <FormLabel>Email Address (optional)</FormLabel>
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>Email address (optional)</FormLabel>
                   <FormControl>
                     <Input
                       type="email"
@@ -280,7 +274,7 @@ export function CustomerForm({
                 </FormItem>
               )}
             />
-            <div className="md:col-span-2">
+            <div className="sm:col-span-2">
               <LocationReferenceSelects
                 required
                 countryCode={countryCode}
@@ -333,7 +327,7 @@ export function CustomerForm({
               name="postal_address"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Postal Address (optional)</FormLabel>
+                  <FormLabel>Postal address (optional)</FormLabel>
                   <FormControl>
                     <Input
                       maxLength={MAX.postal_address}
@@ -345,10 +339,7 @@ export function CustomerForm({
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
-
-        <Separator />
+        </SectionCard>
 
         <div className="flex justify-end gap-3">
           <Button

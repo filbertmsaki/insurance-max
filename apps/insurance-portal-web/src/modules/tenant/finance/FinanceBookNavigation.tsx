@@ -3,27 +3,32 @@ import type { FoundationScope } from './foundation/api';
 import { Field } from './journals/GlFields';
 import { useFinanceBook } from './use-finance-view';
 import { Link } from 'react-router-dom';
+import { EmptyState } from '@/components/shared/ContentStates';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 
 export function FinanceBookEmpty() {
   const permissions = useAuthStore((s) => s.authorizationContext?.permissions);
+  const canSetUp = permissions?.includes('finance-foundation:release');
   return (
-    <div role="status" className="space-y-2 rounded-md border bg-white p-4">
-      <p>No accounting book is available for this company.</p>
-      {permissions?.includes('finance-foundation:release') ? (
-        <Link
-          className="font-medium text-primary underline"
-          to="/apps/finance/setup"
-        >
-          Set up the first accounting book
-        </Link>
-      ) : (
-        <p>
-          Ask your company finance administrator to set up a book or grant you
-          access.
-        </p>
-      )}
-    </div>
+    <Card>
+      <EmptyState
+        title="No accounting book is available for this company."
+        description={
+          canSetUp
+            ? undefined
+            : 'Ask your company finance administrator to set up a book or grant you access.'
+        }
+        action={
+          canSetUp ? (
+            <Button asChild>
+              <Link to="/apps/finance/setup">Set up the first accounting book</Link>
+            </Button>
+          ) : undefined
+        }
+      />
+    </Card>
   );
 }
 
@@ -36,8 +41,9 @@ export function FinanceBookWorkspace({
 }) {
   const { selected, selectBook } = useFinanceBook(books);
   return (
-    <>
-      <Field
+    <div className="space-y-5">
+      <div className="max-w-sm">
+        <Field
         label="Accounting book"
         value={selected?.bookId ?? ''}
         change={selectBook}
@@ -46,15 +52,16 @@ export function FinanceBookWorkspace({
           value: book.bookId,
           label: book.entity_code + ' / ' + book.book_code,
         }))}
-      />
+        />
+      </div>
       {selected ? (
         children(selected)
       ) : (
-        <p role="status">
+        <p role="status" className="text-sm text-slate-600">
           The linked book is unavailable. Select an authorized accounting book
           to continue.
         </p>
       )}
-    </>
+    </div>
   );
 }

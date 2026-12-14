@@ -530,7 +530,6 @@ export function ReportsWorkbenchPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Reporting"
         title="Reporting Workbench"
         description="Run registered reports, inspect background jobs, and configure governed schedules from the same catalogue."
       />
@@ -544,7 +543,7 @@ export function ReportsWorkbenchPage() {
 
         <TabsContent value="registry" className="space-y-6">
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_420px]">
-            <Card className="rounded-xl border-slate-200 shadow-sm">
+            <Card className="rounded-lg border-slate-200 shadow-sm">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <FileSpreadsheet className="h-4 w-4 text-blue-600" />
@@ -598,7 +597,7 @@ export function ReportsWorkbenchPage() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-xl border-slate-200 shadow-sm">
+            <Card className="rounded-lg border-slate-200 shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Run Selected Report</CardTitle>
               </CardHeader>
@@ -671,22 +670,16 @@ export function ReportsWorkbenchPage() {
 
         <TabsContent value="jobs" className="space-y-6">
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_420px]">
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Recent Jobs</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <DataTable
-                  {...jobsTable.tableProps}
-                  columns={jobColumns}
-                  searchPlaceholder="Search status or format"
-                  onRowClick={(job) => setSelectedJobId(job.id)}
-                  showColumnVisibility={false}
-                />
-              </CardContent>
-            </Card>
+            <DataTable
+              title="Recent Jobs"
+              {...jobsTable.tableProps}
+              columns={jobColumns}
+              searchPlaceholder="Search status or format"
+              onRowClick={(job) => setSelectedJobId(job.id)}
+              showColumnVisibility={false}
+            />
 
-            <Card className="rounded-xl border-slate-200 shadow-sm">
+            <Card className="rounded-lg border-slate-200 shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Job Detail</CardTitle>
               </CardHeader>
@@ -783,7 +776,7 @@ export function ReportsWorkbenchPage() {
         </TabsContent>
 
         <TabsContent value="schedules" className="space-y-6">
-          <Card className="rounded-xl border-slate-200 shadow-sm">
+          <Card className="rounded-lg border-slate-200 shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <TimerReset className="h-4 w-4 text-blue-600" />
@@ -947,11 +940,13 @@ export function ReportsWorkbenchPage() {
                 </div>
 
                 <div className="space-y-4">
-                  <Card className="rounded-xl border-slate-200 shadow-none">
-                    <CardHeader>
-                      <CardTitle className="text-base">Review</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-3 text-sm">
+                  <section className="space-y-3 border-t border-slate-200 pt-4">
+                    <div className="space-y-2">
+                      <h3 className="text-[15px] font-semibold text-slate-900">
+                        Review
+                      </h3>
+                    </div>
+                    <div className="space-y-3 text-sm">
                       <div>
                         <p className="text-slate-500">Report</p>
                         <p className="font-medium text-slate-900">
@@ -982,8 +977,8 @@ export function ReportsWorkbenchPage() {
                           {scheduleRetentionDays} days
                         </p>
                       </div>
-                    </CardContent>
-                  </Card>
+                    </div>
+                  </section>
 
                   <Button
                     className="w-full"
@@ -1002,19 +997,13 @@ export function ReportsWorkbenchPage() {
             </CardContent>
           </Card>
 
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-base">Existing Schedules</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                {...schedulesTable.tableProps}
-                columns={scheduleColumns}
-                searchPlaceholder="Search schedule name or status"
-                showColumnVisibility={false}
-              />
-            </CardContent>
-          </Card>
+          <DataTable
+            title="Existing Schedules"
+            {...schedulesTable.tableProps}
+            columns={scheduleColumns}
+            searchPlaceholder="Search schedule name or status"
+            showColumnVisibility={false}
+          />
         </TabsContent>
       </Tabs>
     </div>

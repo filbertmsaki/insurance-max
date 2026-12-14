@@ -1,3 +1,4 @@
+import { Radio } from '@/components/ui/radio';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -525,7 +526,7 @@ export function StandardBookSetup({
         {rail('submitted')}
         <div className="finance-wizard-main">
           <WizardStepHeader
-            eyebrow={`Step 3 of 3 · ${bookLabel}`}
+            progress={`Step 3 of 3 · ${bookLabel}`}
             title="Review the submitted accounting book"
             description={`Cutover date ${submittedDate}. The starter book enables manual journals in TZS.`}
             status={
@@ -680,7 +681,7 @@ export function StandardBookSetup({
       {rail('prepare')}
       <div className="finance-wizard-main">
         <WizardStepHeader
-          eyebrow={`Step ${step + 1} of ${stepTitles.length} · ${bookLabel}`}
+          progress={`Step ${step + 1} of ${stepTitles.length} · ${bookLabel}`}
           title={stepTitles[step]}
           description={stepDescriptions[step]}
         />
@@ -986,9 +987,8 @@ export function StandardBookSetup({
                 >
                   <div className="flex flex-wrap gap-4">
                     <label>
-                      <input
+                      <Radio
                         className="finance-choice-control"
-                        type="radio"
                         name="standard-opening"
                         checked={openingMode === 'ZERO'}
                         onChange={() => setOpeningMode('ZERO')}
@@ -997,9 +997,8 @@ export function StandardBookSetup({
                       All balances are zero
                     </label>
                     <label>
-                      <input
+                      <Radio
                         className="finance-choice-control"
-                        type="radio"
                         name="standard-opening"
                         checked={openingMode === 'BALANCES'}
                         onChange={() => setOpeningMode('BALANCES')}

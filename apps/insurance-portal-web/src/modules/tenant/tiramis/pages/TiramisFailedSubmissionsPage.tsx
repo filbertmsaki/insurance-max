@@ -1,5 +1,5 @@
+import { TiramisMonitoringNav } from '../components/TiramisMonitoringNav';
 import { RefreshCcw } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, type Column } from '@/components/data-table';
 import { TiramisStatusBadge } from '../components/TiramisStatusBadge';
@@ -24,13 +24,13 @@ const columns: Column<TiramisTrackingRecord>[] = [
     key: 'businessReference',
     header: 'Business Ref',
     sortable: true,
-    cell: (row) => row.businessReference ?? ' - ',
+    cell: (row) => row.businessReference ?? '—',
   },
   {
     key: 'error',
     header: 'Last Error',
     hideOnMobile: true,
-    cell: (row) => row.lastErrorMessage ?? ' - ',
+    cell: (row) => row.lastErrorMessage ?? '—',
   },
   {
     key: 'created',
@@ -45,29 +45,23 @@ export function TiramisFailedSubmissionsPage() {
   const retry = useRetryAdminSubmission();
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Failed TIRAMIS Submissions"
-        description="Quick access to failed records that may need attention"
+    <div className="space-y-5">
+      <PageHeader title="Failed TIRAMIS submissions" />
+      <TiramisMonitoringNav />
+      <DataTable
+        {...tableProps}
+        columns={columns}
+        searchPlaceholder="Search reference, request ID or error"
+        rowActions={[
+          {
+            label: 'Retry',
+            icon: RefreshCcw,
+            hidden: (row) => isTiramisFinalSuccess(row.status),
+            onClick: (row) => retry.mutate(row.id),
+          },
+        ]}
+        emptyMessage="No failed submissions"
       />
-      <Card>
-        <CardContent className="pt-6">
-          <DataTable
-            {...tableProps}
-            columns={columns}
-            searchPlaceholder="Search reference, request ID or error"
-            rowActions={[
-              {
-                label: 'Retry',
-                icon: RefreshCcw,
-                hidden: (row) => isTiramisFinalSuccess(row.status),
-                onClick: (row) => retry.mutate(row.id),
-              },
-            ]}
-            emptyMessage="No failed submissions"
-          />
-        </CardContent>
-      </Card>
     </div>
   );
 }

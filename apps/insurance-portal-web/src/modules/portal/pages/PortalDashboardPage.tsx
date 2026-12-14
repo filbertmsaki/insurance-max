@@ -5,15 +5,17 @@ import {
   CarFront,
   Files,
   MessageSquareText,
+  PenLine,
   ShieldCheck,
 } from 'lucide-react';
 
 import { DashboardCard } from '@/components/shared/DashboardCard';
 import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { statusTone, formatDateTime } from '@/modules/tenant/engagement/utils';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { formatDateTime } from '@/modules/tenant/engagement/utils';
 
 import { portalApi, type PortalAudience } from '../api';
 
@@ -22,7 +24,6 @@ export function PortalDashboardPage({
 }: {
   audience: PortalAudience;
 }) {
-  const label = audience === 'customer' ? 'Customer' : 'Intermediary';
   const isCustomer = audience === 'customer';
   const profileQuery = useQuery({
     queryKey: ['portal', audience, 'profile'],
@@ -72,20 +73,15 @@ export function PortalDashboardPage({
 
   if (isCustomer) {
     return (
-      <div className="space-y-6">
-        <PageHeader
-          eyebrow="Customer Portal"
-          title="Dashboard"
-          description="Your customer portal workspace."
-        />
+      <div className="space-y-5">
+        <PageHeader title="Dashboard" />
 
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <DashboardCard
             title="Available insurers"
             value={companiesQuery.data?.length ?? 0}
             icon={Building2}
             loading={companiesQuery.isLoading}
-            description="Companies enabled for portal sales."
           />
           <DashboardCard
             title="My vehicles"
@@ -93,7 +89,6 @@ export function PortalDashboardPage({
             icon={CarFront}
             tone="info"
             loading={vehiclesQuery.isLoading}
-            description="Vehicles linked to your covers."
           />
           <DashboardCard
             title="Active policies"
@@ -105,233 +100,191 @@ export function PortalDashboardPage({
               ).length
             }
             icon={ShieldCheck}
-            tone="primary"
+            tone="success"
             loading={vehiclesQuery.isLoading}
-            description="Policies linked through your vehicles."
-          />
-          <DashboardCard
-            title="Ready insurers"
-            value={
-              (companiesQuery.data ?? []).filter(
-                (company) => company.tira_ready,
-              ).length
-            }
-            icon={Files}
-            loading={companiesQuery.isLoading}
-            description="Configured for TIRAMIS submission."
           />
         </section>
 
-        <Card className="rounded-xl border-slate-200 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base">Insurance companies</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {companiesQuery.isError ? (
-              <ErrorState
-                description="Insurance companies could not be loaded."
-                onRetry={() => {
-                  void companiesQuery.refetch();
-                }}
-              />
-            ) : (companiesQuery.data?.length ?? 0) === 0 ? (
-              <EmptyState title="No companies available" />
-            ) : (
-              companiesQuery.data?.slice(0, 5).map((company) => (
-                <div
+        <SectionCard title="Insurance companies" flush>
+          {companiesQuery.isError ? (
+            <ErrorState
+              description="Insurance companies could not be loaded."
+              onRetry={() => {
+                void companiesQuery.refetch();
+              }}
+            />
+          ) : companiesQuery.isLoading ? (
+            <ListSkeleton />
+          ) : (companiesQuery.data?.length ?? 0) === 0 ? (
+            <EmptyState title="No companies available" />
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {companiesQuery.data?.slice(0, 5).map((company) => (
+                <li
                   key={company.id}
-                  className="rounded-lg border border-slate-200 px-4 py-3"
+                  className="flex items-start justify-between gap-3 px-5 py-3.5"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-medium text-slate-900">
-                        {company.name}
-                      </div>
-                      <div className="mt-1 text-sm text-slate-600">
-                        {company.contact_phone ??
-                          company.contact_email ??
-                          company.website ??
-                          ''}
-                      </div>
+                  <div className="min-w-0">
+                    <div className="font-medium text-slate-900">
+                      {company.name}
                     </div>
-                    <Badge variant="outline">
-                      {company.tira_ready ? 'READY' : 'UNAVAILABLE'}
-                    </Badge>
+                    <div className="mt-0.5 text-[13px] text-slate-500">
+                      {company.contact_phone ??
+                        company.contact_email ??
+                        company.website ??
+                        ''}
+                    </div>
                   </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+                  {company.tira_ready ? (
+                    <StatusBadge status="READY" tone="success" />
+                  ) : (
+                    <StatusBadge status="UNAVAILABLE" tone="muted" />
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Customer portal"
-        title={`${label} Dashboard`}
-        description="Documents, notifications, messages, and signatures available in your self-service workspace."
-      />
+  const profile = profileQuery.data;
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Dashboard" />
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <DashboardCard
-          title="Visible documents"
+          title="Documents"
           value={documentsQuery.data?.length ?? 0}
           icon={Files}
           loading={documentsQuery.isLoading}
-          description="Files shared to this portal account."
         />
         <DashboardCard
           title="Unread notifications"
           value={unreadNotifications.length}
           icon={BellRing}
+          tone="warning"
           loading={notificationsQuery.isLoading}
-          description="Alerts still waiting for review."
         />
         <DashboardCard
           title="Open conversations"
           value={openThreads.length}
           icon={MessageSquareText}
+          tone="info"
           loading={messagesQuery.isLoading}
-          description="Active threads you can reply to."
         />
         <DashboardCard
           title="Pending signatures"
           value={pendingSignatures.length}
-          icon={ShieldCheck}
-          tone="primary"
+          icon={PenLine}
           loading={signaturesQuery.isLoading}
-          description="Requests not yet completed."
         />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-        <Card className="rounded-xl border-slate-200 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base">Recent notifications</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {notificationsQuery.isError ? (
-              <ErrorState
-                description="Recent portal alerts could not be loaded."
-                onRetry={() => {
-                  void notificationsQuery.refetch();
-                }}
-              />
-            ) : unreadNotifications.length === 0 &&
-              (notificationsQuery.data?.length ?? 0) === 0 ? (
-              <EmptyState
-                title="No notifications"
-                description="New alerts will appear here once they are published to your portal account."
-              />
-            ) : (
-              (notificationsQuery.data ?? []).slice(0, 5).map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-lg border border-slate-200 px-4 py-3"
-                >
+      <section className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+        <SectionCard title="Recent notifications" flush>
+          {notificationsQuery.isError ? (
+            <ErrorState
+              description="Recent notifications could not be loaded."
+              onRetry={() => {
+                void notificationsQuery.refetch();
+              }}
+            />
+          ) : notificationsQuery.isLoading ? (
+            <ListSkeleton />
+          ) : (notificationsQuery.data?.length ?? 0) === 0 ? (
+            <EmptyState title="No notifications" />
+          ) : (
+            <ul className="divide-y divide-slate-200">
+              {(notificationsQuery.data ?? []).slice(0, 5).map((item) => (
+                <li key={item.id} className="px-5 py-3.5">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-medium text-slate-900">
                         {item.title}
                       </div>
-                      <div className="mt-1 text-sm text-slate-600">
+                      <div className="mt-0.5 text-[13px] text-slate-600">
                         {item.message}
                       </div>
                     </div>
-                    <Badge
-                      variant="outline"
-                      className={statusTone(item.severity)}
-                    >
-                      {item.read_at ? 'READ' : item.severity}
-                    </Badge>
+                    {item.read_at ? (
+                      <StatusBadge status="READ" tone="muted" />
+                    ) : (
+                      <StatusBadge status={item.severity} tone="info" />
+                    )}
                   </div>
-                  <div className="mt-2 text-xs text-slate-500">
+                  <div className="mt-1 text-xs text-slate-500">
                     {formatDateTime(item.created_at)}
                   </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
 
-        <Card className="rounded-xl border-slate-200 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base">Profile snapshot</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {profileQuery.isError ? (
-              <ErrorState
-                description="Portal profile data could not be loaded."
-                onRetry={() => {
-                  void profileQuery.refetch();
-                }}
-              />
-            ) : (
-              <>
-                <div className="rounded-lg border border-slate-200 px-4 py-3">
-                  <div className="text-xs uppercase tracking-[0.12em] text-slate-500">
-                    Account
-                  </div>
-                  <div className="mt-1 font-medium text-slate-900">
-                    {profileQuery.data?.display_name ??
-                      profileQuery.data?.name ??
-                      profileQuery.data?.company_name ??
-                      'Portal account'}
-                  </div>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <ProfileItem
-                    label="Email"
-                    value={
-                      profileQuery.data?.email ??
-                      profileQuery.data?.contact_email ??
-                      'Not set'
-                    }
-                  />
-                  <ProfileItem
-                    label="Phone"
-                    value={
-                      profileQuery.data?.phone ??
-                      profileQuery.data?.contact_phone ??
-                      'Not set'
-                    }
-                  />
-                  <ProfileItem
-                    label="Reference"
-                    value={
-                      profileQuery.data?.customer_no ??
-                      profileQuery.data?.slug ??
-                      'Not set'
-                    }
-                  />
-                  <ProfileItem
-                    label="Status"
-                    value={
-                      profileQuery.data?.status ??
-                      profileQuery.data?.tira_license_status ??
-                      'Not set'
-                    }
-                  />
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
+        <SectionCard title="Profile">
+          {profileQuery.isError ? (
+            <ErrorState
+              description="Your profile could not be loaded."
+              onRetry={() => {
+                void profileQuery.refetch();
+              }}
+            />
+          ) : (
+            <KeyValueGrid
+              columns={2}
+              items={[
+                {
+                  label: 'Account',
+                  value:
+                    profile?.display_name ??
+                    profile?.name ??
+                    profile?.company_name ??
+                    'Portal account',
+                },
+                {
+                  label: 'Email',
+                  value: profile?.email ?? profile?.contact_email ?? '—',
+                },
+                {
+                  label: 'Phone',
+                  value: profile?.phone ?? profile?.contact_phone ?? '—',
+                },
+                {
+                  label: 'Reference',
+                  value: profile?.customer_no ?? profile?.slug ?? '—',
+                },
+                {
+                  label: 'Status',
+                  value:
+                    (profile?.status ?? profile?.tira_license_status) ? (
+                      <StatusBadge
+                        status={
+                          (profile?.status ?? profile?.tira_license_status)!
+                        }
+                      />
+                    ) : (
+                      '—'
+                    ),
+                },
+              ]}
+            />
+          )}
+        </SectionCard>
       </section>
     </div>
   );
 }
 
-function ProfileItem({ label, value }: { label: string; value: string }) {
+function ListSkeleton() {
   return (
-    <div className="rounded-lg border border-slate-200 px-4 py-3">
-      <div className="text-xs uppercase tracking-[0.12em] text-slate-500">
-        {label}
-      </div>
-      <div className="mt-1 text-sm font-medium text-slate-900">{value}</div>
+    <div className="space-y-3 p-5">
+      {Array.from({ length: 3 }).map((_, index) => (
+        <Skeleton key={index} className="h-12 w-full" />
+      ))}
     </div>
   );
 }

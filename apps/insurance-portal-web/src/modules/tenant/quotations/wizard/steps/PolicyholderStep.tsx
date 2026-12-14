@@ -1,5 +1,8 @@
 import { WizardSectionTitle } from '@/modules/tenant/quotations/wizard/components/WizardSectionTitle';
-import { getCustomerDefaultValues, getMissingCustomerFields } from '@/modules/tenant/customers/schemas';
+import {
+  getCustomerDefaultValues,
+  getMissingCustomerFields,
+} from '@/modules/tenant/customers/schemas';
 import { cn } from '@/lib/utils';
 import {
   AlertTriangle,
@@ -166,7 +169,7 @@ function DetailGroup({ title, items }: { title: string; items: DetailItem[] }) {
 
   return (
     <div>
-      <WizardSectionTitle className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+      <WizardSectionTitle className="mb-2 text-xs font-semibold text-slate-400">
         {title}
       </WizardSectionTitle>
       <dl className="space-y-1.5">
@@ -223,19 +226,19 @@ function MobileCustomerCard({
   return (
     <div
       aria-label="Selected customer"
-      className="flex items-center gap-3 rounded-xl border border-[#E6E8EF] bg-white p-3"
+      className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3"
     >
       <span
         aria-hidden="true"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#ECEEF5] text-sm font-semibold text-[#3B4A8C]"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-primary-600"
       >
         {getInitials(name) || '?'}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold text-[#1B1F2E]">
+        <p className="truncate text-[15px] font-semibold text-slate-900">
           {name}
         </p>
-        <p className="truncate text-[13px] text-[#5B6275]">
+        <p className="truncate text-[13px] text-slate-600">
           {[
             customer.customer_type === 'CORPORATE' ? 'Corporate' : 'Individual',
             customer.phone,
@@ -245,7 +248,12 @@ function MobileCustomerCard({
         </p>
       </div>
       {canEdit && (
-        <button type="button" aria-label="Edit customer details" onClick={onEdit} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[5px] text-[#5B6275] focus-visible:outline-2 focus-visible:outline-[#3B4A8C]">
+        <button
+          type="button"
+          aria-label="Edit customer details"
+          onClick={onEdit}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[5px] text-slate-600 focus-visible:outline-2 focus-visible:outline-primary-600"
+        >
           <Pencil className="h-5 w-5" aria-hidden="true" />
         </button>
       )}
@@ -253,7 +261,7 @@ function MobileCustomerCard({
         type="button"
         aria-label={`Remove ${name}`}
         onClick={onRemove}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#5B6275] focus-visible:outline-2 focus-visible:outline-[#3B4A8C]"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 focus-visible:outline-2 focus-visible:outline-primary-600"
       >
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -291,7 +299,7 @@ function ExistingCustomerCard({
     <div
       role="group"
       aria-label="Selected customer"
-      className="flex flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm"
+      className="flex flex-1 flex-col rounded-lg border border-slate-200 bg-white shadow-sm"
     >
       <div
         className={cn(
@@ -331,31 +339,35 @@ function ExistingCustomerCard({
         </div>
 
         <div className="flex shrink-0 gap-1">
-          {canEdit && <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label="Edit customer details"
-            title="Edit customer details"
-            className={
-              compactOnMobile
-                ? 'h-11 w-11 px-0 sm:h-8 sm:w-auto sm:px-3'
-                : undefined
-            }
-            onClick={onEditDetails}
-          >
-            <Pencil
-              aria-hidden="true"
+          {canEdit && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Edit customer details"
+              title="Edit customer details"
               className={
-                compactOnMobile ? 'h-4 w-4 sm:h-3.5 sm:w-3.5' : 'h-3.5 w-3.5'
+                compactOnMobile
+                  ? 'h-11 w-11 px-0 sm:h-8 sm:w-auto sm:px-3'
+                  : undefined
               }
-            />
-            <span
-              className={compactOnMobile ? 'sr-only sm:not-sr-only' : undefined}
+              onClick={onEditDetails}
             >
-              Edit
-            </span>
-          </Button>}
+              <Pencil
+                aria-hidden="true"
+                className={
+                  compactOnMobile ? 'h-4 w-4 sm:h-3.5 sm:w-3.5' : 'h-3.5 w-3.5'
+                }
+              />
+              <span
+                className={
+                  compactOnMobile ? 'sr-only sm:not-sr-only' : undefined
+                }
+              >
+                Edit
+              </span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -421,14 +433,18 @@ function ExistingCustomerCard({
             <AlertTriangle className="h-4 w-4 shrink-0" />
             Missing for TIRA: {missing.join(', ')}
           </span>
-          {canEdit ? <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onEditDetails}
-          >
-            Complete details
-          </Button> : <span>Ask an administrator to update this customer.</span>}
+          {canEdit ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onEditDetails}
+            >
+              Complete details
+            </Button>
+          ) : (
+            <span>Ask an administrator to update this customer.</span>
+          )}
         </div>
       )}
 
@@ -555,9 +571,7 @@ export function PolicyholderStep({
   const hasPolicyholderErrors = Boolean(form.formState.errors.policyholder);
   const listedCustomer = customerOptions.find((c) => c.id === customerId);
   const customerQuery = useCustomer(
-    mode === 'existing' && customerId
-      ? customerId
-      : undefined,
+    mode === 'existing' && customerId ? customerId : undefined,
   );
   const selectedCustomer =
     (customerQuery.data?.id === customerId ? customerQuery.data : undefined) ??
@@ -824,10 +838,19 @@ export function PolicyholderStep({
         <Dialog open={editingCustomer} onOpenChange={setEditingCustomer}>
           <DialogContent className="max-h-[100dvh] overflow-y-auto max-sm:inset-0 max-sm:h-[100dvh] max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
             <DialogTitle>Edit customer</DialogTitle>
-            <DialogDescription>{getCustomerDisplayName(selectedCustomer)}</DialogDescription>
-            <CustomerForm customer={selectedCustomer} isPending={updateCustomer.isPending} submitLabel="Save" onSubmit={(values) => {
-              updateCustomer.mutate(values, { onSuccess: () => setEditingCustomer(false) });
-            }} />
+            <DialogDescription>
+              {getCustomerDisplayName(selectedCustomer)}
+            </DialogDescription>
+            <CustomerForm
+              customer={selectedCustomer}
+              isPending={updateCustomer.isPending}
+              submitLabel="Save"
+              onSubmit={(values) => {
+                updateCustomer.mutate(values, {
+                  onSuccess: () => setEditingCustomer(false),
+                });
+              }}
+            />
           </DialogContent>
         </Dialog>
       )}

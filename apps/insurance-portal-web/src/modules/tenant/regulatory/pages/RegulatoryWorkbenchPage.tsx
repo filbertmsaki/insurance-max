@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, FileCheck2, Landmark, Scale } from 'lucide-react';
+import { CalendarClock, Landmark } from 'lucide-react';
 
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -328,7 +328,6 @@ export function RegulatoryWorkbenchPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Regulatory compliance"
         title="Regulatory Compliance"
         description="Monitor obligation periods, review return versions, and keep levy assessments and submission evidence in one company-scoped workspace."
         action={
@@ -386,45 +385,27 @@ export function RegulatoryWorkbenchPage() {
         </TabsList>
 
         <TabsContent value="calendar">
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <CalendarClock className="h-4 w-4 text-blue-600" />
-                Obligation Calendar
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                {...calendarTable.tableProps}
-                columns={calendarColumns}
-                searchPlaceholder="Search obligation reference or status"
-                showColumnVisibility={false}
-              />
-            </CardContent>
-          </Card>
+          <DataTable
+            title="Obligation Calendar"
+            {...calendarTable.tableProps}
+            columns={calendarColumns}
+            searchPlaceholder="Search obligation reference or status"
+            showColumnVisibility={false}
+          />
         </TabsContent>
 
         <TabsContent value="returns" className="space-y-6">
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_420px]">
-            <Card className="rounded-xl border-slate-200 shadow-sm">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <FileCheck2 className="h-4 w-4 text-blue-600" />
-                  Regulatory Returns
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <DataTable
-                  {...returnsTable.tableProps}
-                  columns={returnColumns}
-                  searchPlaceholder="Search return number or status"
-                  onRowClick={(record) => setSelectedReturnId(record.id)}
-                  showColumnVisibility={false}
-                />
-              </CardContent>
-            </Card>
+            <DataTable
+              title="Regulatory Returns"
+              {...returnsTable.tableProps}
+              columns={returnColumns}
+              searchPlaceholder="Search return number or status"
+              onRowClick={(record) => setSelectedReturnId(record.id)}
+              showColumnVisibility={false}
+            />
 
-            <Card className="rounded-xl border-slate-200 shadow-sm">
+            <Card className="rounded-lg border-slate-200 shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Return Detail</CardTitle>
               </CardHeader>
@@ -759,26 +740,17 @@ export function RegulatoryWorkbenchPage() {
         </TabsContent>
 
         <TabsContent value="levies">
-          <Card className="rounded-xl border-slate-200 shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Scale className="h-4 w-4 text-blue-600" />
-                Levy Assessments
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                {...leviesTable.tableProps}
-                columns={levyColumns}
-                searchPlaceholder="Search assessment number or status"
-                showColumnVisibility={false}
-              />
-            </CardContent>
-          </Card>
+          <DataTable
+            title="Levy Assessments"
+            {...leviesTable.tableProps}
+            columns={levyColumns}
+            searchPlaceholder="Search assessment number or status"
+            showColumnVisibility={false}
+          />
         </TabsContent>
 
         <TabsContent value="authorities">
-          <Card className="rounded-xl border-slate-200 shadow-sm">
+          <Card className="rounded-lg border-slate-200 shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Landmark className="h-4 w-4 text-blue-600" />

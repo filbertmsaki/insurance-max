@@ -94,9 +94,7 @@ function VehicleDetailGroup({
 
   return (
     <div>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-        {title}
-      </p>
+      <p className="mb-2 text-xs font-semibold text-slate-400">{title}</p>
       <dl className="space-y-1.5">
         {visible.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-3 text-sm">
@@ -415,7 +413,7 @@ export function MotorVehicleSection({
         <div
           role="group"
           aria-label="Selected vehicle"
-          className="flex flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm"
+          className="flex flex-1 flex-col rounded-lg border border-slate-200 bg-white shadow-sm"
         >
           <div
             className={[

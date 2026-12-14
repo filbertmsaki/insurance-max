@@ -3,9 +3,12 @@ import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Badge } from '@/components/ui/badge';
+import { ErrorState } from '@/components/shared/ContentStates';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -22,7 +25,7 @@ import {
   type Column,
 } from '@/components/data-table';
 import { engagementApi, type DocumentAccessEventRecord } from '../api';
-import { formatDate, formatDateTime, statusTone } from '../utils';
+import { engagementTone, formatDate, formatDateTime } from '../utils';
 import { usePageTitle } from '@/modules/shared/meta/page-title';
 
 export function DocumentDetailPage() {
@@ -93,30 +96,21 @@ export function DocumentDetailPage() {
   const document = documentQuery.data;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Engagement"
-        title={document?.document_no ?? 'Document detail'}
-        description={
-          document?.title ??
-          'Document metadata, versions, links, and access history.'
+        title={document?.title ?? 'Document'}
+        status={
+          document ? (
+            <StatusBadge
+              status={document.status}
+              tone={engagementTone(document.status)}
+            />
+          ) : undefined
         }
+        meta={document?.document_no}
         action={
           document ? (
             <>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  engagementApi.downloadDocument(
-                    document.id,
-                    document.current_version?.original_file_name ??
-                      document.file_name ??
-                      'document',
-                  )
-                }
-              >
-                Download
-              </Button>
               <Button
                 variant="outline"
                 onClick={() => rescanMutation.mutate()}
@@ -131,189 +125,170 @@ export function DocumentDetailPage() {
               >
                 {document.status === 'ARCHIVED' ? 'Restore' : 'Archive'}
               </Button>
+              <Button
+                onClick={() =>
+                  engagementApi.downloadDocument(
+                    document.id,
+                    document.current_version?.original_file_name ??
+                      document.file_name ??
+                      'document',
+                  )
+                }
+              >
+                Download
+              </Button>
             </>
           ) : null
         }
       />
 
+      {documentQuery.isLoading ? <Skeleton className="h-64 w-full" /> : null}
+      {documentQuery.isError && (
+        <ErrorState
+          title="Unable to load document"
+          onRetry={() => void documentQuery.refetch()}
+        />
+      )}
+
       {document ? (
         <>
-          <div className="grid gap-4 md:grid-cols-4">
-            {[
-              ['Type', document.document_type ?? 'GENERAL'],
-              ['Classification', document.classification],
-              ['Created', formatDateTime(document.created_at)],
-              ['Retention', formatDate(document.retention_until)],
-            ].map(([label, value]) => (
-              <Card
-                key={label}
-                className="rounded-xl border-slate-200 shadow-sm"
-              >
-                <CardContent className="pt-5">
-                  <div className="text-xs font-medium uppercase tracking-[0.12em] text-slate-500">
-                    {label}
-                  </div>
-                  <div className="mt-2 text-base font-semibold text-slate-900">
-                    {value}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <SectionCard title="Details">
+            <KeyValueGrid
+              columns={4}
+              items={[
+                { label: 'Type', value: document.document_type ?? 'GENERAL' },
+                { label: 'Classification', value: document.classification },
+                {
+                  label: 'Visibility',
+                  value: visibilityLabel(
+                    document.customer_visible,
+                    document.intermediary_visible,
+                  ),
+                },
+                {
+                  label: 'Owner',
+                  value: `${document.owner_type ?? '—'}${document.owner_id ? ` (${document.owner_id})` : ''}`,
+                },
+                {
+                  label: 'Current version',
+                  value: document.current_version?.version_number ?? 'None',
+                },
+                {
+                  label: 'Created',
+                  value: formatDateTime(document.created_at),
+                },
+                {
+                  label: 'Retention',
+                  value: formatDate(document.retention_until),
+                },
+              ]}
+            />
+          </SectionCard>
 
-          <Tabs defaultValue="overview" className="space-y-4">
+          <Tabs defaultValue="versions" className="space-y-4">
             <TabsList>
-              <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="versions">Versions</TabsTrigger>
-              <TabsTrigger value="links">Linked Records</TabsTrigger>
-              <TabsTrigger value="access">Access History</TabsTrigger>
+              <TabsTrigger value="links">Linked records</TabsTrigger>
+              <TabsTrigger value="access">Access history</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="overview">
-              <Card className="rounded-xl border-slate-200 shadow-sm">
-                <CardHeader>
-                  <CardTitle className="text-base">Overview</CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <div className="text-xs text-slate-500">Status</div>
-                    <Badge
-                      variant="outline"
-                      className={statusTone(document.status)}
-                    >
-                      {document.status}
-                    </Badge>
-                  </div>
-                  <div>
-                    <div className="text-xs text-slate-500">Visibility</div>
-                    <div className="text-sm text-slate-900">
-                      {document.customer_visible ? 'Customer ' : ''}
-                      {document.intermediary_visible ? 'Intermediary' : ''}
-                      {!document.customer_visible &&
-                      !document.intermediary_visible
-                        ? 'Internal only'
-                        : null}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-slate-500">Owner</div>
-                    <div className="text-sm text-slate-900">
-                      {document.owner_type}
-                      {document.owner_id ? ` (${document.owner_id})` : ''}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-slate-500">
-                      Current version
-                    </div>
-                    <div className="text-sm text-slate-900">
-                      {document.current_version?.version_number ?? 'None'}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
             <TabsContent value="versions">
-              <Card className="rounded-xl border-slate-200 shadow-sm">
-                <CardContent className="pt-6">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Version</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Scan</TableHead>
-                        <TableHead>File</TableHead>
-                        <TableHead>Uploaded</TableHead>
+              <Card className="overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Version</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Scan</TableHead>
+                      <TableHead>File</TableHead>
+                      <TableHead>Uploaded</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(versionsQuery.data ?? []).map((version) => (
+                      <TableRow key={version.id}>
+                        <TableCell>{version.version_number}</TableCell>
+                        <TableCell>
+                          <StatusBadge
+                            status={version.status}
+                            tone={engagementTone(version.status)}
+                          />
+                        </TableCell>
+                        <TableCell>{version.scan_status}</TableCell>
+                        <TableCell>
+                          {version.original_file_name ?? '—'}
+                        </TableCell>
+                        <TableCell>
+                          {formatDateTime(version.uploaded_at)}
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {(versionsQuery.data ?? []).map((version) => (
-                        <TableRow key={version.id}>
-                          <TableCell>{version.version_number}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant="outline"
-                              className={statusTone(version.status)}
-                            >
-                              {version.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>{version.scan_status}</TableCell>
-                          <TableCell>
-                            {version.original_file_name ?? '-'}
-                          </TableCell>
-                          <TableCell>
-                            {formatDateTime(version.uploaded_at)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
+                    ))}
+                  </TableBody>
+                </Table>
               </Card>
             </TabsContent>
 
             <TabsContent value="links">
-              <Card className="rounded-xl border-slate-200 shadow-sm">
-                <CardContent className="pt-6">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Record</TableHead>
-                        <TableHead>Visibility</TableHead>
-                        <TableHead>Created</TableHead>
+              <Card className="overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Record</TableHead>
+                      <TableHead>Visibility</TableHead>
+                      <TableHead>Created</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(linksQuery.data ?? []).map((link) => (
+                      <TableRow key={link.id}>
+                        <TableCell>{link.link_type}</TableCell>
+                        <TableCell>
+                          {link.linked_record_type}
+                          <div className="text-xs text-slate-500">
+                            {link.linked_record_id}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-slate-600">
+                          {visibilityLabel(
+                            link.customer_visible,
+                            link.intermediary_visible,
+                          )}
+                        </TableCell>
+                        <TableCell>{formatDateTime(link.created_at)}</TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {(linksQuery.data ?? []).map((link) => (
-                        <TableRow key={link.id}>
-                          <TableCell>{link.link_type}</TableCell>
-                          <TableCell>
-                            {link.linked_record_type}
-                            <div className="text-xs text-slate-500">
-                              {link.linked_record_id}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-xs text-slate-600">
-                            {link.customer_visible ? 'Customer ' : ''}
-                            {link.intermediary_visible ? 'Intermediary' : ''}
-                            {!link.customer_visible &&
-                            !link.intermediary_visible
-                              ? 'Internal only'
-                              : null}
-                          </TableCell>
-                          <TableCell>
-                            {formatDateTime(link.created_at)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
+                    ))}
+                  </TableBody>
+                </Table>
               </Card>
             </TabsContent>
 
             <TabsContent value="access">
-              <Card className="rounded-xl border-slate-200 shadow-sm">
-                <CardContent className="pt-6">
-                  <DataTable
-                    {...accessHistoryTable.tableProps}
-                    onSearchChange={undefined}
-                    columns={ACCESS_HISTORY_COLUMNS}
-                    rowKey={(event) => event.id}
-                    showColumnVisibility={false}
-                    emptyMessage="No access recorded yet"
-                  />
-                </CardContent>
-              </Card>
+              <DataTable
+                {...accessHistoryTable.tableProps}
+                onSearchChange={undefined}
+                columns={ACCESS_HISTORY_COLUMNS}
+                rowKey={(event) => event.id}
+                showColumnVisibility={false}
+                emptyMessage="No access recorded yet"
+              />
             </TabsContent>
           </Tabs>
         </>
       ) : null}
     </div>
   );
+}
+
+function visibilityLabel(
+  customerVisible: boolean | null | undefined,
+  intermediaryVisible: boolean | null | undefined,
+) {
+  const parts = [
+    customerVisible ? 'Customer' : null,
+    intermediaryVisible ? 'Intermediary' : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'Internal only';
 }
 
 const ACCESS_HISTORY_COLUMNS: Column<DocumentAccessEventRecord>[] = [
@@ -329,9 +304,7 @@ const ACCESS_HISTORY_COLUMNS: Column<DocumentAccessEventRecord>[] = [
     key: 'result',
     header: 'Result',
     cell: (event) => (
-      <Badge variant="outline" className={statusTone(event.result)}>
-        {event.result}
-      </Badge>
+      <StatusBadge status={event.result} tone={engagementTone(event.result)} />
     ),
   },
 ];

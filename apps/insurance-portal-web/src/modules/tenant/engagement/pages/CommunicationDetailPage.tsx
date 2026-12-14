@@ -5,7 +5,11 @@ import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { SectionCard } from '@/components/shared/DetailSections';
+import {
+  StatusBadge,
+  humanizeStatus,
+} from '@/components/shared/StatusBadge';
 import { Textarea } from '@/components/ui/textarea';
 
 import { engagementApi } from '../api';
@@ -66,64 +70,67 @@ export function CommunicationDetailPage() {
     },
   });
 
+  const thread = threadQuery.data;
+  const messages = messagesQuery.data ?? [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Engagement"
-        title={threadQuery.data?.thread_no ?? 'Communication thread'}
-        description={
-          threadQuery.data?.subject ?? 'Conversation history and follow-up.'
+        title={thread?.thread_no ?? 'Communication thread'}
+        status={
+          thread ? (
+            <StatusBadge status={thread.closed_at ? 'closed' : 'open'} />
+          ) : undefined
         }
+        meta={thread?.subject}
         action={
           <Button variant="outline" onClick={() => closeMutation.mutate()}>
-            {threadQuery.data?.closed_at ? 'Reopen thread' : 'Close thread'}
+            {thread?.closed_at ? 'Reopen thread' : 'Close thread'}
           </Button>
         }
       />
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Messages</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {(messagesQuery.data ?? []).map((item) => (
-            <div
-              key={item.id}
-              className="rounded-lg border border-slate-200 p-4"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="text-sm font-medium text-slate-900">
-                  {item.direction}
+      <SectionCard title="Messages" flush>
+        {messages.length ? (
+          <ul className="divide-y divide-slate-100">
+            {messages.map((item) => (
+              <li key={item.id} className="px-5 py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-slate-900">
+                    {humanizeStatus(item.direction)}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    {formatDateTime(item.created_at)}
+                  </span>
                 </div>
-                <div className="text-xs text-slate-500">
-                  {formatDateTime(item.created_at)}
-                </div>
-              </div>
-              <div className="mt-2 text-sm text-slate-700">
-                {item.body_text}
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm text-slate-700">
+                  {item.body_text}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-5 py-6 text-sm text-slate-500">No messages yet.</p>
+        )}
+      </SectionCard>
 
-      <Card className="rounded-xl border-slate-200 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Reply</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      <SectionCard title="Reply">
+        <div className="space-y-3">
           <Textarea
+            aria-label="Reply message"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
           />
-          <Button
-            onClick={() => postMutation.mutate()}
-            disabled={postMutation.isPending}
-          >
-            Send message
-          </Button>
-        </CardContent>
-      </Card>
+          <div className="flex justify-end">
+            <Button
+              onClick={() => postMutation.mutate()}
+              disabled={postMutation.isPending}
+            >
+              Send message
+            </Button>
+          </div>
+        </div>
+      </SectionCard>
     </div>
   );
 }

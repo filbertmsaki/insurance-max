@@ -15,6 +15,7 @@ import {
   ToggleLeft,
   ToggleRight,
 } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -54,6 +55,11 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { ActionMenu } from '@/components/shared/ActionMenu';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { EmptyState } from '@/components/shared/ContentStates';
+import { StatusBadge, humanizeStatus } from '@/components/shared/StatusBadge';
+import type { BadgeProps } from '@/components/ui/badge';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
   useAllActiveProducts,
@@ -157,20 +163,17 @@ type ConditionFormValues = z.infer<typeof conditionSchema>;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+const RATE_TYPE_VARIANTS: Record<RateType, BadgeProps['variant']> = {
+  PERCENTAGE: 'primary',
+  FIXED: 'muted',
+  PERCENTAGE_PLUS_FIXED: 'info',
+  PERCENTAGE_PLUS_PER_UNIT: 'info',
+  PER_UNIT: 'warning',
+  FORMULA: 'outline',
+};
+
 function RateTypeBadge({ type }: { type: RateType }) {
-  const map: Record<RateType, string> = {
-    PERCENTAGE: 'bg-blue-50 text-blue-700 border-blue-200',
-    FIXED: 'bg-slate-50 text-slate-700 border-slate-200',
-    PERCENTAGE_PLUS_FIXED: 'bg-purple-50 text-purple-700 border-purple-200',
-    PERCENTAGE_PLUS_PER_UNIT: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    PER_UNIT: 'bg-orange-50 text-orange-700 border-orange-200',
-    FORMULA: 'bg-green-50 text-green-700 border-green-200',
-  };
-  return (
-    <Badge className={`text-[10px] ${map[type]} hover:${map[type]}`}>
-      {type}
-    </Badge>
-  );
+  return <Badge variant={RATE_TYPE_VARIANTS[type]}>{type}</Badge>;
 }
 
 function rateValueSummary(rule: RiskRatingRule): string {
@@ -255,10 +258,8 @@ function ConditionsPanel({
   }
 
   return (
-    <div className="bg-slate-50 px-6 py-4 border-t border-slate-100">
-      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-        Conditions
-      </p>
+    <div className="space-y-3 border-t border-slate-200 bg-slate-50 px-5 py-4">
+      <p className="text-[13px] font-semibold text-slate-900">Conditions</p>
 
       {isLoading ? (
         <Skeleton className="h-20 w-full" />
@@ -266,12 +267,12 @@ function ConditionsPanel({
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="text-xs py-2">Factor Code</TableHead>
-              <TableHead className="text-xs py-2">Operator</TableHead>
-              <TableHead className="text-xs py-2">Value From</TableHead>
-              <TableHead className="text-xs py-2">Value To</TableHead>
-              <TableHead className="text-xs py-2">Logic</TableHead>
-              {canUpdate && <TableHead className="w-10 py-2" />}
+              <TableHead>Factor code</TableHead>
+              <TableHead>Operator</TableHead>
+              <TableHead>Value from</TableHead>
+              <TableHead>Value to</TableHead>
+              <TableHead>Logic</TableHead>
+              {canUpdate && <TableHead className="w-20" />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -279,34 +280,31 @@ function ConditionsPanel({
               <TableRow>
                 <TableCell
                   colSpan={canUpdate ? 6 : 5}
-                  className="text-center text-xs text-slate-400 py-4"
+                  className="py-4 text-center text-slate-500"
                 >
                   No conditions — this rule always applies.
                 </TableCell>
               </TableRow>
             ) : (
               conditions.map((c) => (
-                <TableRow key={c.id} className="hover:bg-slate-100/50">
-                  <TableCell className="font-mono text-xs py-2">
+                <TableRow key={c.id}>
+                  <TableCell className="font-mono text-xs">
                     {c.factor_code}
                   </TableCell>
-                  <TableCell className="text-xs py-2">{c.operator}</TableCell>
-                  <TableCell className="text-xs py-2">{c.value_from}</TableCell>
-                  <TableCell className="text-xs py-2">
-                    {c.value_to ?? '—'}
-                  </TableCell>
-                  <TableCell className="py-2">
-                    <Badge variant="outline" className="text-[10px]">
-                      {c.logical_operator}
-                    </Badge>
+                  <TableCell>{c.operator}</TableCell>
+                  <TableCell>{c.value_from}</TableCell>
+                  <TableCell>{c.value_to ?? '—'}</TableCell>
+                  <TableCell>
+                    <Badge variant="outline">{c.logical_operator}</Badge>
                   </TableCell>
                   {canUpdate && (
-                    <TableCell className="py-2">
+                    <TableCell>
                       <div className="flex items-center justify-end gap-1">
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6"
+                          className="h-8 w-8"
+                          aria-label={`Edit condition on ${c.factor_code}`}
                           onClick={() => {
                             setEditingItem(c);
                             condForm.reset({
@@ -318,15 +316,16 @@ function ConditionsPanel({
                             });
                           }}
                         >
-                          <Pencil className="h-3 w-3" />
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 text-red-500 hover:text-red-600 hover:bg-red-50"
+                          className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          aria-label={`Remove condition on ${c.factor_code}`}
                           onClick={() => setDeleteItem(c)}
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </div>
                     </TableCell>
@@ -343,17 +342,17 @@ function ConditionsPanel({
         <Form {...condForm}>
           <form
             onSubmit={condForm.handleSubmit(addCondition)}
-            className="mt-3 flex flex-wrap gap-2 items-end"
+            className="flex flex-wrap items-end gap-3"
           >
             <FormField
               control={condForm.control}
               name="factor_code"
               render={({ field }) => (
-                <FormItem className="w-40">
-                  <FormLabel className="text-xs">Factor</FormLabel>
+                <FormItem className="w-full sm:w-40">
+                  <FormLabel>Factor</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger>
                         <SelectValue placeholder="Select…" />
                       </SelectTrigger>
                     </FormControl>
@@ -372,11 +371,11 @@ function ConditionsPanel({
               control={condForm.control}
               name="operator"
               render={({ field }) => (
-                <FormItem className="w-40">
-                  <FormLabel className="text-xs">Operator</FormLabel>
+                <FormItem className="w-full sm:w-40">
+                  <FormLabel>Operator</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>
@@ -395,12 +394,10 @@ function ConditionsPanel({
               control={condForm.control}
               name="value_from"
               render={({ field }) => (
-                <FormItem className="w-28">
-                  <FormLabel className="text-xs">
-                    {isBetween ? 'From' : 'Value'}
-                  </FormLabel>
+                <FormItem className="w-full sm:w-28">
+                  <FormLabel>{isBetween ? 'From' : 'Value'}</FormLabel>
                   <FormControl>
-                    <Input {...field} className="h-8 text-xs" />
+                    <Input {...field} />
                   </FormControl>
                 </FormItem>
               )}
@@ -410,10 +407,10 @@ function ConditionsPanel({
                 control={condForm.control}
                 name="value_to"
                 render={({ field }) => (
-                  <FormItem className="w-28">
-                    <FormLabel className="text-xs">To</FormLabel>
+                  <FormItem className="w-full sm:w-28">
+                    <FormLabel>To</FormLabel>
                     <FormControl>
-                      <Input {...field} className="h-8 text-xs" />
+                      <Input {...field} />
                     </FormControl>
                   </FormItem>
                 )}
@@ -423,11 +420,11 @@ function ConditionsPanel({
               control={condForm.control}
               name="logical_operator"
               render={({ field }) => (
-                <FormItem className="w-20">
-                  <FormLabel className="text-xs">Logic</FormLabel>
+                <FormItem className="w-full sm:w-24">
+                  <FormLabel>Logic</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>
@@ -441,18 +438,15 @@ function ConditionsPanel({
             />
             <Button
               type="submit"
-              size="sm"
-              className="h-8 mt-5"
               disabled={createMutation.isPending || updateMutation.isPending}
             >
-              <Plus className="h-3 w-3 mr-1" /> {editingItem ? 'Update' : 'Add'}
+              <Plus className="h-4 w-4" aria-hidden="true" />{' '}
+              {editingItem ? 'Update' : 'Add'}
             </Button>
             {editingItem && (
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
-                className="h-8 mt-5"
                 onClick={() => {
                   setEditingItem(null);
                   condForm.reset();
@@ -470,8 +464,8 @@ function ConditionsPanel({
         onOpenChange={(o) => {
           if (!o) setDeleteItem(null);
         }}
-        title="Remove Condition"
-        description="Remove this condition from the rule?"
+        title="Remove condition?"
+        description="The rule will no longer check this condition."
         confirmLabel="Remove"
         loading={deleteMutation.isPending}
         onConfirm={() => {
@@ -698,225 +692,214 @@ export function RatingRulesPage({
   }
 
   return (
-    <div className={isScoped ? 'space-y-6' : 'p-6 space-y-6'}>
+    <div className="space-y-5">
       {!isScoped && (
         <PageHeader
-          title="Rating Rules"
-          description="Define premium calculation rules with conditions per risk"
+          title="Rating rules"
           action={
             canCreate && selectedRiskId ? (
               <Button onClick={openCreate}>
-                <Plus className="mr-2 h-4 w-4" /> New Rule
+                <Plus className="h-4 w-4" aria-hidden="true" /> New rule
               </Button>
             ) : undefined
           }
         />
       )}
 
-      {isScoped && (
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-slate-500">
-            {rateBookEditable
-              ? 'Rules scoped to this rate book. Only rules assigned to this rate book are shown.'
-              : `This rate book is ${rateBookStatus ?? 'not editable'} — rules cannot be added or changed until it returns to DRAFT.`}
-          </p>
-          {canCreate && selectedRiskId ? (
-            <Button onClick={openCreate}>
-              <Plus className="mr-2 h-4 w-4" /> New Rule
-            </Button>
-          ) : null}
-        </div>
+      {isScoped && !rateBookEditable && (
+        <Alert variant="warning">
+          <AlertDescription>
+            This rate book is{' '}
+            {rateBookStatus
+              ? humanizeStatus(rateBookStatus).toLowerCase()
+              : 'not editable'}
+            . Rules cannot be added or changed until it returns to draft.
+          </AlertDescription>
+        </Alert>
       )}
 
-      {/* Risk selector */}
-      <div className="flex flex-wrap gap-3 p-4 bg-slate-50 rounded-lg border border-slate-200">
-        {!isScoped && (
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-slate-500">Product</p>
+      <SectionCard
+        title="Rules"
+        flush
+        action={
+          <>
+            {!isScoped && (
+              <Select
+                value={selectedProductId || 'none'}
+                onValueChange={(v) => {
+                  setUnscopedSelectedProductId(v === 'none' ? '' : v);
+                  setSelectedRiskId('');
+                }}
+              >
+                <SelectTrigger className="w-full sm:w-56" aria-label="Product">
+                  <SelectValue placeholder="Select product…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">— Select product —</SelectItem>
+                  {products.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.product_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             <Select
-              value={selectedProductId || 'none'}
-              onValueChange={(v) => {
-                setUnscopedSelectedProductId(v === 'none' ? '' : v);
-                setSelectedRiskId('');
-              }}
+              value={selectedRiskId || 'none'}
+              onValueChange={(v) => setSelectedRiskId(v === 'none' ? '' : v)}
+              disabled={!selectedProductId}
             >
-              <SelectTrigger className="w-56 h-9">
-                <SelectValue placeholder="Select product…" />
+              <SelectTrigger className="w-full sm:w-64" aria-label="Risk">
+                <SelectValue placeholder="Select risk…" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">— Select product —</SelectItem>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.product_name}
+                <SelectItem value="none">— Select risk —</SelectItem>
+                {risks.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.risk_name} ({r.risk_code})
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {isScoped && canCreate && selectedRiskId ? (
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> New rule
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {!selectedRiskId ? (
+          <EmptyState
+            title={isScoped ? 'Select a risk' : 'Select a product and risk'}
+            description="Rating rules are listed per risk."
+          />
+        ) : rulesLoading ? (
+          <div className="space-y-3 p-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
           </div>
-        )}
-        <div className="space-y-1">
-          <p className="text-xs font-medium text-slate-500">Risk</p>
-          <Select
-            value={selectedRiskId || 'none'}
-            onValueChange={(v) => setSelectedRiskId(v === 'none' ? '' : v)}
-            disabled={!selectedProductId}
-          >
-            <SelectTrigger className="w-64 h-9">
-              <SelectValue placeholder="Select risk…" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">— Select risk —</SelectItem>
-              {risks.map((r) => (
-                <SelectItem key={r.id} value={r.id}>
-                  {r.risk_name} ({r.risk_code})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      {/* Rules table */}
-      {!selectedRiskId ? (
-        <div className="text-center py-16 text-slate-400">
-          <p className="text-sm">
-            {isScoped
-              ? 'Select a risk to view its rating rules for this rate book.'
-              : 'Select a product and risk to view its rating rules.'}
-          </p>
-        </div>
-      ) : rulesLoading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-lg border border-slate-200 overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-slate-50 hover:bg-slate-50">
-                <TableHead className="w-8" />
-                <TableHead>Priority</TableHead>
-                <TableHead>Rule Name</TableHead>
-                <TableHead>Rate Type</TableHead>
-                <TableHead>Rate Value</TableHead>
-                <TableHead>Min Amount</TableHead>
-                <TableHead>Max Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="w-24" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rules.length === 0 ? (
+        ) : rules.length === 0 ? (
+          <EmptyState title="No rules for this risk yet" />
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell
-                    colSpan={9}
-                    className="text-center py-12 text-slate-400 text-sm"
-                  >
-                    No rules yet. Click "New Rule" to add one.
-                  </TableCell>
+                  <TableHead className="w-10" />
+                  <TableHead>Priority</TableHead>
+                  <TableHead>Rule name</TableHead>
+                  <TableHead>Rate type</TableHead>
+                  <TableHead>Rate value</TableHead>
+                  <TableHead>Min amount</TableHead>
+                  <TableHead>Max amount</TableHead>
+                  <TableHead>Status</TableHead>
+                  {(canUpdate || canDelete) && <TableHead className="w-12" />}
                 </TableRow>
-              ) : (
-                rules
+              </TableHeader>
+              <TableBody>
+                {rules
                   .sort((a, b) => a.priority - b.priority)
                   .flatMap((rule) => {
                     const isExpanded = expandedRuleIds.has(rule.id);
                     return [
-                      <TableRow
-                        key={rule.id}
-                        className="cursor-pointer hover:bg-slate-50/70"
-                      >
+                      <TableRow key={rule.id}>
                         <TableCell className="p-2">
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6"
+                            className="h-8 w-8"
+                            aria-label={`${isExpanded ? 'Hide' : 'Show'} conditions for ${rule.rule_name}`}
+                            aria-expanded={isExpanded}
                             onClick={() => toggleExpand(rule.id)}
                           >
                             {isExpanded ? (
-                              <ChevronDown className="h-3.5 w-3.5" />
+                              <ChevronDown
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
                             ) : (
-                              <ChevronRight className="h-3.5 w-3.5" />
+                              <ChevronRight
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
                             )}
                           </Button>
                         </TableCell>
-                        <TableCell className="text-sm tabular-nums">
+                        <TableCell className="tabular-nums">
                           {rule.priority}
                         </TableCell>
-                        <TableCell className="font-medium text-sm">
+                        <TableCell className="font-medium">
                           {rule.rule_name}
                         </TableCell>
                         <TableCell>
                           <RateTypeBadge type={rule.rate_type} />
                         </TableCell>
-                        <TableCell className="text-sm font-mono">
+                        <TableCell className="font-mono">
                           {rateValueSummary(rule)}
                         </TableCell>
-                        <TableCell className="text-sm text-slate-500">
+                        <TableCell className="text-slate-500">
                           {rule.minimum_amount != null
                             ? rule.minimum_amount
                             : '—'}
                         </TableCell>
-                        <TableCell className="text-sm text-slate-500">
+                        <TableCell className="text-slate-500">
                           {rule.maximum_amount != null
                             ? rule.maximum_amount
                             : '—'}
                         </TableCell>
                         <TableCell>
-                          {rule.is_active ? (
-                            <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100 text-xs">
-                              Active
-                            </Badge>
-                          ) : (
-                            <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100 text-xs">
-                              Inactive
-                            </Badge>
-                          )}
+                          <StatusBadge
+                            status={rule.is_active ? 'active' : 'inactive'}
+                          />
                         </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            {canUpdate && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7"
-                                onClick={() => openEdit(rule)}
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            {canUpdate && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7"
-                                onClick={() =>
-                                  updateMutation.mutate({
-                                    id: rule.id,
-                                    data: { is_active: !rule.is_active },
-                                  })
-                                }
-                              >
-                                {rule.is_active ? (
-                                  <ToggleLeft className="h-3.5 w-3.5" />
-                                ) : (
-                                  <ToggleRight className="h-3.5 w-3.5" />
-                                )}
-                              </Button>
-                            )}
-                            {canDelete && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50"
-                                onClick={() => setDeleteRule(rule)}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
+                        {(canUpdate || canDelete) && (
+                          <TableCell>
+                            <ActionMenu
+                              ariaLabel={`Actions for ${rule.rule_name}`}
+                              items={[
+                                ...(canUpdate
+                                  ? [
+                                      {
+                                        label: 'Edit',
+                                        icon: <Pencil className="h-4 w-4" />,
+                                        onClick: () => openEdit(rule),
+                                      },
+                                      {
+                                        label: rule.is_active
+                                          ? 'Deactivate'
+                                          : 'Activate',
+                                        icon: rule.is_active ? (
+                                          <ToggleLeft className="h-4 w-4" />
+                                        ) : (
+                                          <ToggleRight className="h-4 w-4" />
+                                        ),
+                                        onClick: () =>
+                                          updateMutation.mutate({
+                                            id: rule.id,
+                                            data: {
+                                              is_active: !rule.is_active,
+                                            },
+                                          }),
+                                      },
+                                    ]
+                                  : []),
+                                ...(canDelete
+                                  ? [
+                                      {
+                                        label: 'Delete',
+                                        icon: <Trash2 className="h-4 w-4" />,
+                                        destructive: true,
+                                        separatorBefore: canUpdate,
+                                        onClick: () => setDeleteRule(rule),
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
+                          </TableCell>
+                        )}
                       </TableRow>,
                       isExpanded && (
                         <TableRow
@@ -932,28 +915,29 @@ export function RatingRulesPage({
                         </TableRow>
                       ),
                     ].filter(Boolean);
-                  })
-              )}
-            </TableBody>
-          </Table>
-          {(rulesPage?.pagination?.total ?? 0) > rules.length && (
-            <p
-              role="status"
-              className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800"
-            >
-              Showing the first {rules.length} of {rulesPage?.pagination?.total}{' '}
-              rules for this risk, in priority order.
-            </p>
-          )}
-        </div>
-      )}
+                  })}
+              </TableBody>
+            </Table>
+            {(rulesPage?.pagination?.total ?? 0) > rules.length && (
+              <p
+                role="status"
+                className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800"
+              >
+                Showing the first {rules.length} of{' '}
+                {rulesPage?.pagination?.total} rules for this risk, in priority
+                order.
+              </p>
+            )}
+          </>
+        )}
+      </SectionCard>
 
       {/* Rule Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent side="right" size="lg">
           <DialogHeader>
             <DialogTitle>
-              {editRule ? 'Edit Rule' : 'New Rating Rule'}
+              {editRule ? 'Edit rating rule' : 'New rating rule'}
             </DialogTitle>
           </DialogHeader>
           <Form {...form}>
@@ -964,7 +948,7 @@ export function RatingRulesPage({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Rule Name <span className="text-red-500">*</span>
+                      Rule name <span className="text-red-500">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input {...field} placeholder="e.g. Base Rate" />
@@ -973,7 +957,7 @@ export function RatingRulesPage({
                   </FormItem>
                 )}
               />
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="rate_type"
@@ -985,7 +969,7 @@ export function RatingRulesPage({
                     return (
                       <FormItem>
                         <FormLabel>
-                          Rate Type <span className="text-red-500">*</span>
+                          Rate type <span className="text-red-500">*</span>
                         </FormLabel>
                         <Select
                           value={field.value}
@@ -1048,7 +1032,7 @@ export function RatingRulesPage({
                   name="percentage_rate"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Percentage Rate (%)</FormLabel>
+                      <FormLabel>Percentage rate (%)</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -1076,7 +1060,7 @@ export function RatingRulesPage({
                   name="fixed_amount"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Fixed Amount</FormLabel>
+                      <FormLabel>Fixed amount</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -1099,13 +1083,13 @@ export function RatingRulesPage({
               )}
               {(watchedRateType === 'PER_UNIT' ||
                 watchedRateType === 'PERCENTAGE_PLUS_PER_UNIT') && (
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="per_unit_amount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Per Unit Amount</FormLabel>
+                        <FormLabel>Per unit amount</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1129,7 +1113,7 @@ export function RatingRulesPage({
                     name="per_unit_factor_code"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Per Unit Factor</FormLabel>
+                        <FormLabel>Per unit factor</FormLabel>
                         <Select
                           value={field.value ?? ''}
                           onValueChange={(v) => field.onChange(v || null)}
@@ -1182,73 +1166,69 @@ export function RatingRulesPage({
                 />
               )}
 
-              <FormField
-                control={form.control}
-                name="minimum_amount"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Minimum Amount (optional)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        placeholder="e.g. 100"
-                        value={field.value ?? ''}
-                        onChange={(e) =>
-                          field.onChange(
-                            e.target.value === ''
-                              ? null
-                              : Number(e.target.value),
-                          )
-                        }
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="maximum_amount"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Maximum Amount (optional)</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        placeholder="e.g. 5000000"
-                        value={field.value ?? ''}
-                        onChange={(e) =>
-                          field.onChange(
-                            e.target.value === ''
-                              ? null
-                              : Number(e.target.value),
-                          )
-                        }
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-4">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">
-                    Discount Controls
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Set hard limits and approval thresholds for requested
-                    discounts on quotations that use this rule.
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="minimum_amount"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Minimum amount</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          placeholder="e.g. 100"
+                          value={field.value ?? ''}
+                          onChange={(e) =>
+                            field.onChange(
+                              e.target.value === ''
+                                ? null
+                                : Number(e.target.value),
+                            )
+                          }
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="maximum_amount"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Maximum amount</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          placeholder="e.g. 5000000"
+                          value={field.value ?? ''}
+                          onChange={(e) =>
+                            field.onChange(
+                              e.target.value === ''
+                                ? null
+                                : Number(e.target.value),
+                            )
+                          }
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+              <div className="space-y-4 border-t border-slate-200 pt-4">
+                <p className="text-[15px] font-semibold text-slate-900">
+                  Discount controls
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="max_discount_rate"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Max Discount Rate (%)</FormLabel>
+                        <FormLabel>Max discount rate (%)</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1272,7 +1252,7 @@ export function RatingRulesPage({
                     name="max_discount_amount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Max Discount Amount</FormLabel>
+                        <FormLabel>Max discount amount</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1296,7 +1276,7 @@ export function RatingRulesPage({
                     name="discount_approval_threshold_rate"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Approval Threshold Rate (%)</FormLabel>
+                        <FormLabel>Approval threshold rate (%)</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1320,7 +1300,7 @@ export function RatingRulesPage({
                     name="discount_approval_threshold_amount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Approval Threshold Amount</FormLabel>
+                        <FormLabel>Approval threshold amount</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1341,23 +1321,17 @@ export function RatingRulesPage({
                   />
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-4">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">
-                    Loading Controls
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Reserve the same control window for loading requests so
-                    future pricing adjustments stay on the same policy model.
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-4 border-t border-slate-200 pt-4">
+                <p className="text-[15px] font-semibold text-slate-900">
+                  Loading controls
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="max_loading_rate"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Max Loading Rate (%)</FormLabel>
+                        <FormLabel>Max loading rate (%)</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1381,7 +1355,7 @@ export function RatingRulesPage({
                     name="max_loading_amount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Max Loading Amount</FormLabel>
+                        <FormLabel>Max loading amount</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1405,7 +1379,7 @@ export function RatingRulesPage({
                     name="loading_approval_threshold_rate"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Approval Threshold Rate (%)</FormLabel>
+                        <FormLabel>Approval threshold rate (%)</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1429,7 +1403,7 @@ export function RatingRulesPage({
                     name="loading_approval_threshold_amount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Approval Threshold Amount</FormLabel>
+                        <FormLabel>Approval threshold amount</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -1449,13 +1423,13 @@ export function RatingRulesPage({
                     )}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="adjustment_effective_from"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Controls Effective From</FormLabel>
+                        <FormLabel>Controls effective from</FormLabel>
                         <FormControl>
                           <Input
                             type="date"
@@ -1474,7 +1448,7 @@ export function RatingRulesPage({
                     name="adjustment_effective_to"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Controls Effective To</FormLabel>
+                        <FormLabel>Controls effective to</FormLabel>
                         <FormControl>
                           <Input
                             type="date"
@@ -1519,7 +1493,7 @@ export function RatingRulesPage({
                     createMutation.isPending || updateMutation.isPending
                   }
                 >
-                  {editRule ? 'Save Changes' : 'Create'}
+                  {editRule ? 'Save changes' : 'Create'}
                 </Button>
               </DialogFooter>
             </form>
@@ -1532,7 +1506,7 @@ export function RatingRulesPage({
         onOpenChange={(o) => {
           if (!o) setDeleteRule(null);
         }}
-        title="Delete Rule"
+        title="Delete rule?"
         description={`Delete rule "${deleteRule?.rule_name}"? This cannot be undone.`}
         confirmLabel="Delete"
         loading={deleteMutation.isPending}

@@ -72,7 +72,7 @@ function SortHeader({
         onSort(column.sortKey!, active && sortOrder === 'DESC' ? 'ASC' : 'DESC')
       }
       className={cn(
-        '-mx-1 gap-1 uppercase',
+        '-mx-1 gap-1',
         column.align === 'right' && 'flex-row-reverse',
         active && 'text-[var(--color-text)]',
       )}
@@ -133,7 +133,7 @@ function RowMenu<T>({
               key={action.label}
               onSelect={() => void action.onSelect(row, helpers)}
               className={cn(
-                action.destructive && 'text-[#B42318] focus:text-[#B42318]',
+                action.destructive && 'text-danger focus:text-danger',
               )}
             >
               {Icon ? <Icon className="mr-2 h-4 w-4" aria-hidden /> : null}
@@ -197,7 +197,7 @@ export function RegisterTable<T>({
 
   return (
     <div className="max-h-[calc(100dvh-220px)] min-h-[200px] overflow-auto overscroll-x-contain">
-      <table className="w-full min-w-[960px] border-separate border-spacing-0 text-sm text-[#1B1F2E]">
+      <table className="w-full min-w-[960px] border-separate border-spacing-0 text-sm text-slate-900">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
@@ -213,7 +213,7 @@ export function RegisterTable<T>({
                     : undefined
                 }
                 className={cn(
-                  'sticky top-0 z-10 border-b border-[#E6E8EF] bg-[#F8F9FC] px-3 py-2.5 text-xs font-semibold tracking-wide whitespace-nowrap text-[#4A5165] uppercase',
+                  'sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-slate-600',
                   column.align === 'right' ? 'text-right' : 'text-left',
 
                   column.hideOnTablet && 'max-lg:hidden',
@@ -230,7 +230,7 @@ export function RegisterTable<T>({
             ))}
             <th
               scope="col"
-              className="sticky top-0 z-10 w-28 border-b border-[#E6E8EF] bg-[#F8F9FC] px-3 py-2.5 text-right max-lg:w-14"
+              className="sticky top-0 z-10 w-28 border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-right max-lg:w-14"
             >
               <span className="sr-only">Actions</span>
             </th>
@@ -244,17 +244,17 @@ export function RegisterTable<T>({
                   <td
                     key={column.key}
                     className={cn(
-                      'border-b border-[#EEF0F4] px-3',
+                      'border-b border-slate-100 px-3',
                       padding,
 
                       column.hideOnTablet && 'max-lg:hidden',
                     )}
                   >
-                    <div className="h-3.5 w-24 animate-pulse rounded bg-[#EEF0F4]" />
-                    <div className="mt-2 h-3 w-14 animate-pulse rounded bg-[#EEF0F4]" />
+                    <div className="h-3.5 w-24 animate-pulse rounded bg-slate-100" />
+                    <div className="mt-2 h-3 w-14 animate-pulse rounded bg-slate-100" />
                   </td>
                 ))}
-                <td className={cn('border-b border-[#EEF0F4] px-3', padding)} />
+                <td className={cn('border-b border-slate-100 px-3', padding)} />
               </tr>
             ))
           ) : rows.length === 0 ? (
@@ -279,22 +279,22 @@ export function RegisterTable<T>({
                   className={cn(
                     'group cursor-pointer',
                     rowHeight,
-                    selected ? 'bg-[#F7F8FC]' : 'bg-white hover:bg-[#F7F8FC]',
+                    selected ? 'bg-slate-50' : 'bg-white hover:bg-slate-50',
                   )}
                 >
                   {columns.map((column, index) => (
                     <td
                       key={column.key}
                       className={cn(
-                        'border-b border-[#EEF0F4] px-3 align-middle',
+                        'border-b border-slate-100 px-3 align-middle',
                         padding,
                         column.align === 'right' && 'text-right',
                         index === 0 &&
                           cn(
-                            'border-r border-r-[#EEF0F4]',
+                            'border-r border-r-slate-100',
                             selected
-                              ? 'bg-[#F7F8FC]'
-                              : 'bg-white group-hover:bg-[#F7F8FC]',
+                              ? 'bg-slate-50'
+                              : 'bg-white group-hover:bg-slate-50',
                             attention && ATTENTION_BAR[attention],
                           ),
                         column.hideOnTablet && 'max-lg:hidden',
@@ -309,7 +309,7 @@ export function RegisterTable<T>({
                               event.stopPropagation();
                               onOpen(row);
                             }}
-                            className="rounded font-bold text-[#3B4A8C] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C]"
+                            className="rounded font-bold text-primary-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
                           >
                             {column.cell(row)}
                           </Link>
@@ -325,7 +325,7 @@ export function RegisterTable<T>({
                   ))}
                   <td
                     className={cn(
-                      'border-b border-[#EEF0F4] px-3 text-right whitespace-nowrap',
+                      'border-b border-slate-100 px-3 text-right whitespace-nowrap',
                       padding,
                     )}
                     onClick={(event) => event.stopPropagation()}
@@ -335,7 +335,7 @@ export function RegisterTable<T>({
                         to={href}
                         onClick={() => onOpen(row)}
                         aria-label={`View ${label}`}
-                        className="inline-flex h-8 items-center rounded-lg border border-[#E6E8EF] bg-white px-3 text-[13px] font-semibold text-[#1B1F2E] hover:bg-[#F7F8FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B4A8C] max-lg:hidden"
+                        className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 max-lg:hidden"
                       >
                         View
                       </Link>
@@ -391,7 +391,7 @@ export function ListPagination({
   const from = total === 0 ? 0 : (page - 1) * limit + 1;
   const to = Math.min(total, page * limit);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF0F4] px-3 py-2.5 text-[13px] text-[#5B6275]">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-3 py-2.5 text-[13px] text-slate-600">
       <div className="flex items-center gap-4">
         <p aria-live="polite" className="tabular-nums">
           Showing {from}–{to} of {total}

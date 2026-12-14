@@ -155,7 +155,7 @@ export function CoverPeriodCard({
             {autoEnd && (
               <Lock
                 aria-label="Calculated automatically"
-                className="pointer-events-none absolute right-3 bottom-3.5 h-4 w-4 text-[#5B6275]"
+                className="pointer-events-none absolute right-3 bottom-3.5 h-4 w-4 text-slate-600"
               />
             )}
           </div>
@@ -188,7 +188,7 @@ export function CoverSummaryCard({
       title="Cover summary"
       action={
         autoFilled ? (
-          <span className="rounded-full bg-[#E3F4EC] px-2 py-0.5 text-xs font-medium text-[#146C43]">
+          <span className="rounded-full bg-success-bg px-2 py-0.5 text-xs font-medium text-success">
             {loading ? 'Filling in…' : 'Auto-filled'}
           </span>
         ) : undefined
@@ -204,12 +204,12 @@ export function CoverSummaryCard({
         <p
           role="alert"
           data-mq-error
-          className="mt-3 text-[12px] leading-4 text-[#B42318]"
+          className="mt-3 text-[12px] leading-4 text-danger"
         >
           {summary.problem}
         </p>
       )}
-      <div className="mt-3 border-t border-[#E6E8EF] pt-3">
+      <div className="mt-3 border-t border-slate-200 pt-3">
         {mode === 'fleet' ? (
           <FleetAdjustmentsFields form={form} />
         ) : (

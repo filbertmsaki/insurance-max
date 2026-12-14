@@ -512,7 +512,7 @@ export function FinanceInvoiceDetailPage() {
             )}
 
             <div className="space-y-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-medium text-slate-500">
                 Payment references
               </p>
               {references.length > 0 ? (

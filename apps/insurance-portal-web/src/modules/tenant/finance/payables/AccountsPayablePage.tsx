@@ -32,6 +32,10 @@ import {
   type Row,
 } from './ap-model';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { StaticTable, ViewTab, ViewTabs } from '../pages/workspace-ui';
 const endpoint = '/tenant/finance/payables';
 const modes = [
   'Register',
@@ -79,36 +83,19 @@ function Values({ value }: { value: unknown }) {
 function Grid({
   headers,
   rows,
+  caption,
 }: {
   headers: string[];
   rows: (string | null | undefined)[][];
+  caption?: string;
 }) {
   return (
-    <div className="overflow-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr>
-            {headers.map((h) => (
-              <th className="border-b p-2" key={h}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((c, j) => (
-                <td className="border-b p-2" key={j}>
-                  {c ?? '—'}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows.length && <p className="p-2">No matching transactions.</p>}
-    </div>
+    <StaticTable
+      caption={caption}
+      columns={headers}
+      rows={rows.map((r) => r.map((c) => c ?? '—'))}
+      empty="No matching transactions."
+    />
   );
 }
 export function AccountsPayablePage({
@@ -136,7 +123,7 @@ export function AccountsPayablePage({
     queryFn: ({ signal }) => foundationReadApi.scopes(signal),
   });
   return (
-    <main className="space-y-5">
+    <div className="space-y-5">
       <PageHeader
         title={
           employee
@@ -166,11 +153,11 @@ export function AccountsPayablePage({
             )}
           </FinanceBookWorkspace>
         ) : books.isLoading ? (
-          <p role="status">Loading books…</p>
+          <Skeleton className="h-40 w-full" aria-label="Loading books" />
         ) : (
           <FinanceBookEmpty />
         ))}
-    </main>
+    </div>
   );
 }
 function Work({
@@ -315,7 +302,14 @@ function Work({
   }
   if (reg.isError || gl.isError)
     return <p role="alert" className="finance-form-error">{getApiErrorMessage(reg.error ?? gl.error)}</p>;
-  if (!reg.data || !w) return <p role="status">Loading accounts payable…</p>;
+  if (!reg.data || !w)
+    return (
+      <Skeleton
+        className="h-64 w-full"
+        role="status"
+        aria-label="Loading accounts payable"
+      />
+    );
   const rows = reg.data.records;
   const choose = (id: string) => {
     C(id);
@@ -342,18 +336,14 @@ function Work({
       x.due_date <= schedule,
   );
   return (
-    <section className="space-y-4">
-      <nav className="flex flex-wrap gap-2" aria-label="Accounts payable">
+    <section className="space-y-5">
+      <ViewTabs label="Accounts payable">
         {available.map((t) => (
-          <Button
-            variant={t === tab ? 'default' : 'outline'}
-            key={t}
-            onClick={() => changeTab(t)}
-          >
+          <ViewTab key={t} active={t === tab} onClick={() => changeTab(t)}>
             {t}
-          </Button>
+          </ViewTab>
         ))}
-      </nav>
+      </ViewTabs>
       {cmd.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(cmd.error)}</p>}
       {notice && <p role="status" className="finance-form-success">{notice}</p>}
       {tab === 'New document' &&
@@ -392,6 +382,7 @@ function Work({
       )}
       {tab === 'Payment schedule' && (
         <>
+          <div className="grid gap-4 sm:grid-cols-3">
           <Field
             label="Due on or before"
             type="date"
@@ -417,6 +408,7 @@ function Work({
             }))}
             change={(v) => reportFilters.change('currency', v)}
           />
+          </div>
           <PaymentSchedule
             key={[schedule, branch, currency].join('/')}
             registry={reg.data}
@@ -427,25 +419,27 @@ function Work({
             identity={identity}
             prepare={canPrepare && schedule >= today()}
           />
-          <h2>Scheduled vouchers</h2>
-          <Grid
-            headers={[
-              'Voucher request',
-              'Creditor',
-              'Pay on',
-              'Currency',
-              'Net amount',
-              'Status',
-            ]}
-            rows={scheduleRows.map((x) => [
-              x.reference,
-              partyLabel(rows, reg.data!, x.party),
-              x.due_date,
-              x.currency,
-              x.amount,
-              x.status,
-            ])}
-          />
+          <SectionCard title="Scheduled vouchers" flush>
+            <StaticTable
+              columns={[
+                'Voucher request',
+                'Creditor',
+                'Pay on',
+                'Currency',
+                'Net amount',
+                'Status',
+              ]}
+              rows={scheduleRows.map((x) => [
+                x.reference,
+                partyLabel(rows, reg.data!, x.party),
+                x.due_date ?? '—',
+                x.currency,
+                x.amount,
+                <StatusBadge key="status" status={x.status} />,
+              ])}
+              empty="No matching transactions."
+            />
+          </SectionCard>
         </>
       )}
       {tab === 'Statements and aging' && scope && (
@@ -463,7 +457,7 @@ function Work({
       )}
       {tab === 'Register' && (
         <>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             <Field
               label="Search reference or creditor"
               value={filter}
@@ -479,63 +473,56 @@ function Work({
               change={K}
             />
           </div>
-          <div className="overflow-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  {[
-                    'Reference',
-                    'Document',
-                    'Creditor',
-                    'Date',
-                    'Amount',
-                    'Status',
-                  ].map((h) => (
-                    <th className="p-2" key={h}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows
-                  .filter(
-                    (x) =>
-                      (!kind || x.kind === kind) &&
-                      (x.reference + ' ' + partyLabel(rows, reg.data!, x.party))
-                        .toLowerCase()
-                        .includes(filter.toLowerCase()),
-                  )
-                  .map((x) => (
-                    <tr className="border-t" key={x.id}>
-                      <td className="p-2">
-                        <button
-                          className="underline"
-                          onClick={() => choose(x.id)}
-                        >
-                          {x.reference}
-                        </button>
-                      </td>
-                      <td>{names[x.kind]}</td>
-                      <td>{partyLabel(rows, reg.data!, x.party)}</td>
-                      <td>{x.doc_date}</td>
-                      <td>
-                        {x.currency}{' '}
-                        {amountLabel(x.data.details.netOpening ?? x.amount)}
-                      </td>
-                      <td>{x.status}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-            {!rows.length && <p>No accounts payable documents yet.</p>}
-          </div>
+          <SectionCard title="Documents" flush>
+            <StaticTable
+              columns={[
+                'Reference',
+                'Document',
+                'Creditor',
+                'Date',
+                'Amount',
+                'Status',
+              ]}
+              rows={rows
+                .filter(
+                  (x) =>
+                    (!kind || x.kind === kind) &&
+                    (x.reference + ' ' + partyLabel(rows, reg.data!, x.party))
+                      .toLowerCase()
+                      .includes(filter.toLowerCase()),
+                )
+                .map((x) => [
+                  <button
+                    key="reference"
+                    type="button"
+                    className="font-medium text-primary-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    onClick={() => choose(x.id)}
+                  >
+                    {x.reference}
+                  </button>,
+                  names[x.kind],
+                  partyLabel(rows, reg.data!, x.party),
+                  x.doc_date,
+                  <span key="amount" className="tabular-nums">
+                    {x.currency}{' '}
+                    {amountLabel(x.data.details.netOpening ?? x.amount)}
+                  </span>,
+                  <StatusBadge key="status" status={x.status} />,
+                ])}
+              empty={
+                rows.length
+                  ? 'No matching documents.'
+                  : 'No accounts payable documents yet.'
+              }
+            />
+          </SectionCard>
           {r && (
-            <article className="space-y-3 rounded border p-4">
-              <h2 className="text-lg font-semibold">
-                {names[r.kind]} · {r.reference}
-              </h2>
-              <p>
+            <SectionCard
+              title={names[r.kind] + ' · ' + r.reference}
+              action={<StatusBadge status={r.status} />}
+              contentClassName="space-y-4 text-sm"
+            >
+              <p className="text-slate-600">
                 {r.status}
                 {r.journal_no ? ' · ' + r.journal_no : ''}
                 {moneyKinds.includes(r.kind)
@@ -554,7 +541,7 @@ function Work({
               )}
               {r.review_reason && <p>Decision · {r.review_reason}</p>}
               {employee && r.state === 'PENDING' && r.maker_id === employee && (
-                <div className="flex items-end gap-2">
+                <div className="flex flex-wrap items-end gap-2">
                   <Field label="Withdrawal reason" value={reason} change={R} />
                   <Button
                     disabled={!reason.trim() || cmd.isPending}
@@ -580,10 +567,13 @@ function Work({
                 />
               )}
               {r.data.lines.length > 0 && (
-                <Grid
-                  headers={['Posting role', 'Debit', 'Credit']}
-                  rows={r.data.lines.map((l) => [l.role, l.debit, l.credit])}
-                />
+                <div className="overflow-hidden rounded-lg border border-slate-200">
+                  <Grid
+                    caption="Posting lines"
+                    headers={['Posting role', 'Debit', 'Credit']}
+                    rows={r.data.lines.map((l) => [l.role, l.debit, l.credit])}
+                  />
+                </div>
               )}
               {!employee && (
                 <>
@@ -592,7 +582,7 @@ function Work({
                     value={reason}
                     change={R}
                   />
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-end gap-2">
                     {canReview && r.kind === 'BANK' && (
                       <Button
                         variant="outline"
@@ -769,7 +759,7 @@ function Work({
                   )}
                 </>
               )}
-            </article>
+            </SectionCard>
           )}
         </>
       )}
@@ -820,8 +810,8 @@ function Reports({
   });
   const r = data.data;
   return (
-    <section className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-4">
+    <section className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field
           label="Creditor"
           value={party}
@@ -853,8 +843,11 @@ function Reports({
       {data.isError && <p role="alert" className="finance-form-error">{getApiErrorMessage(data.error)}</p>}
       {r && (
         <>
-          <h2>Statement · {currency}</h2>
-          {party && (
+          <SectionCard
+            title={'Statement · ' + currency}
+            flush
+            action={
+              party ? (
             <Button
               variant="outline"
               onClick={() => {
@@ -915,8 +908,10 @@ function Reports({
             >
               Download statement
             </Button>
-          )}
-          <p>
+              ) : undefined
+            }
+          >
+          <p className="border-b border-slate-200 px-5 py-3 text-sm text-slate-600 tabular-nums">
             Opening {r.opening} · Closing {r.closing} · Outstanding advances{' '}
             {r.advanceClosing}
           </p>
@@ -940,7 +935,11 @@ function Reports({
               amountLabel(e.runningBalance),
             ])}
           />
-          <h2>Aging by creditor · {currency}</h2>
+          </SectionCard>
+          <SectionCard
+            title={'Aging by creditor · ' + currency}
+            flush
+            action={
           <Button
             variant="outline"
             onClick={() =>
@@ -970,6 +969,8 @@ function Reports({
           >
             Download aging
           </Button>
+            }
+          >
           <Grid
             headers={[
               'Creditor',
@@ -994,7 +995,8 @@ function Reports({
               ].map((k) => amountLabel(e[k])),
             ])}
           />
-          <h2>Open items and aging · {currency}</h2>
+          </SectionCard>
+          <SectionCard title={'Open items and aging · ' + currency} flush>
           <Grid
             headers={[
               'Creditor',
@@ -1011,7 +1013,11 @@ function Reports({
               e.balance,
             ])}
           />
-          <h2>Control accounts · {r.functionalCurrency}</h2>
+          </SectionCard>
+          <SectionCard
+            title={'Control accounts · ' + r.functionalCurrency}
+            flush
+          >
           <Grid
             headers={[
               'Account',
@@ -1034,7 +1040,9 @@ function Reports({
                   : amountLabel(e.difference),
             ])}
           />
+          </SectionCard>
           {!!r.reconciliations?.length && (
+            <SectionCard title="Supplier reconciliations" flush>
             <Grid
               headers={['Supplier reconciliation', 'Decision', 'Evidence']}
               rows={r.reconciliations.map((x: Info) => [
@@ -1043,6 +1051,7 @@ function Reports({
                 x.current ? 'Current' : 'Changed since preparation',
               ])}
             />
+            </SectionCard>
           )}
         </>
       )}

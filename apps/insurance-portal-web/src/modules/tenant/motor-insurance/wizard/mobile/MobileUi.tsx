@@ -20,14 +20,14 @@ export function MobileCard({
     <section
       id={id}
       className={cn(
-        'rounded-2xl border border-[#E6E8EF] bg-white p-4',
+        'rounded-lg border border-slate-200 bg-white p-4',
         className,
       )}
     >
       {(title || action) && (
         <div className="mb-3 flex min-h-6 items-center justify-between gap-3">
           {title && (
-            <h2 className="text-[15px] font-semibold leading-5 text-[#1B1F2E]">
+            <h2 className="text-[15px] font-semibold leading-5 text-slate-900">
               {title}
             </h2>
           )}
@@ -44,9 +44,7 @@ export function StatusBadge({ complete }: { complete: boolean }) {
     <span
       className={cn(
         'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
-        complete
-          ? 'bg-[#E3F4EC] text-[#146C43]'
-          : 'bg-[#FDEFD9] text-[#8A4B08]',
+        complete ? 'bg-success-bg text-success' : 'bg-warning-bg text-warning',
       )}
     >
       {complete ? 'Complete' : 'Details needed'}
@@ -73,7 +71,7 @@ export function MobileSegmented<T extends string>({
       <div
         role="radiogroup"
         aria-label={label}
-        className="flex h-11 w-full rounded-[10px] bg-[#ECEEF5] p-1"
+        className="flex h-11 w-full rounded-[10px] bg-slate-100 p-1"
       >
         {options.map((option) => {
           const active = option.value === value;
@@ -87,10 +85,10 @@ export function MobileSegmented<T extends string>({
               disabled={disabled}
               onClick={() => !active && onChange?.(option.value)}
               className={cn(
-                'mq-raw flex-1 rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3B4A8C]',
+                'mq-raw flex-1 rounded-lg text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-600',
                 active
-                  ? 'border border-[#E6E8EF] bg-white text-[#3B4A8C]'
-                  : 'text-[#5B6275] disabled:cursor-not-allowed disabled:opacity-60',
+                  ? 'border border-slate-200 bg-white text-primary-600'
+                  : 'text-slate-600 disabled:cursor-not-allowed disabled:opacity-60',
               )}
             >
               {option.label}
@@ -99,7 +97,7 @@ export function MobileSegmented<T extends string>({
         })}
       </div>
       {helper && (
-        <p className="mt-2 text-[13px] leading-[18px] text-[#5B6275]">
+        <p className="mt-2 text-[13px] leading-[18px] text-slate-600">
           {helper}
         </p>
       )}
@@ -120,7 +118,7 @@ export function MobileSwitch({
   const id = useId();
   return (
     <div className="flex min-h-11 items-center justify-between gap-3">
-      <span id={id} className="text-[15px] text-[#1B1F2E]">
+      <span id={id} className="text-[15px] text-slate-900">
         {label}
       </span>
       <button
@@ -129,12 +127,12 @@ export function MobileSwitch({
         aria-checked={checked}
         aria-labelledby={id}
         onClick={() => onChange(!checked)}
-        className="flex h-11 w-14 shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-[#3B4A8C]"
+        className="flex h-11 w-14 shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-primary-600"
       >
         <span
           className={cn(
             'relative inline-block h-7 w-12 rounded-full transition-colors',
-            checked ? 'bg-[#3B4A8C]' : 'bg-[#767D90]',
+            checked ? 'bg-primary-600' : 'bg-slate-500',
           )}
         >
           <span
@@ -172,19 +170,19 @@ export function CollapsibleCard({
   const expanded = open || forceOpen;
   const panelId = useId();
   return (
-    <section className="rounded-2xl border border-[#E6E8EF] bg-white">
+    <section className="rounded-lg border border-slate-200 bg-white">
       <button
         type="button"
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={() => setOpen(!expanded)}
-        className="mq-raw flex min-h-[64px] w-full items-center gap-3 rounded-2xl px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-[#3B4A8C]"
+        className="mq-raw flex min-h-[64px] w-full items-center gap-3 rounded-lg px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-primary-600"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold text-[#1B1F2E]">
+          <span className="block text-[15px] font-semibold text-slate-900">
             {title}
           </span>
-          <span className="block truncate text-[13px] text-[#5B6275]">
+          <span className="block truncate text-[13px] text-slate-600">
             {summary || 'Not entered yet'}
           </span>
         </span>
@@ -192,7 +190,7 @@ export function CollapsibleCard({
         <ChevronDown
           aria-hidden="true"
           className={cn(
-            'h-5 w-5 shrink-0 text-[#5B6275] transition-transform',
+            'h-5 w-5 shrink-0 text-slate-600 transition-transform',
             expanded && 'rotate-180',
           )}
         />
@@ -214,8 +212,8 @@ export function SummaryItem({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-[#5B6275]">{label}</dt>
-      <dd className="truncate text-[15px] font-medium text-[#1B1F2E]">
+      <dt className="text-xs text-slate-600">{label}</dt>
+      <dd className="truncate text-[15px] font-medium text-slate-900">
         {value || '—'}
       </dd>
     </div>

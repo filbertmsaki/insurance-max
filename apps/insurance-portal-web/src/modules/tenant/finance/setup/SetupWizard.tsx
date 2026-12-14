@@ -119,25 +119,23 @@ export function WizardRailStage({
 
 /** Heading for the step shown in the main column of a wizard. */
 export function WizardStepHeader({
-  eyebrow,
+  progress,
   title,
   description,
   status,
 }: {
-  eyebrow: string;
+  progress: string;
   title: string;
   description: ReactNode;
   status?: ReactNode;
 }) {
   return (
     <header className="finance-form-surface space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-        {eyebrow}
-      </p>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2 className="text-lg font-semibold">{title}</h2>
         {status}
       </div>
+      <p className="text-xs font-medium text-slate-500">{progress}</p>
       <p className="text-sm text-[var(--color-text-muted)]">{description}</p>
     </header>
   );

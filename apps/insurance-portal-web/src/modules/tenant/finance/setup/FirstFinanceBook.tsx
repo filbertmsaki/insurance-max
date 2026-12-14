@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useId, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/modules/shared/api/client';
@@ -189,14 +190,15 @@ export function FirstFinanceBook({
       {staff.data?.administratorId && (
         <div className="col-span-full space-y-1">
           <label>
-            <input
+            <Checkbox
               className="finance-choice-control"
-              type="checkbox"
               checked={singleUserReview}
               aria-describedby={
                 compact || singleUserReview ? appointmentHelpId : undefined
               }
-              onChange={(e) => setSingleUserReview(e.target.checked)}
+              onCheckedChange={(checked) =>
+                setSingleUserReview(checked === true)
+              }
             />{' '}
             Allow me to prepare, review and approve this book
           </label>
@@ -273,13 +275,12 @@ export function FirstFinanceBook({
             )
             .map((p) => (
               <label className="block" key={p.id}>
-                <input
+                <Checkbox
                   className="finance-choice-control"
-                  type="checkbox"
                   checked={preparers.includes(p.id)}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     setPreparers(
-                      e.target.checked
+                      checked === true
                         ? [...preparers, p.id]
                         : preparers.filter((id) => id !== p.id),
                     )
@@ -298,13 +299,12 @@ export function FirstFinanceBook({
             )
             .map((p) => (
               <label className="block" key={p.id}>
-                <input
+                <Checkbox
                   className="finance-choice-control"
-                  type="checkbox"
                   checked={checkers.includes(p.id)}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     setCheckers(
-                      e.target.checked
+                      checked === true
                         ? [...checkers, p.id]
                         : checkers.filter((id) => id !== p.id),
                     )

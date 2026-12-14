@@ -50,9 +50,9 @@ export function CustomerOpeningImport({
     }
   }
   return (
-    <fieldset className="finance-form-item space-y-2">
+    <fieldset className="finance-form-item space-y-3">
       <legend>Opening invoices in {currency}</legend>
-      <p>
+      <p className="text-sm text-slate-600">
         Use the certified opening date. Each row identifies the customer,
         external invoice, original dates and unpaid amount.
       </p>

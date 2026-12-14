@@ -2,23 +2,20 @@ import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft,
-  GitBranch,
-  Mail,
-  Phone,
-  MapPin,
   Pencil,
   Trash2,
   Power,
   PowerOff,
-  Tag,
-  Zap,
   RotateCcw,
-  CheckCircle2,
-  XCircle,
   Plus,
   Star,
+  GitBranch,
   Users,
+  Tag,
+  MapPin,
+  Zap,
+  Mail,
+  Phone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
@@ -26,19 +23,18 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -58,6 +54,10 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { EmptyState, ErrorState } from '@/components/shared/ContentStates';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   useBranch,
   useUpdateBranch,
@@ -110,21 +110,7 @@ type EditFormValues = z.infer<typeof editSchema>;
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-      {children}
-    </p>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  return status === 'active' ? (
-    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-      Active
-    </Badge>
-  ) : (
-    <Badge className="bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100">
-      Inactive
-    </Badge>
+    <h3 className="mb-3 text-sm font-semibold text-slate-900">{children}</h3>
   );
 }
 
@@ -136,11 +122,11 @@ function DetailRow({
   value?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-3 py-3 border-b border-slate-100 last:border-0">
-      <span className="text-sm text-slate-500 min-w-32 pt-0.5">{label}</span>
-      <span className="text-sm text-slate-900 flex-1">
-        {value ?? <span className="text-slate-400">—</span>}
-      </span>
+    <div className="border-b border-slate-200 py-3 last:border-0">
+      <div className="text-xs font-medium text-slate-500">{label}</div>
+      <div className="mt-1 break-words text-sm text-slate-900">
+        {value ?? '—'}
+      </div>
     </div>
   );
 }
@@ -208,29 +194,25 @@ function EditBranchDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent side="right" size="lg">
         <DialogHeader>
-          <DialogTitle>Edit Branch</DialogTitle>
-          <DialogDescription>
-            Update branch identity, contact, and address.
-          </DialogDescription>
+          <DialogTitle>Edit branch</DialogTitle>
         </DialogHeader>
 
         <Form {...form}>
           <form
             onSubmit={form.handleSubmit(handleSubmit)}
-            className="space-y-6"
+            className="space-y-5"
           >
-            {/* ── Identity ── */}
             <div>
-              <SectionLabel>Branch Identity</SectionLabel>
-              <div className="grid grid-cols-2 gap-4">
+              <SectionLabel>Branch identity</SectionLabel>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="name"
                   render={({ field }) => (
-                    <FormItem className="col-span-2">
-                      <FormLabel>Branch Name</FormLabel>
+                    <FormItem className="sm:col-span-2">
+                      <FormLabel>Branch name</FormLabel>
                       <FormControl>
                         <Input {...field} />
                       </FormControl>
@@ -243,7 +225,7 @@ function EditBranchDialog({
                   name="code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Branch Code</FormLabel>
+                      <FormLabel>Branch code</FormLabel>
                       <FormControl>
                         <Input {...field} />
                       </FormControl>
@@ -254,20 +236,20 @@ function EditBranchDialog({
               </div>
             </div>
 
-            <Separator />
-
-            <div>
-              <SectionLabel>Branch Role</SectionLabel>
+            <div className="border-t border-slate-200 pt-5">
+              <SectionLabel>Branch role</SectionLabel>
               <FormField
                 control={form.control}
                 name="is_head_office"
                 render={({ field }) => (
                   <FormItem>
-                    <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <label className="flex items-start gap-3 rounded-md border border-slate-200 p-3">
                       <FormControl>
                         <Checkbox
                           checked={field.value ?? false}
-                          onCheckedChange={(checked) => field.onChange(checked === true)}
+                          onCheckedChange={(checked) =>
+                            field.onChange(checked === true)
+                          }
                           onBlur={field.onBlur}
                           ref={field.ref}
                         />
@@ -288,12 +270,9 @@ function EditBranchDialog({
               />
             </div>
 
-            <Separator />
-
-            {/* ── Contact ── */}
-            <div>
+            <div className="border-t border-slate-200 pt-5">
               <SectionLabel>Contact</SectionLabel>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="email"
@@ -327,17 +306,14 @@ function EditBranchDialog({
               </div>
             </div>
 
-            <Separator />
-
-            {/* ── Address ── */}
-            <div>
+            <div className="border-t border-slate-200 pt-5">
               <SectionLabel>Address</SectionLabel>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="address_street"
                   render={({ field }) => (
-                    <FormItem className="col-span-2">
+                    <FormItem className="sm:col-span-2">
                       <FormLabel>Street</FormLabel>
                       <FormControl>
                         <Input placeholder="123 Uhuru Street" {...field} />
@@ -390,7 +366,7 @@ function EditBranchDialog({
                   name="address_postal_code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Postal Code</FormLabel>
+                      <FormLabel>Postal code</FormLabel>
                       <FormControl>
                         <Input placeholder="11101" {...field} />
                       </FormControl>
@@ -411,7 +387,7 @@ function EditBranchDialog({
                 Cancel
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? 'Saving…' : 'Save Changes'}
+                {isPending ? 'Saving…' : 'Save changes'}
               </Button>
             </DialogFooter>
           </form>
@@ -433,7 +409,7 @@ function BranchFeaturesTab({ branchId }: { branchId: string }) {
 
   if (isLoading) {
     return (
-      <div className="space-y-2 mt-4">
+      <div className="space-y-2">
         {[1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-14 w-full" />
         ))}
@@ -441,121 +417,96 @@ function BranchFeaturesTab({ branchId }: { branchId: string }) {
     );
   }
 
-  if (features.length === 0) {
-    return (
-      <Card className="mt-4">
-        <CardContent className="py-12 text-center">
-          <Zap className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-          <p className="text-sm font-medium text-slate-600">
-            No company features defined
-          </p>
-          <p className="text-xs text-slate-400 mt-1">
-            Add features in{' '}
-            <span className="font-medium">Company Features</span> first, then
-            they will appear here.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Card className="mt-4">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">Feature Access</CardTitle>
-        <CardDescription>
-          Control which company features are enabled for this branch.
-          Company-disabled features cannot be overridden.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="pt-0 divide-y divide-slate-100">
-        {features.map((feat: EffectiveBranchFeature) => {
-          const companyDisabled = !feat.company_enabled;
-          const isPending =
-            (setFeature.isPending &&
-              setFeature.variables?.companyFeatureId ===
-                feat.company_feature_id) ||
-            (removeOverride.isPending &&
-              removeOverride.variables?.companyFeatureId ===
-                feat.company_feature_id);
+    <SectionCard
+      title="Feature access"
+      description="Company-disabled features cannot be overridden."
+      flush
+    >
+      {features.length === 0 ? (
+        <EmptyState
+          title="No company features defined"
+          description="Add features in Company features first, then they will appear here."
+        />
+      ) : (
+        <ul className="divide-y divide-slate-200">
+          {features.map((feat: EffectiveBranchFeature) => {
+            const companyDisabled = !feat.company_enabled;
+            const isPending =
+              (setFeature.isPending &&
+                setFeature.variables?.companyFeatureId ===
+                  feat.company_feature_id) ||
+              (removeOverride.isPending &&
+                removeOverride.variables?.companyFeatureId ===
+                  feat.company_feature_id);
 
-          return (
-            <div
-              key={feat.company_feature_id}
-              className="flex items-start gap-4 py-3"
-            >
-              <div className="mt-0.5 shrink-0">
-                {feat.branch_enabled ? (
-                  <CheckCircle2 className="h-4 w-4 text-green-500" />
-                ) : (
-                  <XCircle className="h-4 w-4 text-slate-300" />
-                )}
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-slate-900">
-                  {feat.display_name}
-                </p>
-                <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                  <code className="text-xs text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded">
-                    {feat.feature_key}
-                  </code>
-                  {companyDisabled && (
-                    <Badge className="text-[10px] bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-100 px-1.5 py-0">
-                      Company disabled
-                    </Badge>
-                  )}
-                  {feat.has_branch_override && (
-                    <Badge className="text-[10px] bg-indigo-50 text-indigo-600 border-indigo-200 hover:bg-indigo-50 px-1.5 py-0">
-                      Branch override
-                    </Badge>
+            return (
+              <li
+                key={feat.company_feature_id}
+                className="flex items-start gap-4 px-5 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-slate-900">
+                    {feat.display_name}
+                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                    <code className="text-xs text-slate-500">
+                      {feat.feature_key}
+                    </code>
+                    {companyDisabled && (
+                      <Badge variant="muted">Company disabled</Badge>
+                    )}
+                    {feat.has_branch_override && (
+                      <Badge variant="primary">Branch override</Badge>
+                    )}
+                  </div>
+                  {feat.description && (
+                    <p className="mt-1 text-xs text-slate-500">
+                      {feat.description}
+                    </p>
                   )}
                 </div>
-                {feat.description && (
-                  <p className="text-xs text-slate-500 mt-1">
-                    {feat.description}
-                  </p>
-                )}
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                {canManage && feat.has_branch_override && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-slate-400 hover:text-slate-700"
-                    title="Reset to company default"
-                    disabled={isPending}
-                    onClick={() =>
-                      removeOverride.mutate({
-                        branchId,
-                        companyFeatureId: feat.company_feature_id,
-                      })
+                <div className="flex shrink-0 items-center gap-2">
+                  {canManage && feat.has_branch_override && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title="Reset to company default"
+                      aria-label={`Reset ${feat.display_name} to company default`}
+                      disabled={isPending}
+                      onClick={() =>
+                        removeOverride.mutate({
+                          branchId,
+                          companyFeatureId: feat.company_feature_id,
+                        })
+                      }
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                  <Switch
+                    aria-label={`${feat.display_name} enabled for this branch`}
+                    checked={feat.branch_enabled}
+                    disabled={companyDisabled || isPending || !canManage}
+                    onCheckedChange={
+                      canManage
+                        ? (checked) =>
+                            setFeature.mutate({
+                              branchId,
+                              companyFeatureId: feat.company_feature_id,
+                              is_enabled: checked,
+                            })
+                        : undefined
                     }
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-                <Switch
-                  checked={feat.branch_enabled}
-                  disabled={companyDisabled || isPending || !canManage}
-                  onCheckedChange={
-                    canManage
-                      ? (checked) =>
-                          setFeature.mutate({
-                            branchId,
-                            companyFeatureId: feat.company_feature_id,
-                            is_enabled: checked,
-                          })
-                      : undefined
-                  }
-                />
-              </div>
-            </div>
-          );
-        })}
-      </CardContent>
-    </Card>
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </SectionCard>
   );
 }
 
@@ -638,56 +589,37 @@ function BranchUsersTab({ branchId }: { branchId: string }) {
 
   return (
     <>
-      <Card className="mt-4">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Branch Users</CardTitle>
-          <CardDescription>
-            Assign company memberships to this branch and remove them when
-            needed.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {isLoading ? (
+      <SectionCard title="Branch users" flush>
+        {isLoading ? (
+          <div className="p-5">
             <Skeleton className="h-40 w-full" />
-          ) : users.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-400">
-              No users assigned to this branch
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {users.map((assignment: BranchUserAssignment) => (
-                <div
-                  key={assignment.id}
-                  className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
+          </div>
+        ) : users.length === 0 ? (
+          <EmptyState title="No users assigned to this branch" />
+        ) : (
+          <ul className="divide-y divide-slate-200">
+            {users.map((assignment: BranchUserAssignment) => (
+              <li
+                key={assignment.id}
+                className="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium text-slate-900">
                       {assignment.user.first_name} {assignment.user.last_name}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      {assignment.user.email} · {assignment.user.phone}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <Badge variant="secondary" className="text-xs">
-                        {assignment.user.status}
-                      </Badge>
-                      {assignment.is_active_branch && (
-                        <Badge variant="outline" className="text-xs">
-                          Active branch
-                        </Badge>
-                      )}
-                    </div>
+                    <StatusBadge status={assignment.user.status} />
+                    {assignment.is_active_branch && (
+                      <Badge variant="primary">Active branch</Badge>
+                    )}
                   </div>
+                  <p className="text-xs text-slate-500">
+                    {assignment.user.email} · {assignment.user.phone}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
                   <Button
                     variant="outline"
-                    size="sm"
-                    onClick={() => setRemoveTarget(assignment)}
-                    disabled={removeMutation.isPending}
-                  >
-                    Remove
-                  </Button>
-                  <Button
-                    variant="ghost"
                     size="sm"
                     disabled={
                       !canManage ||
@@ -700,60 +632,71 @@ function BranchUsersTab({ branchId }: { branchId: string }) {
                   >
                     {assignment.is_active_branch ? 'Active' : 'Set active'}
                   </Button>
+                  <Button
+                    variant="danger-outline"
+                    size="sm"
+                    onClick={() => setRemoveTarget(assignment)}
+                    disabled={removeMutation.isPending}
+                  >
+                    Remove
+                  </Button>
                 </div>
-              ))}
-            </div>
-          )}
+              </li>
+            ))}
+          </ul>
+        )}
 
-          <Separator />
-
-          <div className="space-y-3">
-            <Input
-              placeholder="Search company users"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-2">
-              {eligibleUsers.map((item) => (
-                <label
-                  key={item.company_user_id}
-                  className="flex items-center gap-2 rounded px-2 py-2 hover:bg-slate-50"
-                >
-                  <Checkbox
-                    checked={selectedUsers.includes(item.company_user_id)}
-                    onCheckedChange={(checked) =>
-                      setSelectedUsers((current) =>
-                        checked === true
-                          ? [...current, item.company_user_id]
-                          : current.filter((id) => id !== item.company_user_id),
-                      )
-                    }
-                  />
-                  <span className="text-sm">
-                    {item.user.first_name} {item.user.last_name}
-                  </span>
-                  <span className="text-xs text-slate-500">
-                    {item.user.officer_title ?? item.user.email}
-                  </span>
-                </label>
-              ))}
-              {!eligibleUsers.length && (
-                <p className="p-3 text-center text-xs text-slate-400">
-                  No eligible users
-                </p>
-              )}
-            </div>
+        <div className="space-y-3 border-t border-slate-200 p-5">
+          <h3 className="text-sm font-semibold text-slate-900">Assign users</h3>
+          <Input
+            aria-label="Search company users"
+            placeholder="Search company users"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-slate-200 p-2">
+            {eligibleUsers.map((item) => (
+              <label
+                key={item.company_user_id}
+                className="flex items-center gap-2 rounded-md px-2 py-2 hover:bg-slate-50"
+              >
+                <Checkbox
+                  checked={selectedUsers.includes(item.company_user_id)}
+                  onCheckedChange={(checked) =>
+                    setSelectedUsers((current) =>
+                      checked === true
+                        ? [...current, item.company_user_id]
+                        : current.filter((id) => id !== item.company_user_id),
+                    )
+                  }
+                />
+                <span className="text-sm text-slate-900">
+                  {item.user.first_name} {item.user.last_name}
+                </span>
+                <span className="text-xs text-slate-500">
+                  {item.user.officer_title ?? item.user.email}
+                </span>
+              </label>
+            ))}
+            {!eligibleUsers.length && (
+              <p className="p-3 text-center text-xs text-slate-500">
+                No eligible users
+              </p>
+            )}
+          </div>
+          <div className="flex justify-end">
             <Button
               onClick={() => assignMutation.mutate()}
               disabled={
                 !selectedUsers.length || assignMutation.isPending || !canManage
               }
             >
-              <Plus className="mr-1.5 h-3.5 w-3.5" /> Assign selected users
+              <Plus className="h-4 w-4" aria-hidden="true" /> Assign selected
+              users
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
       <Dialog
         open={!!removeTarget}
         onOpenChange={(open) => !open && setRemoveTarget(null)}
@@ -769,7 +712,12 @@ function BranchUsersTab({ branchId }: { branchId: string }) {
           </DialogHeader>
           {removeTarget?.is_active_branch && (
             <div className="space-y-2">
-              <label htmlFor="replacement-active-branch" className="text-sm font-medium">Replacement active branch</label>
+              <label
+                htmlFor="replacement-active-branch"
+                className="text-sm font-medium text-slate-900"
+              >
+                Replacement active branch
+              </label>
               <NativeSelect
                 id="replacement-active-branch"
                 value={replacementBranchId}
@@ -1026,7 +974,7 @@ export function BranchDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const { data: branch, isLoading } = useBranch(id);
+  const { data: branch, isLoading, isError, refetch } = useBranch(id);
   usePageTitle(branch?.name && `Branch ${branch.name}`);
   const updateMutation = useUpdateBranch(id!);
   const statusMutation = useUpdateBranchStatus();
@@ -1035,7 +983,7 @@ export function BranchDetailPage() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
+        <PageHeader title="Branch" />
         <Skeleton className="h-64 w-full" />
       </div>
     );
@@ -1043,12 +991,16 @@ export function BranchDetailPage() {
 
   if (!branch) {
     return (
-      <div className="text-center py-24 text-slate-500">
-        <GitBranch className="h-12 w-12 mx-auto mb-3 text-slate-300" />
-        <p className="font-medium">Branch not found</p>
-        <Button variant="link" onClick={() => navigate('/apps/branches')}>
-          Back to Branches
-        </Button>
+      <div className="space-y-5">
+        <PageHeader title="Branch" />
+        {isError ? (
+          <ErrorState
+            title="Unable to load branch"
+            onRetry={() => void refetch()}
+          />
+        ) : (
+          <EmptyState title="Branch not found" />
+        )}
       </div>
     );
   }
@@ -1064,74 +1016,66 @@ export function BranchDetailPage() {
     .join(', ');
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-        <div className="flex items-center gap-3 flex-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate('/apps/branches')}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div className="h-10 w-10 rounded-lg bg-indigo-100 flex items-center justify-center shrink-0">
-            <GitBranch className="h-5 w-5 text-indigo-600" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-900">
-                {branch.name}
-              </h1>
-              <StatusBadge status={branch.status} />
-              {branch.is_head_office && <Badge variant="outline">HQ</Badge>}
-            </div>
-            <code className="text-xs text-slate-400">{branch.code}</code>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {branch.status === 'active' ? (
+    <div className="space-y-5">
+      <PageHeader
+        title={branch.name}
+        meta={branch.code}
+        status={
+          <>
+            <StatusBadge status={branch.status} />
+            {branch.is_head_office && (
+              <Badge variant="muted">Head office</Badge>
+            )}
+          </>
+        }
+        action={
+          <>
+            {branch.status === 'active' ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-amber-600 border-amber-200 hover:bg-amber-50"
+                onClick={() =>
+                  statusMutation.mutate({ id: branch.id, status: 'inactive' })
+                }
+                disabled={statusMutation.isPending}
+              >
+                <PowerOff className="mr-1.5 h-3.5 w-3.5" />
+                Deactivate
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-green-600 border-green-200 hover:bg-green-50"
+                onClick={() =>
+                  statusMutation.mutate({ id: branch.id, status: 'active' })
+                }
+                disabled={statusMutation.isPending}
+              >
+                <Power className="mr-1.5 h-3.5 w-3.5" />
+                Activate
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
-              className="text-amber-600 border-amber-200 hover:bg-amber-50"
-              onClick={() =>
-                statusMutation.mutate({ id: branch.id, status: 'inactive' })
-              }
-              disabled={statusMutation.isPending}
+              onClick={() => setEditOpen(true)}
             >
-              <PowerOff className="mr-1.5 h-3.5 w-3.5" />
-              Deactivate
+              <Pencil className="mr-1.5 h-3.5 w-3.5" />
+              Edit
             </Button>
-          ) : (
             <Button
-              variant="outline"
+              variant="destructive"
               size="sm"
-              className="text-green-600 border-green-200 hover:bg-green-50"
-              onClick={() =>
-                statusMutation.mutate({ id: branch.id, status: 'active' })
-              }
-              disabled={statusMutation.isPending}
+              onClick={() => setDeleteOpen(true)}
             >
-              <Power className="mr-1.5 h-3.5 w-3.5" />
-              Activate
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Delete
             </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-            <Pencil className="mr-1.5 h-3.5 w-3.5" />
-            Edit
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Delete
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Tabs */}
       <Tabs defaultValue="profile">

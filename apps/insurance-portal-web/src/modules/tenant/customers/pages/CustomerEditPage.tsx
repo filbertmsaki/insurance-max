@@ -1,8 +1,8 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { EmptyState } from '@/components/shared/ContentStates';
 import { sharedUnderwritePaths } from '@/modules/tenant/underwrite/paths';
 import { CustomerForm } from '../components/CustomerForm';
 import { useCustomer, useUpdateCustomer } from '../hooks';
@@ -19,7 +19,7 @@ export function CustomerEditPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
+      <div className="max-w-4xl space-y-5">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-[700px] w-full" />
       </div>
@@ -28,37 +28,31 @@ export function CustomerEditPage() {
 
   if (!customer) {
     return (
-      <div className="text-center py-24 text-slate-500">
-        <p className="font-medium">Customer not found</p>
-        <Button
-          variant="link"
-          onClick={() => navigate(sharedUnderwritePaths.customers)}
-        >
-          Back to Customers
-        </Button>
-      </div>
+      <>
+        <PageHeader title="Edit customer" />
+        <EmptyState
+          title="Customer not found"
+          action={
+            <Button
+              variant="outline"
+              onClick={() => navigate(sharedUnderwritePaths.customers)}
+            >
+              Back to customers
+            </Button>
+          }
+        />
+      </>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() =>
-            navigate(sharedUnderwritePaths.customerDetail(customer.id))
-          }
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader title="Edit Customer" description={customer.customer_no} />
-      </div>
+    <div className="max-w-4xl">
+      <PageHeader title="Edit customer" meta={customer.customer_no} />
 
       <CustomerForm
         customer={customer}
         isPending={updateMutation.isPending}
-        submitLabel="Save Changes"
+        submitLabel="Save changes"
         onSubmit={(values) =>
           updateMutation.mutate(values, {
             onSuccess: () =>

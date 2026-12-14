@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { CheckCircle2, XCircle, Loader2, ShieldCheck } from 'lucide-react';
@@ -35,15 +36,13 @@ export function VerifyEmailPage() {
             {status === 'loading' && (
               <>
                 <Loader2 className="h-16 w-16 text-blue-500 mx-auto animate-spin" />
-                <h2 className="text-xl font-semibold">
-                  Verifying your email...
-                </h2>
+                <PageHeader title="Verifying your email..." className="mb-0" />
               </>
             )}
             {status === 'success' && (
               <>
                 <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto" />
-                <h2 className="text-xl font-semibold">Email verified!</h2>
+                <PageHeader title="Email verified!" className="mb-0" />
                 <p className="text-slate-500 text-sm">
                   Your email has been verified successfully.
                 </p>
@@ -55,7 +54,7 @@ export function VerifyEmailPage() {
             {status === 'error' && (
               <>
                 <XCircle className="h-16 w-16 text-red-500 mx-auto" />
-                <h2 className="text-xl font-semibold">Verification failed</h2>
+                <PageHeader title="Verification failed" className="mb-0" />
                 <p className="text-slate-500 text-sm">
                   The verification link is invalid or has expired.
                 </p>

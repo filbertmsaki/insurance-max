@@ -10,7 +10,19 @@ import {
   type CycleArea,
 } from '@insurance-max/contracts';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { SectionCard } from '@/components/shared/DetailSections';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { apiClient } from '@/modules/shared/api/client';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { getApiErrorMessage } from '@/lib/api-error';
@@ -20,7 +32,6 @@ import {
   FinanceBookEmpty,
 } from '../FinanceBookNavigation';
 import {
-  Panel,
   Input,
   Grid,
   Select,
@@ -74,14 +85,16 @@ export function CyclePage({ area }: { area: CycleArea }) {
     queryFn: ({ signal }) => foundationReadApi.scopes(signal),
   });
   return (
-    <main className="space-y-4">
+    <div className="space-y-5">
       <PageHeader title={CYCLE_MODULES[area][0]} />
       {books.error && (
-        <p role="alert" className="finance-form-error">
-          {getApiErrorMessage(books.error)}
-        </p>
+        <Alert variant="destructive">{getApiErrorMessage(books.error)}</Alert>
       )}
-      {books.isLoading && <p role="status">Loading approved books…</p>}
+      {books.isLoading && (
+        <div role="status" aria-label="Loading approved books">
+          <Skeleton className="h-11 w-full max-w-sm" />
+        </div>
+      )}
       {active &&
         books.data &&
         (books.data.length ? (
@@ -97,7 +110,7 @@ export function CyclePage({ area }: { area: CycleArea }) {
         ) : (
           <FinanceBookEmpty />
         ))}
-    </main>
+    </div>
   );
 }
 function Workspace({
@@ -185,16 +198,18 @@ function Workspace({
     financeHref(to, location.pathname, location.search);
   const can = (name: string) =>
     permissions.includes('finance-foundation:' + name);
-  if (book.isLoading) return <p role="status">Loading finance records…</p>;
-  if (!book.data)
+  if (book.isLoading)
     return (
-      <p role="alert" className="finance-form-error">
-        {getApiErrorMessage(book.error)}
-      </p>
+      <div role="status" aria-label="Loading finance records" className="space-y-3">
+        <Skeleton className="h-11 w-full max-w-sm" />
+        <Skeleton className="h-40 w-full" />
+      </div>
     );
+  if (!book.data)
+    return <Alert variant="destructive">{getApiErrorMessage(book.error)}</Alert>;
   const d = book.data;
   return (
-    <>
+    <div className="space-y-5">
       <Grid>
         <Select
           label="Submodule"
@@ -214,14 +229,17 @@ function Workspace({
           }}
         />
         {entry?.url && (
-          <Link className="underline" to={href(entry.url)}>
+          <Link
+            className="pb-3 text-sm font-medium text-primary-700 underline-offset-4 hover:underline"
+            to={href(entry.url)}
+          >
             Open {entry.url.split('?')[0].split('/').pop()?.replace(/-/g, ' ')}{' '}
             workspace
           </Link>
         )}
       </Grid>
       {area === 'closing' && (
-        <Panel title="Period checklist">
+        <SectionCard title="Period checklist" contentClassName="grid gap-4">
           <Grid>
             <Select
               label="Accounting period"
@@ -244,33 +262,46 @@ function Workspace({
             </Button>
           </Grid>
           {closeChecks.isFetching && (
-            <p role="status">Checking balances and reconciliations…</p>
+            <p role="status" className="text-sm text-slate-500">
+              Checking balances and reconciliations…
+            </p>
           )}
           {closeChecks.error && (
-            <p role="alert">{getApiErrorMessage(closeChecks.error)}</p>
+            <Alert variant="destructive">
+              {getApiErrorMessage(closeChecks.error)}
+            </Alert>
           )}
           {closeChecks.data && (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
               {closeChecks.data.checks.map((check) => (
-                <li key={check.area} className="rounded-md border p-3">
-                  <p className="font-medium">{check.name}</p>
+                <li key={check.area} className="space-y-1 p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-medium text-slate-900">{check.name}</p>
+                    <StatusBadge
+                      status={check.issues.length ? 'attention' : 'clear'}
+                      tone={check.issues.length ? 'warning' : 'success'}
+                      label={
+                        check.issues.length
+                          ? `${check.issues.length} issue${check.issues.length === 1 ? '' : 's'}`
+                          : 'Clear'
+                      }
+                    />
+                  </div>
                   {check.issues.length ? (
-                    <ul className="list-disc space-y-1 pl-5">
+                    <ul className="list-disc space-y-1 pl-5 text-slate-700">
                       {check.issues.map((issue, index) => (
                         <li key={index}>{issue}</li>
                       ))}
                     </ul>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Clear</p>
-                  )}
+                  ) : null}
                 </li>
               ))}
             </ul>
           )}
-        </Panel>
+        </SectionCard>
       )}
       {can('prepare') && kind && (
-        <Panel title="Prepare a document">
+        <SectionCard title="Prepare a document" contentClassName="grid gap-4">
           <Select
             label="Operation"
             value={kind}
@@ -287,16 +318,16 @@ function Workspace({
             busy={busy}
             save={(v) => send('', v)}
           />
-        </Panel>
+        </SectionCard>
       )}
-      {message && <p role="status">{title(message)}</p>}
-      {error && (
-        <p role="alert" className="finance-form-error">
-          {error}
-        </p>
+      {message && (
+        <Alert role="status" variant="success">
+          {title(message)}
+        </Alert>
       )}
+      {error && <Alert variant="destructive">{error}</Alert>}
       <Registers area={area} view={view} data={d.registers ?? {}} />
-      <Panel title="Document register">
+      <SectionCard title="Document register" contentClassName="grid gap-4">
         {can('review') || can('release') || can('prepare') ? (
           <Input
             label="Reason for approval, rejection or withdrawal"
@@ -332,10 +363,10 @@ function Workspace({
               />
             </Grid>
           )}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
+        <div className="overflow-hidden rounded-md border border-slate-200">
+          <Table>
+            <TableHeader>
+              <TableRow>
                 {[
                   'Reference',
                   'Date',
@@ -344,13 +375,11 @@ function Workspace({
                   'Status',
                   'Actions',
                 ].map((x) => (
-                  <th key={x} className="p-2">
-                    {x}
-                  </th>
+                  <TableHead key={x}>{x}</TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {d.documents
                 .filter((r: Row) => !entry || entry.actions.includes(r.kind))
                 .sort(
@@ -375,32 +404,36 @@ function Workspace({
                     </Button>
                   );
                   return (
-                    <tr key={r.id} className="border-t align-top">
-                      <td className="p-2">
+                    <TableRow key={r.id} className="align-top">
+                      <TableCell>
                         <button
-                          className="underline"
+                          type="button"
+                          className="font-medium text-primary-700 underline-offset-4 hover:underline"
                           onClick={() => read('/documents/' + r.id)}
                         >
                           {r.reference}
                         </button>
-                      </td>
-                      <td className="p-2">{r.day}</td>
-                      <td className="p-2">
-                        {CYCLE_ACTIONS[r.kind as CycleKind]}
-                      </td>
-                      <td className="p-2">
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">{r.day}</TableCell>
+                      <TableCell>{CYCLE_ACTIONS[r.kind as CycleKind]}</TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums">
                         {r.currency} {r.amount}
-                      </td>
-                      <td className="p-2">
-                        {title(r.state)}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={r.state} label={title(r.state)} />
                         {r.delivery && (
-                          <div>
+                          <div className="mt-1 text-xs text-slate-500">
                             {r.channel} · {r.verification_code ?? r.delivery}
                           </div>
                         )}
-                        {r.last_error && <div>{r.last_error}</div>}
-                      </td>
-                      <td className="flex flex-wrap gap-2 p-2">
+                        {r.last_error && (
+                          <div className="mt-1 text-xs text-danger">
+                            {r.last_error}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-2">
                         {r.state === 'PENDING' && (
                           <>
                             {['CLOSE', 'REOPEN', 'UNFREEZE'].includes(r.kind)
@@ -425,7 +458,7 @@ function Workspace({
                           decide('post', 'Submit journal', {}, false)}
                         {r.state === 'AWAITING_GL' && (
                           <Link
-                            className="underline"
+                            className="self-center text-sm font-medium text-primary-700 underline-offset-4 hover:underline"
                             to={href(
                               '/apps/finance/general-ledger?view=approvals',
                             )}
@@ -462,19 +495,36 @@ function Workspace({
                             },
                             false,
                           )}
-                      </td>
-                    </tr>
+                        </div>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
+          {!d.documents.some(
+            (r: Row) => !entry || entry.actions.includes(r.kind),
+          ) && (
+            <p className="px-4 py-8 text-center text-sm text-slate-500">
+              No documents for this selection.
+            </p>
+          )}
         </div>
-        {!d.documents.some(
-          (r: Row) => !entry || entry.actions.includes(r.kind),
-        ) && <p>No documents for this selection.</p>}
-      </Panel>
+      </SectionCard>
       {detail != null && (
-        <Panel title="Evidence and history">
+        <SectionCard
+          title="Evidence and history"
+          contentClassName="grid gap-4 text-sm"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDetail(undefined)}
+            >
+              Close detail
+            </Button>
+          }
+        >
           {detail.document &&
             ['TAX_RETURN', 'CERTIFICATE'].includes(detail.document.kind) &&
             (detail.document.state === 'POSTED' ||
@@ -492,12 +542,9 @@ function Workspace({
               </Button>
             )}
           <Evidence data={detail} />
-          <Button variant="outline" onClick={() => setDetail(undefined)}>
-            Close detail
-          </Button>
-        </Panel>
+        </SectionCard>
       )}
-    </>
+    </div>
   );
 }
 function Form({
@@ -629,6 +676,7 @@ function Form({
               ))}
               <Button
                 type="button"
+                variant="outline"
                 disabled={rows.length < 2}
                 onClick={() =>
                   change(
@@ -643,6 +691,7 @@ function Form({
           ))}
           <Button
             type="button"
+            variant="outline"
             onClick={() => change(key, [...rows, { group: '', component: '' }])}
           >
             Add component
@@ -830,7 +879,7 @@ function Form({
         )}
       </Grid>
       <Button
-        className="justify-self-start"
+        className="justify-self-end"
         type="submit"
         disabled={busy || !reference.trim() || !evidence}
       >
@@ -879,32 +928,26 @@ function Registers({
           const rows: Row[] = data[t.key],
             columns = Object.keys(rows[0]);
           return (
-            <Panel key={t.key} title={t.name}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr>
-                      {columns.map((c) => (
-                        <th key={c} className="p-2">
-                          {title(c)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r, i) => (
-                      <tr key={i} className="border-t">
-                        {columns.map((c) => (
-                          <td key={c} className="p-2">
-                            {r[c] ?? '?'}
-                          </td>
-                        ))}
-                      </tr>
+            <SectionCard key={t.key} title={t.name} flush>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {columns.map((c) => (
+                      <TableHead key={c}>{title(c)}</TableHead>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </Panel>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((r, i) => (
+                    <TableRow key={i}>
+                      {columns.map((c) => (
+                        <TableCell key={c}>{r[c] ?? '?'}</TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </SectionCard>
           );
         })}
     </>

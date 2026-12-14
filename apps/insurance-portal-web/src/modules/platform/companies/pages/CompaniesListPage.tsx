@@ -147,9 +147,7 @@ const COMPANY_TYPE_OPTIONS: { value: CompanyType; label: string }[] = [
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-      {children}
-    </p>
+    <p className="text-xs font-semibold text-slate-500 mb-3">{children}</p>
   );
 }
 

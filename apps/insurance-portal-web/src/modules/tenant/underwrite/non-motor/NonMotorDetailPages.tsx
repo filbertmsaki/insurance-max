@@ -5,6 +5,7 @@ import { FileText } from 'lucide-react';
 import { ErrorState, TableSkeleton } from '@/components/shared/ContentStates';
 import { KeyValueGrid, SectionCard } from '@/components/shared/DetailSections';
 import { formatDateTime } from '@/components/shared/detailFormat';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { nonMotorApi } from '../api';
 import { UnderwriteRecordGate } from '../components/UnderwriteRecordGate';
 import { underwriteKeys } from '../hooks';
@@ -79,7 +80,7 @@ function RiskDetailsPanel({
         <KeyValueGrid items={general} />
         {groupRiskFields(fields).map((group) => (
           <div key={group.section} className="space-y-2">
-            <h3 className="text-sm font-semibold text-slate-800">
+            <h3 className="text-sm font-semibold text-slate-900">
               {group.section}
             </h3>
             <KeyValueGrid
@@ -106,26 +107,31 @@ function QuotationDocumentsPanel({ quotationId }: { quotationId: string }) {
   const items = documents.data ?? [];
 
   return (
-    <SectionCard title="Documents">
+    <SectionCard title="Documents" flush>
       {documents.isLoading ? (
-        <TableSkeleton rows={1} columns={3} />
+        <TableSkeleton rows={1} columns={3} bare />
       ) : items.length === 0 ? (
-        <p className="text-sm text-slate-500">No documents attached.</p>
+        <p className="px-5 py-4 text-sm text-slate-500">
+          No documents attached.
+        </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y divide-slate-200">
           {items.map((document) => (
             <li
               key={document.id}
-              className="flex items-center justify-between gap-3 px-4 py-2 text-sm"
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-3 text-sm"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <FileText className="h-4 w-4 shrink-0 text-slate-400" />
+                <FileText
+                  className="h-4 w-4 shrink-0 text-slate-500"
+                  aria-hidden="true"
+                />
                 <span className="truncate">
                   {document.title || document.file_name}
                 </span>
               </span>
-              <span className="shrink-0 text-xs text-slate-500">
-                {document.status.replace(/_/g, ' ').toLowerCase()} ·{' '}
+              <span className="flex shrink-0 items-center gap-2 text-xs text-slate-500">
+                <StatusBadge status={document.status} />
                 {formatDateTime(document.uploaded_at)}
               </span>
             </li>
@@ -151,7 +157,7 @@ export function NonMotorQuotationDetailPage() {
         {/* Summary header first, then the risk panels, then the tabs. */}
         <QuotationDetailPage
           belowHeader={
-            <div className="grid gap-5 xl:grid-cols-3">
+            <div className="grid gap-4 xl:grid-cols-3">
               <div className="xl:col-span-2">
                 <RiskDetailsPanel
                   details={details.data}

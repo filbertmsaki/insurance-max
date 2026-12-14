@@ -29,18 +29,23 @@ export function DetailPageHeader({
     <div className="space-y-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" />
+          <Button
+            variant="outline"
+            size="icon-sm"
+            onClick={onBack}
+            aria-label="Back"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-semibold text-slate-800 sm:text-xl">
+              <h1 className="text-xl font-semibold leading-7 text-slate-900">
                 {title}
               </h1>
               {badges}
             </div>
             {subtitle ? (
-              <p className="text-sm text-slate-500">{subtitle}</p>
+              <p className="text-[13px] text-slate-500">{subtitle}</p>
             ) : null}
           </div>
         </div>
@@ -48,13 +53,13 @@ export function DetailPageHeader({
       </div>
 
       {kpis && kpis.length > 0 ? (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-slate-200/70 bg-slate-200/70 shadow-sm sm:grid-cols-3 lg:flex">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 shadow-sm sm:grid-cols-3 lg:flex">
           {kpis.map((kpi) => (
             <div key={kpi.label} className="flex-1 bg-white px-4 py-3">
-              <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+              <div className="text-xs font-medium text-slate-500">
                 {kpi.label}
               </div>
-              <div className="mt-1 text-[15px] font-semibold text-slate-800">
+              <div className="mt-0.5 text-[15px] font-semibold tabular-nums text-slate-900">
                 {kpi.value}
               </div>
             </div>
