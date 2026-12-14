@@ -1,3 +1,5 @@
+import { RequestContextService } from '@insurance-max/shared-kernel';
+
 import { TiramisCoverNoteService } from '../../cover-notes/services/tiramis-cover-note.service';
 import { TiramisMotorService } from '../../motor/services/tiramis-motor.service';
 import { TiramisCoverPeriodService } from './tiramis-cover-period.service';
@@ -12,7 +14,7 @@ describe('initial cover note submissions', () => {
   });
 
   it.each(['motor', 'non-motor'])(
-    'adjusts %s dates before signing and sending, preserving 30 full days',
+    'adjusts %s dates based on receipt time and preserves 30 full days',
     async (kind) => {
       const dto = {
         coverNoteNumber: 'CN-001',
@@ -37,7 +39,10 @@ describe('initial cover note submissions', () => {
         getFullEndpointUrlForConfiguration: jest
           .fn()
           .mockResolvedValue('https://tira.example'),
-        getRequestHeadersForConfiguration: jest.fn().mockResolvedValue({}),
+        getRequestHeadersForConfiguration: jest.fn(async () => {
+          jest.setSystemTime(new Date('2026-10-14T07:53:12.000Z'));
+          return {};
+        }),
       };
       const coverNoteRepository = {
         setSubmittedCoverPeriod: jest.fn().mockResolvedValue(undefined),
@@ -72,7 +77,8 @@ describe('initial cover note submissions', () => {
       const httpClient = {
         postXml: jest.fn().mockResolvedValue({ statusCode: 500, rawXml: '' }),
       };
-      const coverPeriod = new TiramisCoverPeriodService();
+      const requestContext = new RequestContextService();
+      const coverPeriod = new TiramisCoverPeriodService(requestContext);
       const wording = { assertCoverNoteWording: jest.fn() };
       const noop = {} as any;
       const service =
@@ -111,21 +117,29 @@ describe('initial cover note submissions', () => {
         coverNote: { id: 'cover-1', requestId: 'REQ-1' },
       } as any);
 
-      await service.submit(dto as any, {
-        portalWebhookUrl:
-          'https://portal.example/api/v1/webhooks/tiramis/notifications',
-      });
+      await requestContext.run(
+        {
+          requestId: 'request-1',
+          correlationId: 'request-1',
+          startedAt: Date.now(),
+        },
+        () =>
+          service.submit(dto as any, {
+            portalWebhookUrl:
+              'https://portal.example/api/v1/webhooks/tiramis/notifications',
+          }),
+      );
 
       expect(httpClient.postXml).toHaveBeenCalledWith(
         expect.objectContaining({
-          xml: expect.stringContaining('2026-11-13T10:53:17'),
+          xml: expect.stringContaining('2026-11-13T10:53:13'),
         }),
       );
       expect(submission.recordCoverPeriodValidation).toHaveBeenCalledWith(
         expect.objectContaining({
           originalStartDateTime: '2026-10-13T10:53:11',
-          startDateTime: '2026-10-14T10:53:17',
-          endDateTime: '2026-11-13T10:53:17',
+          startDateTime: '2026-10-14T10:53:13',
+          endDateTime: '2026-11-13T10:53:13',
           durationMilliseconds: 30 * 24 * 60 * 60 * 1000,
           adjusted: true,
         }),

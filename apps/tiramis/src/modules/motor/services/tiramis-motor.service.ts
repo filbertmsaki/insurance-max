@@ -453,8 +453,6 @@ export class TiramisMotorService {
         configuration,
       );
 
-    // Re-check against a fresh server timestamp immediately before building
-    // and signing the outbound XML.
     const coverPeriod = this.normalizeCoverPeriod(resolvedDto);
     coverNote.coverNoteStartDate = this.coverPeriodService.toDate(
       resolvedDto.coverNoteStartDate,

@@ -1,3 +1,5 @@
+import { RequestContextService } from '@insurance-max/shared-kernel';
+
 import {
   TIRAMIS_ATTEMPT_STATUS,
   TIRAMIS_TRANSACTION_STATUS,
@@ -5,7 +7,7 @@ import {
 import { TiramisRetrySchedulerService } from './tiramis-retry-scheduler.service';
 import { TiramisCoverPeriodService } from '../../shared/services/tiramis-cover-period.service';
 
-function createService() {
+function createService(requestContext = new RequestContextService()) {
   const attemptRepository = {
     save: jest.fn(async (entity) => entity),
     findById: jest.fn(),
@@ -78,7 +80,7 @@ function createService() {
     xmlParser as any,
     xmlBuilder as any,
     signatureService as any,
-    new TiramisCoverPeriodService(),
+    new TiramisCoverPeriodService(requestContext),
     portalNotificationService as any,
     resubmissionService as any,
     coverNoteRepository as any,
@@ -184,6 +186,7 @@ describe('TiramisRetrySchedulerService recovery states', () => {
   });
 
   it('moves a stale motor cover period on manual retry and audits the outbound dates', async () => {
+    const requestContext = new RequestContextService();
     const {
       service,
       attemptRepository,
@@ -193,7 +196,7 @@ describe('TiramisRetrySchedulerService recovery states', () => {
       eventRepository,
       httpClient,
       coverNoteRepository,
-    } = createService();
+    } = createService(requestContext);
     const priorAttempt = {
       id: 'attempt-1',
       transactionId: 'txn-1',
@@ -222,18 +225,25 @@ describe('TiramisRetrySchedulerService recovery states', () => {
     (service as any).tiramisConfigService.getTiraCallbackUrlForServiceType =
       jest.fn().mockReturnValue('https://new.example');
 
-    await service.retryAttemptManually('attempt-1');
+    await requestContext.run(
+      {
+        requestId: 'manual-retry',
+        correlationId: 'manual-retry',
+        startedAt: Date.parse('2026-10-14T07:53:11Z'),
+      },
+      () => service.retryAttemptManually('attempt-1'),
+    );
 
     const preparedXml = xmlParser.parseTiraMessage.mock.calls[0][0] as string;
     expect(preparedXml).toContain('<RequestId>REQ-2</RequestId>');
     expect(preparedXml).toContain(
       '<CallBackUrl>https://new.example</CallBackUrl>',
     );
-    const start = /<CoverNoteStartDate>([^<]+)</.exec(preparedXml)![1];
-    const end = /<CoverNoteEndDate>([^<]+)</.exec(preparedXml)![1];
-    expect(start).not.toBe('2020-01-01T10:00:00');
-    expect(new Date(end).getTime() - new Date(start).getTime()).toBe(
-      30 * 24 * 60 * 60 * 1000,
+    expect(preparedXml).toContain(
+      '<CoverNoteStartDate>2026-10-14T10:53:13</CoverNoteStartDate>',
+    );
+    expect(preparedXml).toContain(
+      '<CoverNoteEndDate>2026-11-13T10:53:13</CoverNoteEndDate>',
     );
     expect(eventRepository.createEvent).toHaveBeenCalledWith(
       expect.objectContaining({

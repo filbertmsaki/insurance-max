@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DateTime } from 'luxon';
+import { RequestContextService } from '@insurance-max/shared-kernel';
 
 const TIRA_DATETIME_FORMAT = "yyyy-MM-dd'T'HH:mm:ss";
 const TIRA_TIMEZONE = 'Africa/Dar_es_Salaam';
-const MINIMUM_START_GAP_SECONDS = 5;
+const MINIMUM_START_GAP_SECONDS = 2;
 
 export interface TiramisCoverPeriod {
   originalStartDateTime: string;
@@ -16,10 +17,12 @@ export interface TiramisCoverPeriod {
 
 @Injectable()
 export class TiramisCoverPeriodService {
+  constructor(private readonly requestContextService: RequestContextService) {}
+
   normalize(
     startValue: Date | string,
     endValue: Date | string,
-    now: Date = new Date(),
+    receivedAt?: Date,
   ): TiramisCoverPeriod {
     const originalStart = this.parse(startValue, 'Cover Note Start Date/Time');
     const originalEnd = this.parse(endValue, 'Cover Note End Date/Time');
@@ -37,17 +40,20 @@ export class TiramisCoverPeriodService {
       );
     }
 
-    // XML has second precision, so round the threshold upward after adding
-    // five seconds. Equality must also be adjusted.
-    const serverNow = DateTime.fromJSDate(now, { zone: TIRA_TIMEZONE });
-    const threshold = serverNow.plus({ seconds: MINIMUM_START_GAP_SECONDS });
-    const roundedServerNow =
+    const arrivalTime = DateTime.fromMillis(
+      receivedAt?.getTime() ??
+        this.requestContextService.getContext()?.startedAt ??
+        Date.now(),
+      { zone: TIRA_TIMEZONE },
+    );
+    const threshold = arrivalTime.plus({ seconds: MINIMUM_START_GAP_SECONDS });
+    // Round up to XML's whole-second precision to preserve the full buffer.
+    const minimumStart =
       threshold.millisecond === 0
-        ? threshold.plus({ seconds: 1 })
+        ? threshold
         : threshold.startOf('second').plus({ seconds: 1 });
-    const minimumStart = roundedServerNow;
     const adjusted =
-      originalStart.startOf('second').toMillis() <= threshold.toMillis();
+      originalStart.startOf('second').toMillis() < minimumStart.toMillis();
     const start = adjusted ? minimumStart : originalStart;
     const inclusiveEnd = originalEnd.toFormat('HH:mm:ss') === '23:59:59';
     const annualEnd =
@@ -76,10 +82,10 @@ export class TiramisCoverPeriodService {
     };
   }
 
-  normalizeRequestXml(xml: string, now: Date = new Date()) {
+  normalizeRequestXml(xml: string, receivedAt?: Date) {
     const start = this.readElement(xml, 'CoverNoteStartDate');
     const end = this.readElement(xml, 'CoverNoteEndDate');
-    const period = this.normalize(start, end, now);
+    const period = this.normalize(start, end, receivedAt);
 
     return {
       ...period,

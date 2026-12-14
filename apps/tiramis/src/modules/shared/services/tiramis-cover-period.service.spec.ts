@@ -1,12 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
+import { RequestContextService } from '@insurance-max/shared-kernel';
 
 import { TiramisCoverPeriodService } from './tiramis-cover-period.service';
 
 describe('TiramisCoverPeriodService', () => {
-  const service = new TiramisCoverPeriodService();
+  const service = new TiramisCoverPeriodService(new RequestContextService());
   const now = new Date('2026-08-20T07:03:28.000Z');
 
-  it('moves a past start five seconds ahead and preserves duration', () => {
+  it('moves a past start two seconds after receipt and preserves duration', () => {
     const result = service.normalize(
       '2026-08-01T10:03:28',
       '2026-08-31T10:03:28',
@@ -14,8 +15,8 @@ describe('TiramisCoverPeriodService', () => {
     );
 
     expect(result).toMatchObject({
-      startDateTime: '2026-08-20T10:03:34',
-      endDateTime: '2026-09-19T10:03:34',
+      startDateTime: '2026-08-20T10:03:30',
+      endDateTime: '2026-09-19T10:03:30',
       adjusted: true,
     });
   });
@@ -27,7 +28,7 @@ describe('TiramisCoverPeriodService', () => {
       now,
     );
 
-    expect(result.startDateTime).toBe('2026-08-20T10:03:34');
+    expect(result.startDateTime).toBe('2026-08-20T10:03:30');
     expect(result.endDateTime).toBe('2027-08-19T23:59:59');
   });
 
@@ -38,7 +39,7 @@ describe('TiramisCoverPeriodService', () => {
       now,
     );
 
-    expect(result.startDateTime).toBe('2026-08-20T10:03:34');
+    expect(result.startDateTime).toBe('2026-08-20T10:03:30');
     expect(result.endDateTime).toBe('2027-08-19T23:59:59');
   });
 
@@ -49,7 +50,7 @@ describe('TiramisCoverPeriodService', () => {
       new Date('2028-10-14T07:03:28.000Z'),
     );
 
-    expect(result.startDateTime).toBe('2028-10-14T10:03:34');
+    expect(result.startDateTime).toBe('2028-10-14T10:03:30');
     expect(result.endDateTime).toBe('2029-10-13T23:59:59');
   });
 
@@ -77,7 +78,7 @@ describe('TiramisCoverPeriodService', () => {
       new Date('2026-08-20T07:03:28.900Z'),
     );
 
-    expect(result.startDateTime).toBe('2026-08-20T10:03:34');
+    expect(result.startDateTime).toBe('2026-08-20T10:03:31');
   });
 
   it('does not modify a sufficiently future cover period', () => {
@@ -94,40 +95,40 @@ describe('TiramisCoverPeriodService', () => {
     });
   });
 
-  it('retains a start strictly beyond now plus five seconds', () => {
+  it('retains a start exactly two seconds after receipt', () => {
     const result = service.normalize(
-      '2026-08-20T10:03:34',
-      '2026-09-19T10:03:34',
+      '2026-08-20T10:03:30',
+      '2026-09-19T10:03:30',
       now,
     );
 
     expect(result.adjusted).toBe(false);
-    expect(result.startDateTime).toBe('2026-08-20T10:03:34');
-    expect(result.endDateTime).toBe('2026-09-19T10:03:34');
+    expect(result.startDateTime).toBe('2026-08-20T10:03:30');
+    expect(result.endDateTime).toBe('2026-09-19T10:03:30');
   });
 
-  it('adjusts a start equal to now plus five seconds', () => {
+  it('adjusts a start less than two seconds after receipt', () => {
     const result = service.normalize(
-      '2026-08-20T10:03:33',
-      '2026-09-19T10:03:33',
+      '2026-08-20T10:03:29',
+      '2026-09-19T10:03:29',
       now,
     );
 
     expect(result.adjusted).toBe(true);
-    expect(result.startDateTime).toBe('2026-08-20T10:03:34');
+    expect(result.startDateTime).toBe('2026-08-20T10:03:30');
     expect(result.durationMilliseconds).toBe(30 * 24 * 60 * 60 * 1000);
   });
 
-  it('does not lose the five-second margin when the source has milliseconds', () => {
+  it('preserves the two-second buffer when serializing a start with milliseconds', () => {
     const result = service.normalize(
-      '2026-08-20T10:03:33.100',
-      '2026-09-19T10:03:33.100',
-      now,
+      '2026-08-20T10:03:30.100',
+      '2026-09-19T10:03:30.100',
+      new Date('2026-08-20T07:03:28.100Z'),
     );
 
     expect(result.adjusted).toBe(true);
-    expect(result.startDateTime).toBe('2026-08-20T10:03:34');
-    expect(result.endDateTime).toBe('2026-09-19T10:03:34');
+    expect(result.startDateTime).toBe('2026-08-20T10:03:31');
+    expect(result.endDateTime).toBe('2026-09-19T10:03:31');
   });
 
   it('updates stored retry XML dates while preserving duration', () => {
@@ -137,10 +138,10 @@ describe('TiramisCoverPeriodService', () => {
     );
 
     expect(result.xml).toContain(
-      '<CoverNoteStartDate>2026-08-20T10:03:34</CoverNoteStartDate>',
+      '<CoverNoteStartDate>2026-08-20T10:03:30</CoverNoteStartDate>',
     );
     expect(result.xml).toContain(
-      '<CoverNoteEndDate>2026-09-19T10:03:34</CoverNoteEndDate>',
+      '<CoverNoteEndDate>2026-09-19T10:03:30</CoverNoteEndDate>',
     );
   });
 
