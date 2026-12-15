@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import {
+  resolveCatalogRule,
+  type CatalogAccessResolution,
+} from '../catalog-access-resolution';
 import { AccessStatus } from '@insurance-max/portal-shared/enums/access-status.enum';
 import {
   ProductLifecycleStatus,
@@ -27,11 +31,7 @@ import { BranchProductAccess } from './entities/branch-product-access.entity';
 import { DepartmentProductAccess } from './entities/department-product-access.entity';
 import { UserProductAccess } from './entities/user-product-access.entity';
 
-export interface ProductAccessResolution {
-  can_view: boolean;
-  can_create_policy: boolean;
-  resolved_via: 'user' | 'department' | 'branch' | 'default';
-}
+export type ProductAccessResolution = CatalogAccessResolution;
 
 @Injectable()
 export class ProductAccessService {
@@ -276,17 +276,7 @@ export class ProductAccessService {
     });
 
     if (userRule) {
-      return {
-        can_view:
-          userRule.access_status === AccessStatus.ALLOW
-            ? userRule.can_view
-            : false,
-        can_create_policy:
-          userRule.access_status === AccessStatus.ALLOW
-            ? userRule.can_create_policy
-            : false,
-        resolved_via: 'user',
-      };
+      return resolveCatalogRule(userRule);
     }
 
     if (dto.department_id) {
@@ -300,17 +290,7 @@ export class ProductAccessService {
       });
 
       if (deptRule) {
-        return {
-          can_view:
-            deptRule.access_status === AccessStatus.ALLOW
-              ? deptRule.can_view
-              : false,
-          can_create_policy:
-            deptRule.access_status === AccessStatus.ALLOW
-              ? deptRule.can_create_policy
-              : false,
-          resolved_via: 'department',
-        };
+        return resolveCatalogRule(undefined, deptRule);
       }
     }
 
@@ -325,25 +305,11 @@ export class ProductAccessService {
       });
 
       if (branchRule) {
-        return {
-          can_view:
-            branchRule.access_status === AccessStatus.ALLOW
-              ? branchRule.can_view
-              : false,
-          can_create_policy:
-            branchRule.access_status === AccessStatus.ALLOW
-              ? branchRule.can_create_policy
-              : false,
-          resolved_via: 'branch',
-        };
+        return resolveCatalogRule(undefined, undefined, branchRule);
       }
     }
 
-    return {
-      can_view: false,
-      can_create_policy: false,
-      resolved_via: 'default',
-    };
+    return resolveCatalogRule();
   }
 
   async getAccessibleProducts(
@@ -355,29 +321,68 @@ export class ProductAccessService {
   ) {
     await this.validateCompanyUser(companyId, companyUserId);
     if (branchId) await this.validateBranch(companyId, branchId);
-    if (departmentId) await this.validateDepartment(companyId, departmentId);
-    const whereClause: any = { company_id: companyId, is_active: true };
-    if (categoryId) whereClause.category_id = categoryId;
+    const department = departmentId
+      ? await this.validateDepartment(companyId, departmentId)
+      : undefined;
 
-    const allProducts = await this.productRepository.find({
-      where: whereClause,
-      relations: { category: true },
+    const where = {
+      company_id: companyId,
+      is_active: true,
+      ...(categoryId ? { category_id: categoryId } : {}),
+    };
+    const records = await this.productRepository.find({
+      where,
+      relations: { category: true, current_version: true },
       order: { product_name: 'ASC' },
     });
+    if (records.length === 0) return [];
+    if (
+      department &&
+      branchId &&
+      !departmentServesBranch(department, branchId)
+    ) {
+      throw new BadRequestException(
+        'Department does not operate in the selected branch',
+      );
+    }
+    for (const product of records) this.assertProductEligible(product);
 
-    const results = await Promise.all(
-      allProducts.map(async (product) => {
-        const access = await this.resolveAccess(companyId, {
-          product_id: product.id,
-          company_user_id: companyUserId,
-          branch_id: branchId,
-          department_id: departmentId,
-        });
-        return { ...product, access };
+    const ruleScope = { company_id: companyId, is_active: true };
+    const [users, departments, branches] = await Promise.all([
+      this.userAccessRepo.find({
+        where: { ...ruleScope, company_user_id: companyUserId },
       }),
+      departmentId
+        ? this.deptAccessRepo.find({
+            where: { ...ruleScope, department_id: departmentId },
+          })
+        : [],
+      branchId
+        ? this.branchAccessRepo.find({
+            where: { ...ruleScope, branch_id: branchId },
+          })
+        : [],
+    ]);
+    const userRules = new Map(
+      users.map((rule) => [rule.product_id, rule] as const),
+    );
+    const departmentRules = new Map(
+      departments.map((rule) => [rule.product_id, rule] as const),
+    );
+    const branchRules = new Map(
+      branches.map((rule) => [rule.product_id, rule] as const),
     );
 
-    return results.filter((p) => p.access.can_view);
+    return records.flatMap((record) => {
+      const access = resolveCatalogRule(
+        userRules.get(record.id),
+        departmentRules.get(record.id),
+        branchRules.get(record.id),
+      );
+      if (!access.can_view) return [];
+      const { current_version: _version, ...product } = record;
+      return [{ ...product, access }];
+    });
   }
 
   // ─── Validators ───────────────────────────────────────────────────────────────
@@ -436,8 +441,14 @@ export class ProductAccessService {
       relations: { current_version: true },
     });
 
+    this.assertProductEligible(product);
+  }
+
+  private assertProductEligible(product: InsuranceProduct | null): void {
     if (
       !product ||
+      !product.is_active ||
+      product.lifecycle_status !== ProductLifecycleStatus.ACTIVE ||
       !product.current_version ||
       product.current_version.status !== ProductVersionStatus.PUBLISHED ||
       !product.current_version.is_submission_ready

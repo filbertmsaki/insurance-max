@@ -46,21 +46,21 @@ export class InsuranceProductsController {
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: FilterInsuranceProductDto,
   ) {
-    const accessibleProducts =
-      await this.productAccessService.getAccessibleProducts(
+    const [accessibleProducts, accessibleCategories] = await Promise.all([
+      this.productAccessService.getAccessibleProducts(
         user.companyId!,
         user.companyMembershipId!,
         user.activeBranchId ?? undefined,
         user.activeDepartmentId ?? undefined,
         query.category_id,
-      );
-    const accessibleCategories =
-      await this.categoryAccessService.getAccessibleCategories(
+      ),
+      this.categoryAccessService.getAccessibleCategories(
         user.companyId!,
         user.companyMembershipId!,
         user.activeBranchId ?? undefined,
         user.activeDepartmentId ?? undefined,
-      );
+      ),
+    ]);
 
     return this.service.findAll(
       user.companyId!,

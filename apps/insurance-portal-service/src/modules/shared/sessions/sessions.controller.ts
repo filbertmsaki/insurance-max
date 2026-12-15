@@ -7,12 +7,9 @@ import {
   Param,
   ParseUUIDPipe,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-
-import { AuthGuard } from '@nestjs/passport';
 
 import { SessionsService } from './sessions.service';
 import { FindSessionsQueryDto } from './dto/find-sessions-query.dto';
@@ -25,7 +22,6 @@ import type { AuthenticatedUser } from '@insurance-max/portal-shared/interfaces/
 
 @ApiTags('sessions')
 @ApiBearerAuth('access-token')
-@UseGuards(AuthGuard('jwt'))
 @Controller({ path: ['sessions', 'apps/sessions'], version: '1' })
 export class SessionsController {
   constructor(private readonly sessionsService: SessionsService) {}

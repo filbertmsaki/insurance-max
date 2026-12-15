@@ -385,19 +385,34 @@ export class UsersService {
       .getRepository(CompanyUser)
       .createQueryBuilder('membership')
       .innerJoinAndSelect('membership.user', 'user')
-      .leftJoinAndSelect('membership.role_assignments', 'roleAssignments')
-      .leftJoinAndSelect('roleAssignments.role', 'roles')
-      .leftJoinAndSelect('roles.permissions', 'rolePermissions')
-      .leftJoinAndSelect(
-        'membership.permission_assignments',
-        'permissionAssignments',
-      )
-      .leftJoinAndSelect('permissionAssignments.permission', 'permissions')
-      .leftJoinAndSelect('membership.permission_exclusions', 'exclusions')
       .where('membership.company_id = :companyId', { companyId })
       .andWhere('membership.status = :membershipStatus', {
         membershipStatus: 'active',
       });
+
+    if (query.view === 'summary') {
+      qb.select([
+        'membership.id',
+        'membership.user_no',
+        'user.id',
+        'user.first_name',
+        'user.last_name',
+        'user.email',
+        'user.phone',
+        'user.status',
+        'user.created_at',
+      ]);
+    } else {
+      qb.leftJoinAndSelect('membership.role_assignments', 'roleAssignments')
+        .leftJoinAndSelect('roleAssignments.role', 'roles')
+        .leftJoinAndSelect('roles.permissions', 'rolePermissions')
+        .leftJoinAndSelect(
+          'membership.permission_assignments',
+          'permissionAssignments',
+        )
+        .leftJoinAndSelect('permissionAssignments.permission', 'permissions')
+        .leftJoinAndSelect('membership.permission_exclusions', 'exclusions');
+    }
 
     if (query.status) {
       qb.andWhere('user.status = :userStatus', { userStatus: query.status });
@@ -428,8 +443,26 @@ export class UsersService {
     });
 
     return {
-      data: result.data.map((membership) => this.mapMembershipUser(membership)),
+      data: result.data.map((membership) =>
+        query.view === 'summary'
+          ? this.mapUserListRow(membership)
+          : this.mapMembershipUser(membership),
+      ),
       pagination: result.pagination,
+    };
+  }
+
+  private mapUserListRow(membership: CompanyUser) {
+    const { user } = membership;
+    return {
+      id: user.id,
+      user_no: membership.user_no,
+      first_name: user.first_name,
+      last_name: user.last_name,
+      phone: user.phone,
+      email: user.email,
+      status: user.status,
+      created_at: user.created_at,
     };
   }
 
@@ -451,20 +484,13 @@ export class UsersService {
       });
     });
     return {
-      id: user.id,
-      user_no: membership.user_no,
-      first_name: user.first_name,
-      last_name: user.last_name,
-      phone: user.phone,
-      email: user.email,
-      status: user.status,
+      ...this.mapUserListRow(membership),
       user_type: user.user_type,
       officer_title: user.officer_title,
       is_email_verified: user.is_email_verified,
       is_two_factor_enabled: user.is_two_factor_enabled,
       last_login_at: user.last_login_at,
       last_login_ip: user.last_login_ip,
-      created_at: user.created_at,
       updated_at: user.updated_at,
       roles:
         membership.role_assignments?.map(

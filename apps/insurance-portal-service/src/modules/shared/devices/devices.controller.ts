@@ -8,12 +8,9 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
-  UseGuards,
 } from '@nestjs/common';
 
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-
-import { AuthGuard } from '@nestjs/passport';
 
 import { DevicesService } from './devices.service';
 import { TwoFaService } from '../auth/2fa/2fa.service';
@@ -27,7 +24,6 @@ import type { AuthenticatedUser } from '@insurance-max/portal-shared/interfaces/
 
 @ApiTags('devices')
 @ApiBearerAuth('access-token')
-@UseGuards(AuthGuard('jwt'))
 @Controller({ path: ['devices', 'apps/devices'], version: '1' })
 export class DevicesController {
   constructor(

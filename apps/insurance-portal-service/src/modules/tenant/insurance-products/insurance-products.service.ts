@@ -203,11 +203,24 @@ export class InsuranceProductsService {
 
     const qb = this.productRepository
       .createQueryBuilder('product')
-      .leftJoinAndSelect('product.category', 'category')
-      .leftJoinAndSelect('product.current_version', 'current_version')
       .where('product.company_id = :companyId', { companyId })
       .orderBy(`product.${safeSortBy}`, direction)
       .addOrderBy('product.id', direction);
+
+    const picker = query.view === 'picker';
+    if (picker) {
+      qb.select([
+        ...new Set([
+          'product.id',
+          'product.product_name',
+          'product.category_id',
+          'product.' + safeSortBy,
+        ]),
+      ]);
+    } else {
+      qb.leftJoinAndSelect('product.category', 'category');
+      qb.leftJoinAndSelect('product.current_version', 'current_version');
+    }
 
     if (accessibleProductIds) {
       if (!accessibleProductIds.length) {
@@ -281,7 +294,13 @@ export class InsuranceProductsService {
     const [items, total] = await qb.skip(skip).take(limit).getManyAndCount();
 
     return {
-      data: items,
+      data: picker
+        ? items.map(({ id, product_name, category_id }) => ({
+            id,
+            product_name,
+            category_id,
+          }))
+        : items,
       meta: {
         totalItems: total,
         itemCount: items.length,

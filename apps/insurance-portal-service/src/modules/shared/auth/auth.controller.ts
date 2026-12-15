@@ -48,7 +48,7 @@ export class AuthController {
   // ── Authorization context ────────────────────────────────────────────────────
 
   @Get('authorization-context')
-  @UseGuards(AuthGuard('jwt'), AuthorizationContextRateLimitGuard)
+  @UseGuards(AuthorizationContextRateLimitGuard)
   @ApiBearerAuth('access-token')
   // Global throttling is per IP and runs before auth; this endpoint is
   // limited per user by AuthorizationContextRateLimitGuard instead.

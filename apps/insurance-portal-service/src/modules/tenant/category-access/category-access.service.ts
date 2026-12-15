@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import {
+  resolveCatalogRule,
+  type CatalogAccessResolution,
+} from '../catalog-access-resolution';
 import { AccessStatus } from '@insurance-max/portal-shared/enums/access-status.enum';
 import { Branch } from '../branches/entities/branch.entity';
 import {
@@ -23,11 +27,7 @@ import { BranchCategoryAccess } from './entities/branch-category-access.entity';
 import { DepartmentCategoryAccess } from './entities/department-category-access.entity';
 import { UserCategoryAccess } from './entities/user-category-access.entity';
 
-export interface AccessResolution {
-  can_view: boolean;
-  can_create_policy: boolean;
-  resolved_via: 'user' | 'department' | 'branch' | 'default';
-}
+export type AccessResolution = CatalogAccessResolution;
 
 @Injectable()
 export class CategoryAccessService {
@@ -275,17 +275,7 @@ export class CategoryAccessService {
     });
 
     if (userRule) {
-      return {
-        can_view:
-          userRule.access_status === AccessStatus.ALLOW
-            ? userRule.can_view
-            : false,
-        can_create_policy:
-          userRule.access_status === AccessStatus.ALLOW
-            ? userRule.can_create_policy
-            : false,
-        resolved_via: 'user',
-      };
+      return resolveCatalogRule(userRule);
     }
 
     // 2. Department-level rule
@@ -300,17 +290,7 @@ export class CategoryAccessService {
       });
 
       if (deptRule) {
-        return {
-          can_view:
-            deptRule.access_status === AccessStatus.ALLOW
-              ? deptRule.can_view
-              : false,
-          can_create_policy:
-            deptRule.access_status === AccessStatus.ALLOW
-              ? deptRule.can_create_policy
-              : false,
-          resolved_via: 'department',
-        };
+        return resolveCatalogRule(undefined, deptRule);
       }
     }
 
@@ -326,26 +306,12 @@ export class CategoryAccessService {
       });
 
       if (branchRule) {
-        return {
-          can_view:
-            branchRule.access_status === AccessStatus.ALLOW
-              ? branchRule.can_view
-              : false,
-          can_create_policy:
-            branchRule.access_status === AccessStatus.ALLOW
-              ? branchRule.can_create_policy
-              : false,
-          resolved_via: 'branch',
-        };
+        return resolveCatalogRule(undefined, undefined, branchRule);
       }
     }
 
     // 4. Default: no access rule found
-    return {
-      can_view: false,
-      can_create_policy: false,
-      resolved_via: 'default',
-    };
+    return resolveCatalogRule();
   }
 
   async getAccessibleCategories(
@@ -356,25 +322,61 @@ export class CategoryAccessService {
   ) {
     await this.validateCompanyUser(companyId, companyUserId);
     if (branchId) await this.validateBranch(companyId, branchId);
-    if (departmentId) await this.validateDepartment(companyId, departmentId);
-    const allCategories = await this.categoryRepository.find({
-      where: { company_id: companyId, is_active: true },
+    const department = departmentId
+      ? await this.validateDepartment(companyId, departmentId)
+      : undefined;
+
+    const where = { company_id: companyId, is_active: true };
+    const records = await this.categoryRepository.find({
+      where,
       order: { name: 'ASC' },
     });
+    if (records.length === 0) return [];
+    if (
+      department &&
+      branchId &&
+      !departmentServesBranch(department, branchId)
+    ) {
+      throw new BadRequestException(
+        'Department does not operate in the selected branch',
+      );
+    }
 
-    const results = await Promise.all(
-      allCategories.map(async (category) => {
-        const access = await this.resolveAccess(companyId, {
-          category_id: category.id,
-          company_user_id: companyUserId,
-          branch_id: branchId,
-          department_id: departmentId,
-        });
-        return { ...category, access };
+    const ruleScope = { company_id: companyId, is_active: true };
+    const [users, departments, branches] = await Promise.all([
+      this.userAccessRepo.find({
+        where: { ...ruleScope, company_user_id: companyUserId },
       }),
+      departmentId
+        ? this.deptAccessRepo.find({
+            where: { ...ruleScope, department_id: departmentId },
+          })
+        : [],
+      branchId
+        ? this.branchAccessRepo.find({
+            where: { ...ruleScope, branch_id: branchId },
+          })
+        : [],
+    ]);
+    const userRules = new Map(
+      users.map((rule) => [rule.category_id, rule] as const),
+    );
+    const departmentRules = new Map(
+      departments.map((rule) => [rule.category_id, rule] as const),
+    );
+    const branchRules = new Map(
+      branches.map((rule) => [rule.category_id, rule] as const),
     );
 
-    return results.filter((c) => c.access.can_view);
+    return records.flatMap((record) => {
+      const access = resolveCatalogRule(
+        userRules.get(record.id),
+        departmentRules.get(record.id),
+        branchRules.get(record.id),
+      );
+      if (!access.can_view) return [];
+      return [{ ...record, access }];
+    });
   }
 
   // ─── Validators ───────────────────────────────────────────────────────────────

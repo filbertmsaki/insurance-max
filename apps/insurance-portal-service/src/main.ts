@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import { json, urlencoded, type Request } from 'express';
 import helmet from 'helmet';
 
@@ -26,6 +27,21 @@ async function bootstrap() {
 
   app.enableShutdownHooks();
   bindRequestContext(app);
+  app.use(
+    compression({
+      filter: (request, response) => {
+        const type = response.getHeader('Content-Type');
+        return (
+          request.method === 'GET' &&
+          response.statusCode === 200 &&
+          !request.path.includes('/auth/') &&
+          typeof type === 'string' &&
+          type.startsWith('application/json') &&
+          compression.filter(request, response)
+        );
+      },
+    }),
+  );
 
   const configService = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
