@@ -702,7 +702,7 @@ else
         echo "Using frontend package build script."
 
 
-        NODE_ENV=development \
+        NODE_ENV=production \
         NODE_OPTIONS="--max-old-space-size=${BUILD_NODE_MAX_OLD_SPACE_MB:-1536}" \
         npm \
             --prefix "${APP_RELATIVE_DIR}" \
@@ -716,7 +716,7 @@ else
         echo "Using root build:frontend script."
 
 
-        npm run build:frontend
+        NODE_ENV=production npm run build:frontend
 
 
     else
@@ -1080,6 +1080,30 @@ function sendJson(
 }
 
 
+function findCompressedAsset(req, filePath) {
+  const preferences = new Map();
+  for (const entry of (req.headers['accept-encoding'] || '').split(',')) {
+    const [encoding, weight] = entry.trim().split(';');
+    const quality = weight === undefined ? 1 : Number(weight.trim().replace(/^q=/i, ''));
+    if (encoding && Number.isFinite(quality) && quality >= 0 && quality <= 1) {
+      preferences.set(encoding.toLowerCase(), quality);
+    }
+  }
+
+  const encodings = [['br', '.br'], ['gzip', '.gz']]
+    .map(([encoding, extension]) => ({ encoding, extension, quality: preferences.get(encoding) ?? preferences.get('*') ?? 0 }))
+    .filter(({ quality }) => quality > 0)
+    .sort((a, b) => b.quality - a.quality);
+
+  for (const { encoding, extension } of encodings) {
+    const compressedPath = filePath + extension;
+    const stats = fs.statSync(compressedPath, { throwIfNoEntry: false });
+    if (stats?.isFile()) return { encoding, path: compressedPath, size: stats.size };
+  }
+  return undefined;
+}
+
+
 function sendFile(
   req,
   res,
@@ -1098,6 +1122,11 @@ function sendFile(
     'application/octet-stream';
 
 
+  const compressible = extension === '.js' || extension === '.css';
+  const compressed = compressible ? findCompressedAsset(req, filePath) : undefined;
+  if (compressible) res.setHeader('Vary', 'Accept-Encoding');
+  if (compressed) res.setHeader('Content-Encoding', compressed.encoding);
+
   res.statusCode =
     200;
 
@@ -1110,7 +1139,7 @@ function sendFile(
 
   res.setHeader(
     'Content-Length',
-    stats.size,
+    compressed?.size ?? stats.size,
   );
 
 
@@ -1166,7 +1195,7 @@ function sendFile(
 
   const stream =
     fs.createReadStream(
-      filePath,
+      compressed?.path ?? filePath,
     );
 
 

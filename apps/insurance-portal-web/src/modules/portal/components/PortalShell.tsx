@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import {
   BadgeDollarSign,
   ChartNoAxesCombined,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 
+import { TableSkeleton } from '@/components/shared/ContentStates';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Header } from '@/components/layout/Header';
 import { BreadcrumbContext, type Crumb } from '@/components/layout/breadcrumbs';
@@ -302,7 +303,9 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
           >
             <div className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-5 lg:px-6">
               <BreadcrumbContext.Provider value={crumbs}>
-                <Outlet />
+                <Suspense fallback={<TableSkeleton />}>
+                  <Outlet />
+                </Suspense>
               </BreadcrumbContext.Provider>
             </div>
           </main>

@@ -1,29 +1,6 @@
-import { CyclePage } from '@/modules/tenant/finance/cycles/CyclePage';
+import { Suspense } from 'react';
+import { TableSkeleton } from '@/components/shared/ContentStates';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { AppShell } from '@/components/layout/AppShell';
-import { ControlShowcase } from '@/components/ui/control-showcase';
-import { PortalShell } from '@/modules/portal/components/PortalShell';
-import { PortalDashboardPage } from '@/modules/portal/pages/PortalDashboardPage';
-import { PortalBuyCoverPage } from '@/modules/portal/pages/PortalBuyCoverPage';
-import { PortalBusinessListPage } from '@/modules/portal/pages/PortalBusinessListPage';
-import { IntermediarySettlementReportPage } from '@/modules/portal/pages/IntermediarySettlementReportPage';
-import { PortalBusinessDetailPage } from '@/modules/portal/pages/PortalBusinessDetailPage';
-import { IntermediaryCustomerFormPage } from '@/modules/portal/pages/IntermediaryCustomerFormPage';
-import { IntermediaryQuotationFormPage } from '@/modules/portal/pages/IntermediaryQuotationFormPage';
-import { IntermediaryRelationshipsPage } from '@/modules/portal/pages/IntermediaryRelationshipsPage';
-import { PortalRequestsReviewPage } from '@/modules/portal/pages/PortalRequestsReviewPage';
-import { PortalInvitationsPage } from '@/modules/portal/pages/PortalInvitationsPage';
-import { SecurityPolicyPage } from '@/modules/tenant/security-policy/pages/SecurityPolicyPage';
-import { PortalRequestReviewDetailPage } from '@/modules/portal/pages/PortalRequestReviewDetailPage';
-import { PortalCoverCheckPage } from '@/modules/portal/pages/PortalCoverCheckPage';
-import { PortalDocumentsPage } from '@/modules/portal/pages/PortalDocumentsPage';
-import { PortalMessageDetailPage } from '@/modules/portal/pages/PortalMessageDetailPage';
-import { PortalMessagesPage } from '@/modules/portal/pages/PortalMessagesPage';
-import { PortalNotificationsPage } from '@/modules/portal/pages/PortalNotificationsPage';
-import { PortalProfilePage } from '@/modules/portal/pages/PortalProfilePage';
-import { PortalSignatureDetailPage } from '@/modules/portal/pages/PortalSignatureDetailPage';
-import { PortalSignaturesPage } from '@/modules/portal/pages/PortalSignaturesPage';
-import { PortalVehiclesPage } from '@/modules/portal/pages/PortalVehiclesPage';
 import { ProtectedRoute } from '@/modules/shared/auth/components/ProtectedRoute';
 import { GuestRoute } from '@/modules/shared/auth/components/GuestRoute';
 import { AuthLayout } from '@/modules/shared/auth/components/AuthLayout';
@@ -34,126 +11,147 @@ import { SessionGate } from '@/modules/shared/auth/components/SessionGate';
 import { NumberFormatProvider } from '@/modules/shared/formatting/NumberFormatProvider';
 import { DocumentTitle } from '@/modules/shared/meta/DocumentTitle';
 
-import { LoginPage } from '@/modules/shared/auth/pages/LoginPage';
-import { RegisterPage } from '@/modules/shared/auth/pages/RegisterPage';
-import { ForgotPasswordPage } from '@/modules/shared/auth/pages/ForgotPasswordPage';
-import { ResetPasswordPage } from '@/modules/shared/auth/pages/ResetPasswordPage';
-import { VerifyEmailPage } from '@/modules/shared/auth/pages/VerifyEmailPage';
-import { PhoneLoginPage } from '@/modules/shared/auth/pages/PhoneLoginPage';
-import { PasswordlessPage } from '@/modules/shared/auth/pages/PasswordlessPage';
-import { TwoFactorPage } from '@/modules/shared/auth/pages/TwoFactorPage';
-
-import { DashboardPage } from '@/modules/shared/dashboard/pages/DashboardPage';
-import { UsersListPage } from '@/modules/tenant/users/pages/UsersListPage';
-import { UserDetailPage } from '@/modules/tenant/users/pages/UserDetailPage';
-import { UserFormPage } from '@/modules/tenant/users/pages/UserFormPage';
 import { USER_EDIT_PERMISSIONS } from '@/modules/tenant/users/permissions';
-import { CompaniesListPage } from '@/modules/platform/companies/pages/CompaniesListPage';
-import { CompanyDetailPage } from '@/modules/platform/companies/pages/CompanyDetailPage';
-import { MyCompanyPage } from '@/modules/platform/companies/pages/MyCompanyPage';
-import { QuotationApprovalPolicyPage } from '@/modules/tenant/quotations/approval-policy/QuotationApprovalPolicyPage';
-import { NumberFormatSettingsPage } from '@/modules/platform/companies/pages/NumberFormatSettingsPage';
-import { BranchesListPage } from '@/modules/tenant/branches/pages/BranchesListPage';
-import { BranchDetailPage } from '@/modules/tenant/branches/pages/BranchDetailPage';
-import { InsurancePartnersPage } from '@/modules/tenant/InsurancePartnersPage';
-import { CompanyFeaturesPage } from '@/modules/tenant/company-features/pages/CompanyFeaturesPage';
-import { DepartmentsPage } from '@/modules/tenant/departments/pages/DepartmentsPage';
-import { DepartmentDetailPage } from '@/modules/tenant/departments/pages/DepartmentDetailPage';
-import { RolesPage } from '@/modules/platform/roles/pages/RolesPage';
-import { PermissionsPage } from '@/modules/platform/permissions/pages/PermissionsPage';
-import { ReferenceDataPage } from '@/modules/platform/reference-data/pages/ReferenceDataPage';
-import { AuditLogsPage } from '@/modules/shared/audit/pages/AuditLogsPage';
-import { SalePointsPage } from '@/modules/tenant/sale-points/pages/SalePointsPage';
-import { DevicesPage } from '@/modules/shared/devices/pages/DevicesPage';
-import { SessionsPage } from '@/modules/shared/sessions/pages/SessionsPage';
-import { ApiClientsPage } from '@/modules/platform/api-clients/pages/ApiClientsPage';
-import { SaasBillingPage } from '@/modules/platform/saas-billing/pages/SaasBillingPage';
-import { PlatformIntelligencePage } from '@/modules/platform/intelligence/pages/PlatformIntelligencePage';
-import { ProfilePage } from '@/modules/shared/profile/pages/ProfilePage';
-import { CategoriesPage } from '@/modules/tenant/product-engine/pages/categories/CategoriesPage';
-import { ProductsPage } from '@/modules/tenant/product-engine/pages/products/ProductsPage';
-import { ProductDetailPage } from '@/modules/tenant/product-engine/pages/products/ProductDetailPage';
-import { SubClassesPage } from '@/modules/tenant/product-engine/pages/sub-classes/SubClassesPage';
-import { RisksPage } from '@/modules/tenant/product-engine/pages/risks/RisksPage';
-import { RatingFactorsPage } from '@/modules/tenant/product-engine/pages/rating-factors/RatingFactorsPage';
-import { RatingRulesPage } from '@/modules/tenant/product-engine/pages/rating-rules/RatingRulesPage';
-import { RateBooksPage } from '@/modules/tenant/product-engine/pages/rate-books/RateBooksPage';
-import { RateBookDetailPage } from '@/modules/tenant/product-engine/pages/rate-books/RateBookDetailPage';
-import { TaxesPage } from '@/modules/tenant/taxes/TaxesPage';
-import { CategoryAccessPage } from '@/modules/tenant/product-engine/pages/access/categories/CategoryAccessPage';
-import { ProductAccessPage } from '@/modules/tenant/product-engine/pages/access/products/ProductAccessPage';
-import { CalculatorPage } from '@/modules/tenant/product-engine/pages/calculator/CalculatorPage';
 import { renderClaimsRoutes } from '@/modules/tenant/claims/routes';
 import { renderUnderwriteRoutes } from '@/modules/tenant/underwrite/routes';
 import { renderMotorInsuranceRoutes } from '@/modules/tenant/motor-insurance/routes';
-import { EndorsementTypesPage } from '@/modules/tenant/policies/pages/EndorsementTypesPage';
-import { ComplaintsPage } from '@/modules/tenant/complaints/pages/ComplaintsPage';
-import { ComplaintDetailPage } from '@/modules/tenant/complaints/pages/ComplaintDetailPage';
-import { TiramisSubmissionsPage } from '@/modules/tenant/tiramis/pages/TiramisSubmissionsPage';
-import { TiramisSubmissionDetailPage } from '@/modules/tenant/tiramis/pages/TiramisSubmissionDetailPage';
-import { TiramisDashboardPage } from '@/modules/tenant/tiramis/pages/TiramisDashboardPage';
-import { TiramisHealthPage } from '@/modules/tenant/tiramis/pages/TiramisHealthPage';
-import { TiramisTrackingPage } from '@/modules/tenant/tiramis/pages/TiramisTrackingPage';
-import { TiramisFailedSubmissionsPage } from '@/modules/tenant/tiramis/pages/TiramisFailedSubmissionsPage';
-import { TiramisRetryablePage } from '@/modules/tenant/tiramis/pages/TiramisRetryablePage';
-import { PlatformTiramisIntegrationPage } from '@/modules/platform/tiramis-integration/pages/PlatformTiramisIntegrationPage';
-import { VerificationsPage } from '@/modules/tenant/verifications/pages/VerificationsPage';
-import { FinancialIntegrationPage } from '@/modules/tenant/finance/integrations/FinancialIntegrationPage';
-import { FinanceDashboardPage } from '@/modules/tenant/finance/pages/FinanceDashboardPage';
-import { FinanceDirectoryPage } from '@/modules/tenant/finance/FinanceDirectoryPage';
 import { financeDirectory } from '@/modules/tenant/finance/finance-navigation';
-import { GeneralLedgerWorkspace } from '@/modules/tenant/finance/journals/GeneralLedgerWorkspace';
-import { FinanceManualInvoicePage } from '@/modules/tenant/finance/pages/FinanceManualInvoicePage';
+
 import {
+  CyclePage,
+  AppShell,
+  ControlShowcase,
+  PortalShell,
+  PortalDashboardPage,
+  PortalBuyCoverPage,
+  PortalBusinessListPage,
+  IntermediarySettlementReportPage,
+  PortalBusinessDetailPage,
+  IntermediaryCustomerFormPage,
+  IntermediaryQuotationFormPage,
+  IntermediaryRelationshipsPage,
+  PortalRequestsReviewPage,
+  PortalInvitationsPage,
+  SecurityPolicyPage,
+  PortalRequestReviewDetailPage,
+  PortalCoverCheckPage,
+  PortalDocumentsPage,
+  PortalMessageDetailPage,
+  PortalMessagesPage,
+  PortalNotificationsPage,
+  PortalProfilePage,
+  PortalSignatureDetailPage,
+  PortalSignaturesPage,
+  PortalVehiclesPage,
+  LoginPage,
+  RegisterPage,
+  ForgotPasswordPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+  PhoneLoginPage,
+  PasswordlessPage,
+  TwoFactorPage,
+  DashboardPage,
+  UsersListPage,
+  UserDetailPage,
+  UserFormPage,
+  CompaniesListPage,
+  CompanyDetailPage,
+  MyCompanyPage,
+  QuotationApprovalPolicyPage,
+  NumberFormatSettingsPage,
+  BranchesListPage,
+  BranchDetailPage,
+  InsurancePartnersPage,
+  CompanyFeaturesPage,
+  DepartmentsPage,
+  DepartmentDetailPage,
+  RolesPage,
+  PermissionsPage,
+  ReferenceDataPage,
+  AuditLogsPage,
+  SalePointsPage,
+  DevicesPage,
+  SessionsPage,
+  ApiClientsPage,
+  SaasBillingPage,
+  PlatformIntelligencePage,
+  ProfilePage,
+  CategoriesPage,
+  ProductsPage,
+  ProductDetailPage,
+  SubClassesPage,
+  RisksPage,
+  RatingFactorsPage,
+  RatingRulesPage,
+  RateBooksPage,
+  RateBookDetailPage,
+  TaxesPage,
+  CategoryAccessPage,
+  ProductAccessPage,
+  CalculatorPage,
+  EndorsementTypesPage,
+  ComplaintsPage,
+  ComplaintDetailPage,
+  TiramisSubmissionsPage,
+  TiramisSubmissionDetailPage,
+  TiramisDashboardPage,
+  TiramisHealthPage,
+  TiramisTrackingPage,
+  TiramisFailedSubmissionsPage,
+  TiramisRetryablePage,
+  PlatformTiramisIntegrationPage,
+  VerificationsPage,
+  FinancialIntegrationPage,
+  FinanceDashboardPage,
+  FinanceDirectoryPage,
+  GeneralLedgerWorkspace,
+  FinanceManualInvoicePage,
   FinanceFoundationPage,
   TrialBalancePage,
-} from '@/modules/tenant/finance/foundation/FinanceFoundationPage';
-import { FinanceSetupPage } from '@/modules/tenant/finance/setup/FinanceSetupPage';
-import { FinanceInvoicesPage } from '@/modules/tenant/finance/pages/FinanceInvoicesPage';
-import { FinanceInvoiceDetailPage } from '@/modules/tenant/finance/pages/FinanceInvoiceDetailPage';
-import { FinancePaymentsPage } from '@/modules/tenant/finance/pages/FinancePaymentsPage';
-import { FinancePaymentDetailPage } from '@/modules/tenant/finance/pages/FinancePaymentDetailPage';
-import { FinanceReceiptsPage } from '@/modules/tenant/finance/pages/FinanceReceiptsPage';
-import { FinanceReceiptDetailPage } from '@/modules/tenant/finance/pages/FinanceReceiptDetailPage';
-import { FinanceRefundsPage } from '@/modules/tenant/finance/pages/FinanceRefundsPage';
-import { FinanceRefundDetailPage } from '@/modules/tenant/finance/pages/FinanceRefundDetailPage';
-import { FinanceReconciliationPage } from '@/modules/tenant/finance/pages/FinanceReconciliationPage';
-import { FinanceReconciliationDetailPage } from '@/modules/tenant/finance/pages/FinanceReconciliationDetailPage';
-import { FinanceCommissionAccrualsPage } from '@/modules/tenant/finance/pages/FinanceCommissionAccrualsPage';
-import { FinanceCommissionAccrualDetailPage } from '@/modules/tenant/finance/pages/FinanceCommissionAccrualDetailPage';
-import { FinanceCommissionPaymentsPage } from '@/modules/tenant/finance/pages/FinanceCommissionPaymentsPage';
-import { FixedAssetsPage } from '@/modules/tenant/finance/assets/FixedAssetsPage';
-import { CashBankPage } from '@/modules/tenant/finance/cash-bank/CashBankPage';
-import {
+  FinanceSetupPage,
+  FinanceInvoicesPage,
+  FinanceInvoiceDetailPage,
+  FinancePaymentsPage,
+  FinancePaymentDetailPage,
+  FinanceReceiptsPage,
+  FinanceReceiptDetailPage,
+  FinanceRefundsPage,
+  FinanceRefundDetailPage,
+  FinanceReconciliationPage,
+  FinanceReconciliationDetailPage,
+  FinanceCommissionAccrualsPage,
+  FinanceCommissionAccrualDetailPage,
+  FinanceCommissionPaymentsPage,
+  FixedAssetsPage,
+  CashBankPage,
   AssignedAuditsPage,
   PlanningPage,
-} from '@/modules/tenant/finance/planning/PlanningPage';
-import { FinancialReportingPage } from '@/modules/tenant/finance/financial-reporting/FinancialReportingPage';
-import { AccountsReceivablePage } from '@/modules/tenant/finance/receivables/AccountsReceivablePage';
-import { AccountsPayablePage } from '@/modules/tenant/finance/payables/AccountsPayablePage';
-import { FinanceCommissionPaymentDetailPage } from '@/modules/tenant/finance/pages/FinanceCommissionPaymentDetailPage';
-import { FinanceJournalsPage } from '@/modules/tenant/finance/pages/FinanceJournalsPage';
-import { FinanceJournalDetailPage } from '@/modules/tenant/finance/pages/FinanceJournalDetailPage';
-import { FinanceEventMonitoringPage } from '@/modules/tenant/finance/events/FinanceEventMonitoringPage';
-import { ReinsuranceWorkbenchPage } from '@/modules/tenant/reinsurance/pages/ReinsuranceWorkbenchPage';
-import { AnalyticsMetricsPage } from '@/modules/tenant/analytics/pages/AnalyticsMetricsPage';
-import { CommunicationsPage } from '@/modules/tenant/engagement/pages/CommunicationsPage';
-import { CommunicationDetailPage } from '@/modules/tenant/engagement/pages/CommunicationDetailPage';
-import { DocumentDetailPage } from '@/modules/tenant/engagement/pages/DocumentDetailPage';
-import { DocumentTemplateDetailPage } from '@/modules/tenant/engagement/pages/DocumentTemplateDetailPage';
-import { DocumentTemplatesPage } from '@/modules/tenant/engagement/pages/DocumentTemplatesPage';
-import { DocumentsPage } from '@/modules/tenant/engagement/pages/DocumentsPage';
-import { NotificationPreferencesPage } from '@/modules/tenant/engagement/pages/NotificationPreferencesPage';
-import { NotificationsPage } from '@/modules/tenant/engagement/pages/NotificationsPage';
-import { PublicDocumentVerificationPage } from '@/modules/tenant/engagement/pages/PublicDocumentVerificationPage';
-import { PublicSignaturePage } from '@/modules/tenant/engagement/pages/PublicSignaturePage';
-import { SignatureRequestDetailPage } from '@/modules/tenant/engagement/pages/SignatureRequestDetailPage';
-import { SignatureRequestsPage } from '@/modules/tenant/engagement/pages/SignatureRequestsPage';
-import { WorkItemDetailPage } from '@/modules/tenant/engagement/pages/WorkItemDetailPage';
-import { WorkItemsPage } from '@/modules/tenant/engagement/pages/WorkItemsPage';
-import { ReportsWorkbenchPage } from '@/modules/tenant/reporting/pages/ReportsWorkbenchPage';
-import { RegulatoryWorkbenchPage } from '@/modules/tenant/regulatory/pages/RegulatoryWorkbenchPage';
-import {
+  FinancialReportingPage,
+  AccountsReceivablePage,
+  AccountsPayablePage,
+  FinanceCommissionPaymentDetailPage,
+  FinanceJournalsPage,
+  FinanceJournalDetailPage,
+  FinanceEventMonitoringPage,
+  ReinsuranceWorkbenchPage,
+  AnalyticsMetricsPage,
+  CommunicationsPage,
+  CommunicationDetailPage,
+  DocumentDetailPage,
+  DocumentTemplateDetailPage,
+  DocumentTemplatesPage,
+  DocumentsPage,
+  NotificationPreferencesPage,
+  NotificationsPage,
+  PublicDocumentVerificationPage,
+  PublicSignaturePage,
+  SignatureRequestDetailPage,
+  SignatureRequestsPage,
+  WorkItemDetailPage,
+  WorkItemsPage,
+  ReportsWorkbenchPage,
+  RegulatoryWorkbenchPage,
   AboutPage,
   ContactPage,
   InsurancePage,
@@ -161,13 +159,14 @@ import {
   MotorInsurancePurchasePage,
   ClaimsPage,
   FaqPage,
-} from '@/modules/public/PublicWebsite';
+} from './route-pages';
 
 export default function App() {
   return (
     <NumberFormatProvider>
       <AuthBootstrap />
       <DocumentTitle>
+        <Suspense fallback={<div className="mx-auto max-w-lg p-6"><TableSkeleton columns={1} /></div>}>
         <Routes>
           {/* Guest-only routes */}
           <Route element={<AuthLayout />}>
@@ -1453,6 +1452,7 @@ export default function App() {
           {/* Default redirects */}
           <Route path="*" element={<DefaultLandingPage />} />
         </Routes>
+        </Suspense>
       </DocumentTitle>
     </NumberFormatProvider>
   );

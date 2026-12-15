@@ -1,9 +1,34 @@
-import path from 'path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { loadEnv } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+
+function precompressAssets(): Plugin {
+  return {
+    name: 'precompress-assets',
+    apply: 'build',
+    writeBundle({ dir }, bundle) {
+      if (!dir) return;
+      for (const name of Object.keys(bundle)) {
+        if (!/\.(?:js|css)$/.test(name)) continue;
+        const file = path.join(dir, name);
+        const contents = readFileSync(file);
+        if (contents.byteLength < 1024) continue;
+        writeFileSync(file + '.gz', gzipSync(contents));
+        writeFileSync(
+          file + '.br',
+          brotliCompressSync(contents, {
+            params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
+          }),
+        );
+      }
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, '');
@@ -15,7 +40,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), precompressAssets()],
 
     resolve: {
       alias: {
@@ -43,108 +68,6 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: appPort,
       strictPort: true,
-    },
-
-    build: {
-      rollupOptions: {
-        output: {
-          manualChunks(id) {
-            const normalizedId = id.replace(/\\/g, '/');
-
-            if (normalizedId.includes('node_modules')) {
-              if (
-                normalizedId.includes('/react/') ||
-                normalizedId.includes('/react-dom/') ||
-                normalizedId.includes('/react-router-dom/')
-              ) {
-                return 'vendor-react';
-              }
-
-              if (
-                normalizedId.includes('/@tanstack/react-query/') ||
-                normalizedId.includes('/axios/')
-              ) {
-                return 'vendor-data';
-              }
-
-              if (
-                normalizedId.includes('/@radix-ui/') ||
-                normalizedId.includes('/lucide-react/') ||
-                normalizedId.includes('/sonner/')
-              ) {
-                return 'vendor-ui';
-              }
-
-              if (
-                normalizedId.includes('/react-hook-form/') ||
-                normalizedId.includes('/@hookform/resolvers/') ||
-                normalizedId.includes('/zod/')
-              ) {
-                return 'vendor-forms';
-              }
-
-              return 'vendor-misc';
-            }
-
-            if (normalizedId.includes('/src/modules/tenant/finance/')) {
-              return 'feature-finance';
-            }
-
-            if (normalizedId.includes('/src/modules/portal/')) {
-              return 'feature-portal';
-            }
-
-            if (
-              normalizedId.includes('/src/modules/tenant/tiramis/') ||
-              normalizedId.includes('/src/modules/tenant/verifications/')
-            ) {
-              return 'feature-tiramis';
-            }
-
-            if (normalizedId.includes('/src/modules/tenant/product-engine/')) {
-              return 'feature-product-engine';
-            }
-
-            if (normalizedId.includes('/src/modules/tenant/motor/')) {
-              return 'feature-motor';
-            }
-
-            if (
-              normalizedId.includes('/src/modules/tenant/quotations/') ||
-              normalizedId.includes('/src/modules/tenant/policies/') ||
-              normalizedId.includes('/src/modules/tenant/customers/')
-            ) {
-              return 'feature-underwriting-core';
-            }
-
-            if (
-              normalizedId.includes('/src/modules/tenant/analytics/') ||
-              normalizedId.includes('/src/modules/tenant/reporting/') ||
-              normalizedId.includes('/src/modules/tenant/regulatory/')
-            ) {
-              return 'feature-insights';
-            }
-
-            if (normalizedId.includes('/src/modules/platform/')) {
-              return 'feature-platform-admin';
-            }
-
-            if (normalizedId.includes('/src/modules/shared/auth/')) {
-              return 'feature-auth';
-            }
-
-            if (
-              normalizedId.includes('/src/modules/shared/devices/') ||
-              normalizedId.includes('/src/modules/shared/sessions/') ||
-              normalizedId.includes('/src/modules/shared/profile/')
-            ) {
-              return 'feature-user-settings';
-            }
-
-            return undefined;
-          },
-        },
-      },
     },
 
     test: {

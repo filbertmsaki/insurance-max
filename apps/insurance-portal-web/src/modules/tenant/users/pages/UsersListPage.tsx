@@ -21,14 +21,14 @@ import {
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { usersApi } from '@/modules/tenant/users/api/users';
+import { usersApi, type UserListRow } from '@/modules/tenant/users/api/users';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import {
   usersKeys,
   useUpdateUser,
   useDeleteUser,
 } from '@/modules/tenant/users/hooks';
-import type { UserProfile, UserStatus, UserType } from '@/types';
+import type { UserStatus, UserType } from '@/types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -71,18 +71,24 @@ const ALL_USER_TYPES: { value: UserType; label: string }[] = [
 
 export function UsersListPage() {
   const navigate = useNavigate();
-  const { hasPermission } = useAuthStore();
-
   // ── Permissions ───────────────────────────────────────────────────────────
-  const canCreate = hasPermission('users:create');
-  const canUpdate = hasPermission('users:update');
-  const canDelete = hasPermission('users:delete');
-  const canAssignRole = hasPermission('users:assign-role');
+  const canCreate = useAuthStore((state) =>
+    state.hasPermission('users:create'),
+  );
+  const canUpdate = useAuthStore((state) =>
+    state.hasPermission('users:update'),
+  );
+  const canDelete = useAuthStore((state) =>
+    state.hasPermission('users:delete'),
+  );
+  const canAssignRole = useAuthStore((state) =>
+    state.hasPermission('users:assign-role'),
+  );
 
   // ── Server-side table (search / filters / sort / paging in the DB) ──────
-  const { tableProps, state } = useServerTable<UserProfile, UserFilterKey>({
+  const { tableProps, state } = useServerTable<UserListRow, UserFilterKey>({
     queryKey: usersKeys.lists(),
-    fetcher: (params, signal) => usersApi.listUsers(params, signal),
+    fetcher: (params, signal) => usersApi.listUserRows(params, signal),
     filterKeys: USER_FILTER_KEYS,
     defaultSortBy: 'created_at',
   });
@@ -94,13 +100,13 @@ export function UsersListPage() {
   const updateMutation = useUpdateUser();
   const deleteMutation = useDeleteUser();
 
-  const handleToggleStatus = (user: UserProfile) => {
+  const handleToggleStatus = (user: UserListRow) => {
     const next = STATUS_NEXT[user.status].next;
     updateMutation.mutate({ id: user.id, data: { status: next } });
   };
 
   // ── Columns ──────────────────────────────────────────────────────────────
-  const columns: Column<UserProfile>[] = [
+  const columns: Column<UserListRow>[] = [
     {
       key: 'user_no',
       header: 'User No.',
@@ -160,38 +166,38 @@ export function UsersListPage() {
     {
       label: 'View profile',
       icon: Eye,
-      onClick: (row: UserProfile) => navigate(`/apps/users/${row.id}`),
+      onClick: (row: UserListRow) => navigate(`/apps/users/${row.id}`),
     },
     {
       label: 'Edit',
       icon: Pencil,
       hidden: !canUpdate,
-      onClick: (row: UserProfile) => navigate(`/apps/users/${row.id}/edit`),
+      onClick: (row: UserListRow) => navigate(`/apps/users/${row.id}/edit`),
     },
     {
       label: 'Deactivate',
       icon: UserX,
-      hidden: (row: UserProfile) => !canUpdate || row.status !== 'active',
+      hidden: (row: UserListRow) => !canUpdate || row.status !== 'active',
       onClick: handleToggleStatus,
     },
     {
       label: 'Activate',
       icon: UserCheck,
-      hidden: (row: UserProfile) =>
+      hidden: (row: UserListRow) =>
         !canUpdate || (row.status !== 'inactive' && row.status !== 'suspended'),
       onClick: handleToggleStatus,
     },
     {
       label: 'Unlock',
       icon: UserCheck,
-      hidden: (row: UserProfile) => !canUpdate || row.status !== 'locked',
+      hidden: (row: UserListRow) => !canUpdate || row.status !== 'locked',
       onClick: handleToggleStatus,
     },
     {
       label: 'Roles & permissions',
       icon: ShieldCheck,
       hidden: !canAssignRole,
-      onClick: (row: UserProfile) =>
+      onClick: (row: UserListRow) =>
         navigate(`/apps/users/${row.id}/edit?tab=roles`),
     },
     {
@@ -200,7 +206,7 @@ export function UsersListPage() {
       destructive: true,
       separator: true,
       hidden: !canDelete,
-      onClick: (row: UserProfile) => setDeleteId(row.id),
+      onClick: (row: UserListRow) => setDeleteId(row.id),
     },
   ];
 

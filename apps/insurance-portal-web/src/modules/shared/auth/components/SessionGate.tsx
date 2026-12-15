@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { RotateCw, ShieldCheck, WifiOff } from 'lucide-react';
+import { RotateCw, WifiOff } from 'lucide-react';
 import { authorizationApi } from '@/modules/shared/auth/api/authorization';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
+import { TableSkeleton } from '@/components/shared/ContentStates';
+import { Skeleton } from '@/components/ui/skeleton';
 
 /**
  * Confirm the server-side session before mounting protected views.
  *
- * The first check (after login or a full reload) blocks with a full-screen loader.
+ * The first check (after login or a full reload) shows a shell skeleton.
  * Once confirmed, page changes re-check in the background: the layout stays mounted,
  * a thin progress bar shows at the top, and a failure shows a small retry banner.
  */
@@ -17,14 +19,17 @@ export function SessionGate() {
   const setAuthorizationContext = useAuthStore(
     (state) => state.setAuthorizationContext,
   );
-  const [confirmed, setConfirmed] = useState(false);
+  const sessionRevision = useAuthStore((state) => state.sessionRevision);
+  const [confirmedRevision, setConfirmedRevision] = useState<number | null>(
+    null,
+  );
   const [result, setResult] = useState<{ key: string; ok: boolean } | null>(
     null,
   );
   const [attempt, setAttempt] = useState(0);
   // A refreshed access token does not need a new check; only page changes and retries do.
   const hasToken = Boolean(accessToken);
-  const key = `${pathname}:${attempt}`;
+  const key = sessionRevision + ':' + `${pathname}:${attempt}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -33,25 +38,33 @@ export function SessionGate() {
     void authorizationApi
       .getContext()
       .then((context) => {
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          useAuthStore.getState().sessionRevision === sessionRevision
+        ) {
           setAuthorizationContext(context);
-          setConfirmed(true);
+          setConfirmedRevision(sessionRevision);
           setResult({ key, ok: true });
         }
       })
       .catch(() => {
-        if (!cancelled) setResult({ key, ok: false });
+        if (
+          !cancelled &&
+          useAuthStore.getState().sessionRevision === sessionRevision
+        ) {
+          setResult({ key, ok: false });
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [key, hasToken, setAuthorizationContext]);
+  }, [key, hasToken, sessionRevision, setAuthorizationContext]);
 
   const pending = !result || result.key !== key;
   const retry = () => setAttempt((value) => value + 1);
 
-  if (!confirmed) {
+  if (confirmedRevision !== sessionRevision) {
     if (pending) return <InitialLoadingScreen />;
     return <InitialErrorScreen onRetry={retry} />;
   }
@@ -67,25 +80,32 @@ export function SessionGate() {
 
 function InitialLoadingScreen() {
   return (
-    <GateScreen role="status">
-      <div className="relative mx-auto h-16 w-16">
-        <span
-          className="absolute inset-0 rounded-full border-4 border-blue-100"
-          aria-hidden="true"
-        />
-        <span
-          className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-blue-600 motion-reduce:animate-none"
-          aria-hidden="true"
-        />
-        <span className="absolute inset-0 flex items-center justify-center text-blue-600">
-          <ShieldCheck className="h-7 w-7" aria-hidden="true" />
-        </span>
+    <div className="flex h-dvh bg-canvas">
+      <div
+        className="hidden w-60 shrink-0 space-y-4 border-r border-slate-200 bg-white p-4 md:block"
+        aria-hidden="true"
+      >
+        <Skeleton className="mb-6 h-8 w-32" />
+        {Array.from({ length: 6 }, (_, index) => (
+          <Skeleton key={index} className="h-6 w-full" />
+        ))}
       </div>
-      <h1 className="mt-6 text-lg font-semibold text-slate-900">Loading…</h1>
-      <p className="mt-1.5 text-sm text-slate-500">
-        Getting everything ready for you.
-      </p>
-    </GateScreen>
+      <div className="min-w-0 flex-1">
+        <div
+          className="flex h-15 items-center border-b border-slate-200 bg-white px-4"
+          aria-hidden="true"
+        >
+          <Skeleton className="h-6 w-36" />
+        </div>
+        <main className="mx-auto max-w-[1680px] space-y-5 px-4 py-5 lg:px-6">
+          <p className="sr-only" role="status">
+            Loading…
+          </p>
+          <Skeleton className="h-6 w-48" />
+          <TableSkeleton />
+        </main>
+      </div>
+    </div>
   );
 }
 

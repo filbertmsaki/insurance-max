@@ -9,11 +9,15 @@ import type {
   UpdateCategoryDto,
 } from '@/types/product-engine';
 
-export function useAllActiveCategories(business_line?: InsuranceBusinessLine) {
+export function useAllActiveCategories(
+  business_line?: InsuranceBusinessLine,
+  enabled = true,
+) {
   return useQuery({
     queryKey: peKeys.categories.allActive(business_line),
     queryFn: () => categoriesApi.getAllActive(business_line),
     staleTime: 60_000,
+    enabled,
   });
 }
 

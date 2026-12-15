@@ -1,12 +1,19 @@
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Bell, Menu, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { IconButton } from '@/components/ui/icon-button';
-import { AccountSheet } from './AccountSheet';
-import { SearchOverlay } from './SearchOverlay';
 import { appBarStore, useAppBarState } from './appBarStore';
 import { UserAvatar, type AppBarUser } from './UserAvatar';
+
+const AccountSheet = lazy(() =>
+  import('./AccountSheet').then((module) => ({ default: module.AccountSheet })),
+);
+const SearchOverlay = lazy(() =>
+  import('./SearchOverlay').then((module) => ({
+    default: module.SearchOverlay,
+  })),
+);
 
 export const MOBILE_DRAWER_ID = 'mobile-navigation';
 
@@ -56,6 +63,8 @@ export function MobileAppBar({
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [accountOpened, setAccountOpened] = useState(false);
+  const [searchOpened, setSearchOpened] = useState(false);
 
   const variant = config?.variant ?? 'root';
   const inner = variant === 'inner';
@@ -107,7 +116,13 @@ export function MobileAppBar({
           {/* Page-specific icon buttons (e.g. a record's ⋯ menu). */}
           <span ref={actionsRef} className="flex items-center empty:hidden" />
           {showSearch ? (
-            <IconButton aria-label="Search" onClick={() => setSearchOpen(true)}>
+            <IconButton
+              aria-label="Search"
+              onClick={() => {
+                setSearchOpened(true);
+                setSearchOpen(true);
+              }}
+            >
               <Search className="h-5 w-5" aria-hidden />
             </IconButton>
           ) : null}
@@ -137,7 +152,10 @@ export function MobileAppBar({
               aria-label={`Account menu, ${user.name}`}
               aria-haspopup="menu"
               aria-expanded={accountOpen}
-              onClick={() => setAccountOpen(true)}
+              onClick={() => {
+                setAccountOpened(true);
+                setAccountOpen(true);
+              }}
               className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-transparent outline-none focus-visible:shadow-[var(--focus-ring)]"
             >
               <span className="flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-[120ms] group-hover:bg-[var(--color-primary-50)] group-active:bg-[var(--color-primary-50)]">
@@ -148,19 +166,21 @@ export function MobileAppBar({
         </div>
       </div>
 
-      {showSearch ? (
-        <SearchOverlay open={searchOpen} onOpenChange={setSearchOpen} />
-      ) : null}
-      {showAccount ? (
-        <AccountSheet
-          open={accountOpen}
-          onOpenChange={setAccountOpen}
-          user={user}
-          profilePath={profilePath}
-          settingsPath={settingsPath}
-          helpPath={helpPath}
-        />
-      ) : null}
+      <Suspense fallback={null}>
+        {showSearch && searchOpened ? (
+          <SearchOverlay open={searchOpen} onOpenChange={setSearchOpen} />
+        ) : null}
+        {showAccount && accountOpened ? (
+          <AccountSheet
+            open={accountOpen}
+            onOpenChange={setAccountOpen}
+            user={user}
+            profilePath={profilePath}
+            settingsPath={settingsPath}
+            helpPath={helpPath}
+          />
+        ) : null}
+      </Suspense>
     </header>
   );
 }

@@ -1,5 +1,5 @@
 import { financeHref } from '@/modules/tenant/finance/finance-navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { LogOut, User, KeyRound } from 'lucide-react';
@@ -44,10 +44,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   });
 
   const [query, setQuery] = useState('');
+  const [previousOpen, setPreviousOpen] = useState(open);
   const isLeafVisible = (leaf: NavLeaf) => canSeeNavLeaf(user, leaf);
-  useEffect(() => {
+  if (previousOpen !== open) {
+    setPreviousOpen(open);
     if (!open) setQuery('');
-  }, [open]);
+  }
 
   function getVisibleLeaves(group: NavGroup): NavLeaf[] {
     if (isNavGroupHidden(group, user)) return [];
@@ -90,18 +92,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     },
     [onOpenChange],
   );
-
-  // Register ⌘K / Ctrl+K globally
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        onOpenChange(!open);
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [open, onOpenChange]);
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>

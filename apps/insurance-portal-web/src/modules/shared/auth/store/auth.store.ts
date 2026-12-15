@@ -171,6 +171,7 @@ function mergeSessionUser(
 interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
+  sessionRevision: number;
   /** Decoded JWT claims - used for permission/role checks */
   user: AuthUser | null;
   /** Active company resolved by the backend during login/switch */
@@ -199,6 +200,7 @@ interface AuthState {
       | 'default_sale_point'
       | 'active_department'
     >,
+    refreshed?: boolean,
   ) => void;
   setTokens: (access: string, refresh: string) => void;
   setTokensWithProfile: (
@@ -218,6 +220,7 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       accessToken: null,
       refreshToken: null,
+      sessionRevision: 0,
       user: null,
       company: null,
       companies: [],
@@ -225,33 +228,54 @@ export const useAuthStore = create<AuthState>()(
       tempToken: readTwoFactorToken(),
       authorizationContext: null,
 
-      setAuthorizationContext: (authorizationContext) =>
+      setAuthorizationContext: (authorizationContext) => {
+        const { user, authorizationContext: previous } = get();
+        if (JSON.stringify(previous) === JSON.stringify(authorizationContext))
+          return;
         set({
           authorizationContext,
 
-          user: authorizationContext
-            ? {
-                ...get().user!,
+          user:
+            authorizationContext && user
+              ? {
+                  ...user,
 
-                scope: authorizationContext.scope,
-                roles: authorizationContext.roles,
-                permissions: authorizationContext.permissions,
+                  scope: authorizationContext.scope,
+                  roles: authorizationContext.roles,
+                  permissions: authorizationContext.permissions,
 
-                companyId: authorizationContext.companyId ?? undefined,
+                  companyId: authorizationContext.companyId ?? undefined,
 
-                companyMembershipId:
-                  authorizationContext.companyMembershipId ?? undefined,
+                  companyMembershipId:
+                    authorizationContext.companyMembershipId ?? undefined,
 
-                activeBranchId: authorizationContext.activeBranchId,
-                assignedBranchIds: authorizationContext.assignedBranchIds,
-              }
-            : get().user,
-        }),
+                  activeBranchId: authorizationContext.activeBranchId,
+                  assignedBranchIds: authorizationContext.assignedBranchIds,
+                }
+              : user,
+        });
+      },
 
-      setSession: (session) => {
+      setSession: (session, refreshed = false) => {
         const user = mergeSessionUser(session.access_token, session);
         writeTwoFactorToken(null);
+        const previous = get();
+        const sameSession =
+          refreshed &&
+          previous.user?.id === user?.id &&
+          previous.user?.scope === user?.scope &&
+          previous.user?.companyMembershipId === user?.companyMembershipId &&
+          previous.user?.companyId === user?.companyId &&
+          previous.user?.activeBranchId === user?.activeBranchId &&
+          previous.user?.activeDepartmentId === user?.activeDepartmentId;
         set({
+          sessionRevision: sameSession
+            ? previous.sessionRevision
+            : previous.sessionRevision + 1,
+          authorizationContext: sameSession
+            ? previous.authorizationContext
+            : null,
+          profile: previous.user?.id === user?.id ? previous.profile : null,
           accessToken: session.access_token,
           refreshToken: session.refresh_token,
           user,
@@ -305,6 +329,7 @@ export const useAuthStore = create<AuthState>()(
         set({
           accessToken: null,
           refreshToken: null,
+          sessionRevision: get().sessionRevision + 1,
           user: null,
           company: null,
           companies: [],

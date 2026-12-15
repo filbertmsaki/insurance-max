@@ -7,6 +7,18 @@ import type {
   QuotationPolicyDataScope,
 } from '@/types';
 
+export type UserListRow = Pick<
+  UserProfile,
+  | 'id'
+  | 'user_no'
+  | 'first_name'
+  | 'last_name'
+  | 'email'
+  | 'phone'
+  | 'status'
+  | 'created_at'
+>;
+
 export interface CreateUserDto {
   first_name: string;
   last_name: string;
@@ -134,6 +146,13 @@ export const usersApi = {
     apiClient
       .get<PaginatedResponse<UserProfile>>('/apps/users', { params, signal })
       .then((r) => r.data),
+
+  listUserRows: (params: Record<string, unknown>, signal?: AbortSignal) =>
+    apiClient
+      .get<
+        PaginatedResponse<UserListRow>
+      >('/apps/users', { params: { ...params, view: 'summary' }, signal })
+      .then((response) => response.data),
 
   /** GET /users/:id */
   getUserById: (id: string) =>

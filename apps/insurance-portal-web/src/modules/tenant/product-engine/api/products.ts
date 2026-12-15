@@ -8,6 +8,11 @@ import type {
   PEPage,
 } from '@/types/product-engine';
 
+export type ProductPickerOption = Pick<
+  InsuranceProduct,
+  'id' | 'product_name' | 'category_id'
+>;
+
 export const productsApi = {
   getList: (params?: ProductQueryParams, signal?: AbortSignal) =>
     apiClient
@@ -31,6 +36,13 @@ export const productsApi = {
 
   delete: (id: string) =>
     apiClient.delete(`/insurance-products/${id}`).then((r) => r.data),
+
+  getPicker: () =>
+    apiClient
+      .get<PEPage<ProductPickerOption>>('/insurance-products', {
+        params: { view: 'picker', limit: 100, is_active: true },
+      })
+      .then((response) => response.data.data),
 
   getAllActive: (params?: {
     category_id?: string;

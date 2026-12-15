@@ -9,7 +9,12 @@ vi.mock('@/modules/shared/auth/api/authorization', () => ({
   authorizationApi: { getContext: vi.fn() },
 }));
 
-const context = { scope: 'company', roles: [], permissions: [], assignedBranchIds: [] } as never;
+const context = {
+  scope: 'company',
+  roles: [],
+  permissions: [],
+  assignedBranchIds: [],
+} as never;
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -44,7 +49,11 @@ function renderGate() {
 it('keeps protected content hidden until the server confirms the session', async () => {
   useAuthStore.setState({ accessToken: 'token' });
   let resolve!: (value: never) => void;
-  vi.mocked(authorizationApi.getContext).mockReturnValue(new Promise((done) => { resolve = done; }));
+  vi.mocked(authorizationApi.getContext).mockReturnValue(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
   renderGate();
   expect(screen.getByText('Loading…')).toBeInTheDocument();
   expect(screen.queryByText('Private data')).not.toBeInTheDocument();
@@ -54,7 +63,9 @@ it('keeps protected content hidden until the server confirms the session', async
 
 it('keeps content hidden after a failed first check and allows retry', async () => {
   useAuthStore.setState({ accessToken: 'token' });
-  vi.mocked(authorizationApi.getContext).mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce(context);
+  vi.mocked(authorizationApi.getContext)
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockResolvedValueOnce(context);
   renderGate();
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(screen.queryByText('Private data')).not.toBeInTheDocument();
@@ -69,7 +80,11 @@ it('keeps the layout visible and re-checks in the background when changing pages
   expect(await screen.findByText('Private data')).toBeInTheDocument();
 
   let resolve!: (value: never) => void;
-  vi.mocked(authorizationApi.getContext).mockReturnValue(new Promise((done) => { resolve = done; }));
+  vi.mocked(authorizationApi.getContext).mockReturnValue(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
   fireEvent.click(screen.getByText('Go to second'));
 
   expect(screen.getByText('Sidebar')).toBeInTheDocument();
@@ -77,7 +92,9 @@ it('keeps the layout visible and re-checks in the background when changing pages
   expect(screen.getByRole('progressbar')).toBeInTheDocument();
   expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
 
-  await act(async () => { resolve(context); });
+  await act(async () => {
+    resolve(context);
+  });
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   expect(authorizationApi.getContext).toHaveBeenCalledTimes(2);
 });
@@ -92,7 +109,9 @@ it('shows a retry banner without hiding the page when a background check fails',
   expect(await screen.findByText('Private data')).toBeInTheDocument();
 
   fireEvent.click(screen.getByText('Go to second'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Connection problem');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Connection problem',
+  );
   expect(screen.getByText('Second page')).toBeInTheDocument();
 
   fireEvent.click(screen.getByText('Retry'));
@@ -107,8 +126,33 @@ it('does not re-check or show the loader when the access token is refreshed', as
   renderGate();
   expect(await screen.findByText('Private data')).toBeInTheDocument();
 
-  act(() => { useAuthStore.setState({ accessToken: 'refreshed-token' }); });
+  act(() => {
+    useAuthStore.setState({ accessToken: 'refreshed-token' });
+  });
   expect(screen.getByText('Private data')).toBeInTheDocument();
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   expect(authorizationApi.getContext).toHaveBeenCalledTimes(1);
+});
+
+it('requires confirmation again when the company or organization session switches', async () => {
+  useAuthStore.setState({ accessToken: 'first-company' });
+  vi.mocked(authorizationApi.getContext).mockResolvedValueOnce(context);
+  renderGate();
+  expect(await screen.findByText('Private data')).toBeInTheDocument();
+
+  let confirm!: (value: never) => void;
+  vi.mocked(authorizationApi.getContext).mockReturnValueOnce(
+    new Promise((resolve) => {
+      confirm = resolve;
+    }),
+  );
+  act(() => {
+    useAuthStore.setState((state) => ({
+      accessToken: 'second-company',
+      sessionRevision: state.sessionRevision + 1,
+    }));
+  });
+  expect(screen.queryByText('Private data')).not.toBeInTheDocument();
+  await act(async () => confirm(context));
+  expect(await screen.findByText('Private data')).toBeInTheDocument();
 });

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   LogOut,
   User,
@@ -26,6 +26,7 @@ import { OrganizationSwitcher } from './OrganizationSwitcher';
 import { authApi } from '@/modules/shared/auth/api/auth';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { engagementApi } from '@/modules/tenant/engagement/api';
+import { useNotificationSummary } from '@/modules/tenant/engagement/useNotificationSummary';
 import {
   formatDateTime,
   safeInternalLink,
@@ -57,35 +58,13 @@ export function Header({
   mobileTitle,
 }: HeaderProps) {
   const navigate = useNavigate();
-  const {
-    user,
-    profile,
-    refreshToken,
-    logout,
-    hasPermission,
-    authorizationContext,
-  } = useAuthStore();
+  const user = useAuthStore((state) => state.user);
+  const profile = useAuthStore((state) => state.profile);
+  const refreshToken = useAuthStore((state) => state.refreshToken);
+  const logout = useAuthStore((state) => state.logout);
   const queryClient = useQueryClient();
-  const isCompanyScoped = user?.scope === 'company';
-  const canReadNotifications =
-    isCompanyScoped && hasPermission('notifications:read');
-
-  const notificationsSummaryQuery = useQuery({
-    queryKey: [
-      'engagement',
-      'notifications',
-      'summary',
-      user?.id,
-      user?.companyId,
-      authorizationContext?.companyId,
-      authorizationContext?.companyMembershipId,
-      authorizationContext?.sessionId,
-      authorizationContext?.authorizationVersion,
-    ],
-    queryFn: engagementApi.getNotificationUnreadSummary,
-    staleTime: 30_000,
-    enabled: canReadNotifications,
-  });
+  const { query: notificationsSummaryQuery, canRead: canReadNotifications } =
+    useNotificationSummary();
 
   const markNotificationReadMutation = useMutation({
     mutationFn: (id: string) => engagementApi.markNotificationRead(id),

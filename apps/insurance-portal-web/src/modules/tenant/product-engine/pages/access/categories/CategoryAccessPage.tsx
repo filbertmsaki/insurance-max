@@ -176,14 +176,14 @@ function GrantDialog({
   onOpenChange,
   onGrant,
   loading,
-  categories,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onGrant: (values: GrantFormValues) => void;
   loading: boolean;
-  categories: { id: string; name: string }[];
 }) {
+  const { data: categories = [], isLoading: lookupLoading } =
+    useAllActiveCategories(undefined, open);
   const form = useForm<GrantFormValues>({
     resolver: zodResolver(grantSchema),
     defaultValues: {
@@ -218,7 +218,13 @@ function GrantDialog({
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select category" />
+                        <SelectValue
+                          placeholder={
+                            lookupLoading
+                              ? 'Loading categories…'
+                              : 'Select category'
+                          }
+                        />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -303,13 +309,7 @@ function GrantDialog({
   );
 }
 
-function BranchTab({
-  canManage,
-  categories,
-}: {
-  canManage: boolean;
-  categories: { id: string; name: string }[];
-}) {
+function BranchTab({ canManage }: { canManage: boolean }) {
   const { data: branches = [] } = useQuery({
     queryKey: ['branches-list'],
     queryFn: branchesApi.getAllBranches,
@@ -366,7 +366,6 @@ function BranchTab({
       <GrantDialog
         open={grantOpen}
         onOpenChange={setGrantOpen}
-        categories={categories}
         loading={grantMutation.isPending}
         onGrant={(v) =>
           grantMutation.mutate(
@@ -396,13 +395,7 @@ function BranchTab({
   );
 }
 
-function DepartmentTab({
-  canManage,
-  categories,
-}: {
-  canManage: boolean;
-  categories: { id: string; name: string }[];
-}) {
+function DepartmentTab({ canManage }: { canManage: boolean }) {
   const { data: departments = [] } = useDepartments();
   const [selectedId, setSelectedId] = useState('');
   const [grantOpen, setGrantOpen] = useState(false);
@@ -455,7 +448,6 @@ function DepartmentTab({
       <GrantDialog
         open={grantOpen}
         onOpenChange={setGrantOpen}
-        categories={categories}
         loading={grantMutation.isPending}
         onGrant={(v) =>
           grantMutation.mutate(
@@ -485,13 +477,7 @@ function DepartmentTab({
   );
 }
 
-function UserTab({
-  canManage,
-  categories,
-}: {
-  canManage: boolean;
-  categories: { id: string; name: string }[];
-}) {
+function UserTab({ canManage }: { canManage: boolean }) {
   const [companyUserId, setCompanyUserId] = useState('');
   const [grantOpen, setGrantOpen] = useState(false);
   const [revokeItem, setRevokeItem] = useState<AccessRecord | null>(null);
@@ -546,7 +532,6 @@ function UserTab({
       <GrantDialog
         open={grantOpen}
         onOpenChange={setGrantOpen}
-        categories={categories}
         loading={grantMutation.isPending}
         onGrant={(v) =>
           grantMutation.mutate(
@@ -576,12 +561,9 @@ function UserTab({
   );
 }
 
-function ResolvePanel({
-  categories,
-}: {
-  categories: { id: string; name: string }[];
-}) {
+function ResolvePanel() {
   const [open, setOpen] = useState(false);
+  const { data: categories = [] } = useAllActiveCategories(undefined, open);
   const [result, setResult] = useState<unknown>(null);
   const [form, setForm] = useState({
     company_user_id: '',
@@ -696,7 +678,6 @@ function ResolvePanel({
 export function CategoryAccessPage() {
   const { hasPermission } = useAuthStore();
   const canManage = hasPermission('category-access:manage');
-  const { data: categories = [] } = useAllActiveCategories();
 
   return (
     <div className="space-y-5">
@@ -709,17 +690,17 @@ export function CategoryAccessPage() {
           <TabsTrigger value="user">Users</TabsTrigger>
         </TabsList>
         <TabsContent value="branch" className="mt-4">
-          <BranchTab canManage={canManage} categories={categories} />
+          <BranchTab canManage={canManage} />
         </TabsContent>
         <TabsContent value="department" className="mt-4">
-          <DepartmentTab canManage={canManage} categories={categories} />
+          <DepartmentTab canManage={canManage} />
         </TabsContent>
         <TabsContent value="user" className="mt-4">
-          <UserTab canManage={canManage} categories={categories} />
+          <UserTab canManage={canManage} />
         </TabsContent>
       </Tabs>
 
-      <ResolvePanel categories={categories} />
+      <ResolvePanel />
     </div>
   );
 }

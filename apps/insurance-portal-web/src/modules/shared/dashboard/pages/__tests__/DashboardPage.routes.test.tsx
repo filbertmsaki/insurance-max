@@ -382,6 +382,7 @@ describe('DashboardPage route tabs', () => {
 
     expect(await screen.findByText('Total quotations')).toBeInTheDocument();
     expect(screen.getByText('Conversion rate')).toBeInTheDocument();
+    expect(dashboardMocks.getOverview).not.toHaveBeenCalled();
     expect(screen.getByTestId('location-display')).toHaveTextContent(
       '/apps/dashboard/sales',
     );

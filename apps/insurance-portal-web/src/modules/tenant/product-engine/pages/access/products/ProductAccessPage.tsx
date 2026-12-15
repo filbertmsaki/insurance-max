@@ -49,7 +49,6 @@ import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { productAccessApi } from '@/modules/tenant/product-engine/api/product-access';
 import {
   useAllActiveCategories,
-  useAllActiveProducts,
   useProductAccessByBranch,
   useProductAccessByDepartment,
   useProductAccessByUser,
@@ -63,6 +62,8 @@ import {
 } from '@/modules/tenant/product-engine/hooks';
 import { branchesApi } from '@/modules/tenant/branches/api/branches';
 import { useQuery } from '@tanstack/react-query';
+import { productsApi } from '@/modules/tenant/product-engine/api/products';
+import { peKeys } from '@/modules/tenant/product-engine/hooks/query-keys';
 import type { AccessRecord, AccessStatus } from '@/types/product-engine';
 
 // ─── Schema ──────────────────────────────────────────────────────────────────
@@ -172,20 +173,42 @@ function AccessTable({
   );
 }
 
+function useProductPicker(enabled: boolean) {
+  const user = useAuthStore((state) => state.user);
+  const version = useAuthStore(
+    (state) => state.authorizationContext?.authorizationVersion,
+  );
+  return useQuery({
+    queryKey: [
+      ...peKeys.products.all(),
+      'access-picker',
+      user?.id,
+      user?.companyId,
+      user?.companyMembershipId,
+      user?.activeBranchId,
+      user?.activeDepartmentId,
+      version,
+    ],
+    queryFn: productsApi.getPicker,
+    staleTime: 60_000,
+    enabled,
+  });
+}
+
 function GrantDialog({
   open,
   onOpenChange,
   onGrant,
   loading,
-  products,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onGrant: (values: GrantFormValues) => void;
   loading: boolean;
-  products: { id: string; product_name: string; category_id: string }[];
 }) {
-  const { data: categories = [] } = useAllActiveCategories();
+  const { data: categories = [] } = useAllActiveCategories(undefined, open);
+  const { data: products = [], isLoading: lookupLoading } =
+    useProductPicker(open);
   const [catFilter, setCatFilter] = useState('');
 
   const form = useForm<GrantFormValues>({
@@ -245,7 +268,13 @@ function GrantDialog({
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select product" />
+                        <SelectValue
+                          placeholder={
+                            lookupLoading
+                              ? 'Loading products…'
+                              : 'Select product'
+                          }
+                        />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -330,13 +359,7 @@ function GrantDialog({
   );
 }
 
-function BranchTab({
-  canManage,
-  products,
-}: {
-  canManage: boolean;
-  products: { id: string; product_name: string; category_id: string }[];
-}) {
+function BranchTab({ canManage }: { canManage: boolean }) {
   const { data: branches = [] } = useQuery({
     queryKey: ['branches-list'],
     queryFn: branchesApi.getAllBranches,
@@ -390,7 +413,6 @@ function BranchTab({
       <GrantDialog
         open={grantOpen}
         onOpenChange={setGrantOpen}
-        products={products}
         loading={grantMutation.isPending}
         onGrant={(v) =>
           grantMutation.mutate(
@@ -420,13 +442,7 @@ function BranchTab({
   );
 }
 
-function DepartmentTab({
-  canManage,
-  products,
-}: {
-  canManage: boolean;
-  products: { id: string; product_name: string; category_id: string }[];
-}) {
+function DepartmentTab({ canManage }: { canManage: boolean }) {
   const { data: departments = [] } = useDepartments();
   const [selectedId, setSelectedId] = useState('');
   const [grantOpen, setGrantOpen] = useState(false);
@@ -476,7 +492,6 @@ function DepartmentTab({
       <GrantDialog
         open={grantOpen}
         onOpenChange={setGrantOpen}
-        products={products}
         loading={grantMutation.isPending}
         onGrant={(v) =>
           grantMutation.mutate(
@@ -506,13 +521,7 @@ function DepartmentTab({
   );
 }
 
-function UserTab({
-  canManage,
-  products,
-}: {
-  canManage: boolean;
-  products: { id: string; product_name: string; category_id: string }[];
-}) {
+function UserTab({ canManage }: { canManage: boolean }) {
   const [companyUserId, setCompanyUserId] = useState('');
   const [inputValue, setInputValue] = useState('');
   const [grantOpen, setGrantOpen] = useState(false);
@@ -564,7 +573,6 @@ function UserTab({
       <GrantDialog
         open={grantOpen}
         onOpenChange={setGrantOpen}
-        products={products}
         loading={grantMutation.isPending}
         onGrant={(v) =>
           grantMutation.mutate(
@@ -594,12 +602,9 @@ function UserTab({
   );
 }
 
-function ResolvePanel({
-  products,
-}: {
-  products: { id: string; product_name: string }[];
-}) {
+function ResolvePanel() {
   const [open, setOpen] = useState(false);
+  const { data: products = [] } = useProductPicker(open);
   const [result, setResult] = useState<unknown>(null);
   const [form, setForm] = useState({
     company_user_id: '',
@@ -714,7 +719,6 @@ function ResolvePanel({
 export function ProductAccessPage() {
   const { hasPermission } = useAuthStore();
   const canManage = hasPermission('product-access:manage');
-  const { data: products = [] } = useAllActiveProducts();
 
   return (
     <div className="space-y-5">
@@ -727,17 +731,17 @@ export function ProductAccessPage() {
           <TabsTrigger value="user">Users</TabsTrigger>
         </TabsList>
         <TabsContent value="branch" className="mt-4">
-          <BranchTab canManage={canManage} products={products} />
+          <BranchTab canManage={canManage} />
         </TabsContent>
         <TabsContent value="department" className="mt-4">
-          <DepartmentTab canManage={canManage} products={products} />
+          <DepartmentTab canManage={canManage} />
         </TabsContent>
         <TabsContent value="user" className="mt-4">
-          <UserTab canManage={canManage} products={products} />
+          <UserTab canManage={canManage} />
         </TabsContent>
       </Tabs>
 
-      <ResolvePanel products={products} />
+      <ResolvePanel />
     </div>
   );
 }

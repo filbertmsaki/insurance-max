@@ -1,41 +1,54 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  lazy,
+  Suspense,
+} from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
-import { CommandPalette } from './CommandPalette';
+import { TableSkeleton } from '@/components/shared/ContentStates';
 import { PageFooterProvider } from './PageFooterSlot';
 import { MOBILE_DRAWER_ID, MobileAppBar } from './app-bar/MobileAppBar';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
-import { engagementApi } from '@/modules/tenant/engagement/api';
+import { useNotificationSummary } from '@/modules/tenant/engagement/useNotificationSummary';
 import { BreadcrumbContext, titleFor, useBreadcrumbTrail } from './breadcrumbs';
 import * as Dialog from '@radix-ui/react-dialog';
+
+const CommandPalette = lazy(() =>
+  import('./CommandPalette').then((module) => ({
+    default: module.CommandPalette,
+  })),
+);
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [commandOpened, setCommandOpened] = useState(false);
+  useEffect(() => {
+    const openWithShortcut = (event: KeyboardEvent) => {
+      if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        setCommandOpened(true);
+        setCommandOpen((open) => !open);
+      }
+    };
+    document.addEventListener('keydown', openWithShortcut);
+    return () => document.removeEventListener('keydown', openWithShortcut);
+  }, []);
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const trail = useBreadcrumbTrail();
   const crumbs = trail.map((crumb) => crumb.label);
   const [scrolled, setScrolled] = useState(false);
-  const { user, profile, hasPermission } = useAuthStore();
-  const canReadNotifications =
-    user?.scope === 'company' && hasPermission('notifications:read');
-  const unread = useQuery({
-    queryKey: [
-      'engagement',
-      'notifications',
-      'summary',
-      user?.id,
-      user?.companyId,
-    ],
-    queryFn: engagementApi.getNotificationUnreadSummary,
-    staleTime: 30_000,
-    enabled: canReadNotifications,
-  });
+  const user = useAuthStore((state) => state.user);
+  const profile = useAuthStore((state) => state.profile);
+  const { query: unread, canRead: canReadNotifications } =
+    useNotificationSummary();
   const appBarUser = {
     name:
       profile?.first_name && profile?.last_name
@@ -145,7 +158,10 @@ export function AppShell() {
               <div className="max-md:hidden">
                 <Header
                   onToggleSidebar={toggleSidebar}
-                  onOpenCommand={() => setCommandOpen(true)}
+                  onOpenCommand={() => {
+                    setCommandOpened(true);
+                    setCommandOpen(true);
+                  }}
                 />
               </div>
               <MobileAppBar
@@ -170,7 +186,9 @@ export function AppShell() {
               >
                 <div className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-5 lg:px-6">
                   <BreadcrumbContext.Provider value={trail}>
-                    <Outlet />
+                    <Suspense fallback={<TableSkeleton />}>
+                      <Outlet />
+                    </Suspense>
                   </BreadcrumbContext.Provider>
                 </div>
               </main>
@@ -184,7 +202,11 @@ export function AppShell() {
           </div>
         )}
       </PageFooterProvider>
-      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      {commandOpened && (
+        <Suspense fallback={null}>
+          <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+        </Suspense>
+      )}
     </TooltipProvider>
   );
 }

@@ -8,6 +8,8 @@ const AUTHORIZATION_CONTEXT_MIN_GAP_MS = 30 * 1000;
 
 export function AuthBootstrap() {
   const accessToken = useAuthStore((state) => state.accessToken);
+  const hasToken = Boolean(accessToken);
+  const sessionRevision = useAuthStore((state) => state.sessionRevision);
   const profile = useAuthStore((state) => state.profile);
   const setProfile = useAuthStore((state) => state.setProfile);
   const setAuthorizationContext = useAuthStore(
@@ -30,7 +32,7 @@ export function AuthBootstrap() {
       return undefined;
     }
 
-    if (!accessToken) {
+    if (!hasToken) {
       setProfile(null);
       setAuthorizationContext(null);
       return undefined;
@@ -43,7 +45,10 @@ export function AuthBootstrap() {
     void usersApi
       .getMe()
       .then((profile) => {
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          useAuthStore.getState().sessionRevision === sessionRevision
+        ) {
           setProfile(profile);
         }
       })
@@ -54,7 +59,14 @@ export function AuthBootstrap() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, hydrated, profile, setProfile, setAuthorizationContext]);
+  }, [
+    hasToken,
+    sessionRevision,
+    hydrated,
+    profile,
+    setProfile,
+    setAuthorizationContext,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,7 +85,10 @@ export function AuthBootstrap() {
       void authorizationApi
         .getContext()
         .then((context) => {
-          if (!cancelled) {
+          if (
+            !cancelled &&
+            useAuthStore.getState().sessionRevision === sessionRevision
+          ) {
             setAuthorizationContext(context);
           }
         })
@@ -115,7 +130,7 @@ export function AuthBootstrap() {
       window.removeEventListener('focus', refreshOnReturn);
       document.removeEventListener('visibilitychange', refreshOnReturn);
     };
-  }, [accessToken, hydrated, setAuthorizationContext]);
+  }, [accessToken, sessionRevision, hydrated, setAuthorizationContext]);
 
   return null;
 }

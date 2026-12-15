@@ -1936,7 +1936,11 @@ export function DashboardPage() {
   const numberFormatSettings = useActiveNumberFormatSettings();
   const navigate = useNavigate();
   const { tab: routeTabParam } = useParams<{ tab?: string }>();
-  const { user, authorizationContext, hasPermission } = useAuthStore();
+  const user = useAuthStore((state) => state.user);
+  const authorizationContext = useAuthStore(
+    (state) => state.authorizationContext,
+  );
+  const hasPermission = useAuthStore((state) => state.hasPermission);
   const isPlatformAccount = user?.scope === 'platform';
   const isNormalCompanyUser = isStandardCompanyUser(user);
   const canViewExecutive =
@@ -1992,20 +1996,13 @@ export function DashboardPage() {
     queryFn: dashboardApi.getCapabilities,
     enabled: user?.scope === 'company',
   });
-  const overviewQuery = useQuery({
-    queryKey: ['tenant-dashboard', 'overview', dashboardIdentity, filters],
-    queryFn: () => dashboardApi.getOverview(filters),
-    enabled:
-      !isPlatformAccount && capabilitiesQuery.data?.sections.overview === true,
-  });
   const executiveQuery = useQuery({
     queryKey: ['tenant-dashboard', 'executive', dashboardIdentity, filters],
     queryFn: () => analyticsApi.getExecutiveDashboard(filters),
     enabled: !isPlatformAccount && Boolean(canViewExecutive),
   });
 
-  const capabilities =
-    capabilitiesQuery.data ?? overviewQuery.data?.capabilities ?? undefined;
+  const capabilities = capabilitiesQuery.data;
   const availableTabs = useMemo(
     () => buildTabList(capabilities),
     [capabilities],
@@ -2032,6 +2029,15 @@ export function DashboardPage() {
 
     return availableTabs[0]?.id ?? 'overview';
   }, [availableTabs, routeTabParam, capabilities]);
+
+  const overviewQuery = useQuery({
+    queryKey: ['tenant-dashboard', 'overview', dashboardIdentity, filters],
+    queryFn: () => dashboardApi.getOverview(filters),
+    enabled:
+      !isPlatformAccount &&
+      resolvedActiveTab === 'overview' &&
+      capabilities?.sections.overview === true,
+  });
 
   const sectionQuery = useQuery({
     queryKey: [
@@ -2079,7 +2085,7 @@ export function DashboardPage() {
     executiveQuery.isFetching;
   const refreshDashboard = () => {
     void capabilitiesQuery.refetch();
-    if (capabilities?.sections.overview) {
+    if (resolvedActiveTab === 'overview' && capabilities?.sections.overview) {
       void overviewQuery.refetch();
     }
     if (

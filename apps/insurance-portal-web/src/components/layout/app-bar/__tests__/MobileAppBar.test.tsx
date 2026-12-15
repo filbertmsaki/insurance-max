@@ -84,7 +84,7 @@ describe('MobileAppBar', () => {
     }
   });
 
-  it('puts the avatar on a transparent button that opens the account menu', () => {
+  it('puts the avatar on a transparent button that opens the account menu', async () => {
     renderBar();
     const account = screen.getByRole('button', {
       name: 'Account menu, Neema Kato',
@@ -96,7 +96,11 @@ describe('MobileAppBar', () => {
 
     fireEvent.click(account);
     expect(account).toHaveAttribute('aria-expanded', 'true');
-    const sheet = screen.getByRole('dialog', { name: 'Account menu' });
+    const sheet = await screen.findByRole(
+      'dialog',
+      { name: 'Account menu' },
+      { timeout: 10_000 },
+    );
     expect(within(sheet).getByText('Neema Kato')).toBeInTheDocument();
     expect(within(sheet).getByText('Company user')).toBeInTheDocument();
     for (const label of ['Profile', 'Settings', 'Sign out']) {
@@ -113,10 +117,14 @@ describe('MobileAppBar', () => {
     ).toHaveTextContent('99+');
   });
 
-  it('opens full-screen search with a Cancel button', () => {
+  it('opens full-screen search with a Cancel button', async () => {
     renderBar();
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    const overlay = screen.getByRole('dialog', { name: 'Search' });
+    const overlay = await screen.findByRole(
+      'dialog',
+      { name: 'Search' },
+      { timeout: 10_000 },
+    );
     expect(
       within(overlay).getByRole('searchbox', { name: 'Search' }),
     ).toBeInTheDocument();

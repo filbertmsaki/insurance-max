@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { ColumnVisibilityMenu } from '@/components/shared/ColumnVisibilityMenu';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,6 @@ import {
 } from './DataTableFilters';
 import { DataTableRefresh } from './DataTableRefresh';
 import { DataTableSearch } from './DataTableSearch';
-import { useDebouncedValue } from './hooks/useDebouncedValue';
 import type {
   Column,
   DataTableExport as ExportOptions,
@@ -52,28 +51,8 @@ export function DataTableToolbar<T>({
   isRefreshing?: boolean;
   exportOptions?: ExportOptions;
 }) {
-  const [draftSearch, setDraftSearch] = useState(search ?? '');
-  const debouncedSearch = useDebouncedValue(draftSearch, searchDebounceMs);
-  const [syncedSearch, setSyncedSearch] = useState(search ?? '');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterPanelId = useId();
-
-  // Adopt external changes (clear filters, back navigation) into the input.
-  if ((search ?? '') !== syncedSearch) {
-    setSyncedSearch(search ?? '');
-    if (debouncedSearch === syncedSearch) setDraftSearch(search ?? '');
-  }
-
-  useEffect(() => {
-    // Only commit once the debounce has settled on the latest draft.
-    if (
-      onSearchChange &&
-      debouncedSearch === draftSearch &&
-      debouncedSearch !== (search ?? '')
-    ) {
-      onSearchChange(debouncedSearch);
-    }
-  }, [debouncedSearch, draftSearch, onSearchChange, search]);
 
   const hasToolbar =
     Boolean(onSearchChange) ||
@@ -100,8 +79,9 @@ export function DataTableToolbar<T>({
               {onSearchChange && (
                 <div className="min-w-0 flex-1">
                   <DataTableSearch
-                    value={draftSearch}
-                    onChange={setDraftSearch}
+                    value={search ?? ''}
+                    onChange={onSearchChange}
+                    debounceMs={searchDebounceMs}
                     placeholder={searchPlaceholder}
                   />
                 </div>

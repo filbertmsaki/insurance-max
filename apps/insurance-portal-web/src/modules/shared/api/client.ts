@@ -228,7 +228,7 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
     );
   }
 
-  useAuthStore.getState().setSession(session);
+  useAuthStore.getState().setSession(session, true);
 
   return session.access_token;
 }
