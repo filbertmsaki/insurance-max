@@ -1,7 +1,6 @@
 import { BankSettlementReceipt } from '../journals/BankSettlementReceipt';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -88,46 +87,39 @@ export function FinanceCommissionPaymentDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/finance/commission-payments')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={payment.payment_no}
-          description="Finance commission payment detail"
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {payment.status === 'DRAFT' ? (
-          <Button
-            onClick={() => approveMutation.mutate()}
-            disabled={approveMutation.isPending}
-          >
-            Approve Payment
-          </Button>
-        ) : null}
-        {payment.status === 'APPROVED' ? (
-          <BankSettlementReceipt
-            kind="commission-payments"
-            id={payment.id}
-            refresh={refresh}
-          />
-        ) : null}
-        {!['REVERSED', 'CANCELLED'].includes(payment.status) ? (
-          <Button
-            variant="outline"
-            onClick={() => reverseMutation.mutate()}
-            disabled={reverseMutation.isPending}
-          >
-            Reverse Payment
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        back={'/apps/finance/commission-payments'}
+        title={payment.payment_no}
+        description="Finance commission payment detail"
+        action={
+          <>
+            {payment.status === 'DRAFT' ? (
+              <Button
+                onClick={() => approveMutation.mutate()}
+                disabled={approveMutation.isPending}
+              >
+                Approve Payment
+              </Button>
+            ) : null}
+            {payment.status === 'APPROVED' ? (
+              <BankSettlementReceipt
+                kind="commission-payments"
+                id={payment.id}
+                refresh={refresh}
+              />
+            ) : null}
+            {!['REVERSED', 'CANCELLED'].includes(payment.status) ? (
+              <Button
+                variant="outline"
+                onClick={() => reverseMutation.mutate()}
+                disabled={reverseMutation.isPending}
+              >
+                Reverse Payment
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <Card>
         <CardHeader className="pb-2">

@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -5,6 +6,7 @@ import {
   User,
   KeyRound,
   Menu,
+  ArrowLeft,
   Bell,
   Search,
   ChevronDown,
@@ -22,6 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { CompanySwitcher } from './CompanySwitcher';
+import { appBarStore } from './app-bar/appBarStore';
 import { OrganizationSwitcher } from './OrganizationSwitcher';
 import { authApi } from '@/modules/shared/auth/api/auth';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
@@ -47,6 +50,10 @@ interface HeaderProps {
    * the menu button and the page's title strip is expected to be hidden.
    */
   mobileTitle?: string;
+  /** Phone-only back action, shown before the menu button. */
+  onMobileBack?: () => void;
+  /** Phones: the back action replaces the menu button (sub-pages). */
+  hideMobileMenu?: boolean;
 }
 
 export function Header({
@@ -56,8 +63,16 @@ export function Header({
   notificationsPath = '/apps/notifications',
   hideSwitchers = false,
   mobileTitle,
+  onMobileBack,
+  hideMobileMenu = false,
 }: HeaderProps) {
   const navigate = useNavigate();
+  // With a phone title this header is the phone app bar: pages put their
+  // extra icon buttons (e.g. the page info button) here.
+  const actionsRef = useCallback(
+    (element: HTMLSpanElement | null) => appBarStore.setActionsTarget(element),
+    [],
+  );
   const user = useAuthStore((state) => state.user);
   const profile = useAuthStore((state) => state.profile);
   const refreshToken = useAuthStore((state) => state.refreshToken);
@@ -105,11 +120,24 @@ export function Header({
     <header className="sticky top-0 z-20 flex h-15 shrink-0 items-center justify-between border-b border-slate-200 bg-white pl-3 sm:pl-4">
       {/* ── Left: sidebar toggle + search ── */}
       <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+        {onMobileBack && (
+          <button
+            type="button"
+            onClick={onMobileBack}
+            aria-label="Back"
+            className="flex size-11 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 md:hidden"
+          >
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onToggleSidebar}
           aria-label="Toggle menu"
-          className="flex size-11 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 md:size-9"
+          className={cn(
+            'flex size-11 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 md:size-9',
+            onMobileBack && hideMobileMenu && 'max-md:hidden',
+          )}
         >
           <Menu className="size-5" aria-hidden="true" />
         </button>
@@ -138,6 +166,12 @@ export function Header({
 
       {/* ── Right: switchers + actions + user ── */}
       <div className="flex h-full shrink-0 items-center gap-1 sm:gap-1.5">
+        {mobileTitle && (
+          <span
+            ref={actionsRef}
+            className="flex items-center empty:hidden md:hidden"
+          />
+        )}
         {onOpenCommand && (
           <button
             type="button"

@@ -7,6 +7,8 @@ import { useSyncExternalStore } from 'react';
 export interface AppBarPageConfig {
   /** root = menu button; inner = back arrow (task flows, detail pages). */
   variant: 'root' | 'inner';
+  /** Root pages: also show a back arrow before the menu button. */
+  showBack?: boolean;
   title?: string;
   /** Inner pages: small uppercase label above the title, e.g. "STEP 1 OF 3". */
   subtitle?: string;
@@ -42,6 +44,7 @@ function sameConfig(a: AppBarPageConfig | null, b: AppBarPageConfig | null) {
   if (!a || !b) return false;
   return (
     a.variant === b.variant &&
+    a.showBack === b.showBack &&
     a.title === b.title &&
     a.subtitle === b.subtitle &&
     a.showSearch === b.showSearch &&

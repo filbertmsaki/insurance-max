@@ -1,5 +1,4 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -47,21 +46,11 @@ export function MotorVehicleEditPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() =>
-            navigate(`/apps/underwrite/motor/vehicles/${vehicle.id}`)
-          }
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title="Edit Motor Vehicle"
-          description={vehicle.registration_no ?? vehicle.id}
-        />
-      </div>
+      <PageHeader
+        back={`/apps/underwrite/motor/vehicles/${vehicle.id}`}
+        title="Edit Motor Vehicle"
+        meta={vehicle.registration_no ?? vehicle.id}
+      />
 
       <MotorVehicleForm
         customerOptions={customerOptions}

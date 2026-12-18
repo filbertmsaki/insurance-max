@@ -160,6 +160,27 @@ describe('MobileAppBar', () => {
     expect(onBack).toHaveBeenCalled();
   });
 
+  it('shows a back arrow beside the menu on top-level pages', () => {
+    const onBack = vi.fn();
+    renderBar({
+      page: <AppBarConfig showBack title="Quotations" onBack={onBack} />,
+    });
+    const bar = screen.getByRole('banner');
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual([
+      'Back',
+      'Open menu',
+      'Search',
+      'Notifications, 3 unread',
+      'Account menu, Neema Kato',
+    ]);
+    fireEvent.click(within(bar).getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalled();
+  });
+
   it('shows page actions in the bar', () => {
     renderBar({
       page: (

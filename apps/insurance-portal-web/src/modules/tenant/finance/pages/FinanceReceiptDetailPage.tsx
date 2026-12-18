@@ -1,7 +1,6 @@
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -76,62 +75,55 @@ export function FinanceReceiptDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/finance/receipts')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={receipt.receipt_no}
-          description="Finance receipt detail"
-        />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <PdfDocumentActions
-          base={`/tenant/finance/receipts/${receipt.id}/document`}
-          number={receipt.receipt_no}
-          noun="receipt"
-          filePrefix="Receipt"
-        />
-        {canReverse &&
-        ['POSTED', 'PARTIALLY_ALLOCATED', 'FULLY_ALLOCATED'].includes(
-          receipt.status,
-        ) ? (
-          <Button
-            variant="outline"
-            onClick={() => reverseMutation.mutate()}
-            disabled={reverseMutation.isPending}
-          >
-            Reverse Receipt
-          </Button>
-        ) : null}
-        {readPayment && receipt.payment_transaction_id ? (
-          <Button
-            variant="outline"
-            onClick={() =>
-              navigate(
-                `/apps/finance/payments/${receipt.payment_transaction_id}`,
-              )
-            }
-          >
-            Open Payment Transaction
-          </Button>
-        ) : null}
-        {readInvoice && receipt.invoice_id ? (
-          <Button
-            variant="outline"
-            onClick={() =>
-              navigate(`/apps/finance/invoices/${receipt.invoice_id}`)
-            }
-          >
-            Open Invoice
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        back={'/apps/finance/receipts'}
+        title={receipt.receipt_no}
+        description="Finance receipt detail"
+        action={
+          <>
+            <PdfDocumentActions
+              base={`/tenant/finance/receipts/${receipt.id}/document`}
+              number={receipt.receipt_no}
+              noun="receipt"
+              filePrefix="Receipt"
+            />
+            {canReverse &&
+            ['POSTED', 'PARTIALLY_ALLOCATED', 'FULLY_ALLOCATED'].includes(
+              receipt.status,
+            ) ? (
+              <Button
+                variant="outline"
+                onClick={() => reverseMutation.mutate()}
+                disabled={reverseMutation.isPending}
+              >
+                Reverse Receipt
+              </Button>
+            ) : null}
+            {readPayment && receipt.payment_transaction_id ? (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  navigate(
+                    `/apps/finance/payments/${receipt.payment_transaction_id}`,
+                  )
+                }
+              >
+                Open Payment Transaction
+              </Button>
+            ) : null}
+            {readInvoice && receipt.invoice_id ? (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  navigate(`/apps/finance/invoices/${receipt.invoice_id}`)
+                }
+              >
+                Open Invoice
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <Card>
         <CardHeader className="pb-2">

@@ -2,7 +2,7 @@ import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -324,30 +324,23 @@ export function IntermediaryQuotationFormPage() {
         onConfirm={() => deleteMutation.mutate()}
       />
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Button asChild variant="ghost" size="icon">
-            <Link to="/apps/intermediary/quotations">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <PageHeader
-            title={isEdit ? 'Edit Quotation Draft' : 'New Quotation Draft'}
-            description="Capture the customer, product, risk, and cover basics before underwriting finalization."
-          />
-        </div>
-
-        {isEdit ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="h-4 w-4" />
-            Delete Draft
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        back="/apps/intermediary/quotations"
+        title={isEdit ? 'Edit Quotation Draft' : 'New Quotation Draft'}
+        description="Capture the customer, product, risk, and cover basics before underwriting finalization."
+        action={
+          isEdit ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete Draft
+            </Button>
+          ) : undefined
+        }
+      />
 
       <form className="space-y-6" onSubmit={submit}>
         <Card className="rounded-lg border-slate-200 shadow-sm">

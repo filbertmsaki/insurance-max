@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -99,19 +98,11 @@ export function FinancePaymentDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/finance/payments')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={payment.transaction_no ?? 'Payment Transaction'}
-          description={payment.provider_reference ?? payment.id}
-        />
-      </div>
+      <PageHeader
+        back={'/apps/finance/payments'}
+        title={payment.transaction_no ?? 'Payment Transaction'}
+        meta={payment.provider_reference ?? payment.id}
+      />
 
       {payment.request_payload?.cash_verification && (
         <CashVerificationPanel

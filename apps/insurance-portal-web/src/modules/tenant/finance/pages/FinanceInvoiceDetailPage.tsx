@@ -9,7 +9,7 @@ import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Copy } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Badge } from '@/components/ui/badge';
@@ -232,19 +232,11 @@ export function FinanceInvoiceDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/finance/invoices')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={invoice.invoice_no}
-          description="Finance invoice detail"
-        />
-      </div>
+      <PageHeader
+        back={'/apps/finance/invoices'}
+        title={invoice.invoice_no}
+        description="Finance invoice detail"
+      />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Card>

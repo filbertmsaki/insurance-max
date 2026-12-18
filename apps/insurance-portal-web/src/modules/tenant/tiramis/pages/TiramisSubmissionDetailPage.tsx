@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Play, RefreshCcw } from 'lucide-react';
+import { Play, RefreshCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -92,83 +92,73 @@ export function TiramisSubmissionDetailPage() {
   if (tenantSubmission) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate('/apps/tiramis/submissions')}
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <PageHeader
-              title={
-                tenantSubmission.tiramis_request_id ||
-                tenantSubmission.business_reference ||
-                tenantSubmission.id
-              }
-              description={
-                tenantSubmission.request_type || 'TIRAMIS submission'
-              }
-            />
-          </div>
-          {(matchingTracking ||
-            !isTiramisFinalSuccess(tenantSubmission.status)) && (
-            <div className="flex gap-2">
-              {matchingTracking && (
-                <Button
-                  variant="outline"
-                  onClick={() => syncMutation.mutate(matchingTracking.id)}
-                  disabled={syncMutation.isPending}
-                >
-                  <RefreshCcw className="mr-2 h-4 w-4" />
-                  Sync
-                </Button>
-              )}
-              {!isTiramisFinalSuccess(tenantSubmission.status) && (
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    submitMutation.mutate(
-                      {
-                        requestType:
-                          (tenantSubmission.request_type as TiramisRequestType | null) ||
-                          'NON_MOTOR',
-                        policy_id: tenantSubmission.policy_id ?? undefined,
-                        quotation_id:
-                          tenantSubmission.quotation_id ?? undefined,
-                        source_module:
-                          tenantSubmission.source_module ?? undefined,
-                        source_record_id:
-                          tenantSubmission.source_record_id ?? undefined,
-                        business_reference:
-                          tenantSubmission.business_reference ??
-                          tenantSubmission.id,
-                        payload: tenantSubmission.last_payload ?? {},
-                      },
-                      {
-                        onSuccess: (result) => {
-                          const submissionDetailId = getSubmissionDetailId(
-                            result?.submission,
-                          );
-                          if (submissionDetailId) {
-                            navigate(
-                              `/apps/tiramis/submissions/${submissionDetailId}`,
-                            );
-                          }
+        <PageHeader
+          back="/apps/tiramis/submissions"
+          title={
+            tenantSubmission.tiramis_request_id ||
+            tenantSubmission.business_reference ||
+            tenantSubmission.id
+          }
+          meta={tenantSubmission.request_type || 'TIRAMIS submission'}
+          action={
+            matchingTracking ||
+            !isTiramisFinalSuccess(tenantSubmission.status) ? (
+              <>
+                {matchingTracking && (
+                  <Button
+                    variant="outline"
+                    onClick={() => syncMutation.mutate(matchingTracking.id)}
+                    disabled={syncMutation.isPending}
+                  >
+                    <RefreshCcw className="mr-2 h-4 w-4" />
+                    Sync
+                  </Button>
+                )}
+                {!isTiramisFinalSuccess(tenantSubmission.status) && (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      submitMutation.mutate(
+                        {
+                          requestType:
+                            (tenantSubmission.request_type as TiramisRequestType | null) ||
+                            'NON_MOTOR',
+                          policy_id: tenantSubmission.policy_id ?? undefined,
+                          quotation_id:
+                            tenantSubmission.quotation_id ?? undefined,
+                          source_module:
+                            tenantSubmission.source_module ?? undefined,
+                          source_record_id:
+                            tenantSubmission.source_record_id ?? undefined,
+                          business_reference:
+                            tenantSubmission.business_reference ??
+                            tenantSubmission.id,
+                          payload: tenantSubmission.last_payload ?? {},
                         },
-                      },
-                    )
-                  }
-                  disabled={submitMutation.isPending}
-                >
-                  <Play className="mr-2 h-4 w-4" />
-                  Resubmit
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
+                        {
+                          onSuccess: (result) => {
+                            const submissionDetailId = getSubmissionDetailId(
+                              result?.submission,
+                            );
+                            if (submissionDetailId) {
+                              navigate(
+                                `/apps/tiramis/submissions/${submissionDetailId}`,
+                              );
+                            }
+                          },
+                        },
+                      )
+                    }
+                    disabled={submitMutation.isPending}
+                  >
+                    <Play className="mr-2 h-4 w-4" />
+                    Resubmit
+                  </Button>
+                )}
+              </>
+            ) : undefined
+          }
+        />
 
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
@@ -263,31 +253,25 @@ export function TiramisSubmissionDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/tiramis/submissions')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={
-            trackingSubmission!.tiramisRequestId ||
-            trackingSubmission!.businessReference ||
-            trackingSubmission!.id
-          }
-          description={trackingSubmission!.requestType || 'TIRAMIS tracking'}
-        />
-        <Button
-          variant="outline"
-          onClick={() => syncMutation.mutate(trackingSubmission!.id)}
-          disabled={syncMutation.isPending}
-        >
-          <RefreshCcw className="mr-2 h-4 w-4" />
-          Sync
-        </Button>
-      </div>
+      <PageHeader
+        back="/apps/tiramis/submissions"
+        title={
+          trackingSubmission!.tiramisRequestId ||
+          trackingSubmission!.businessReference ||
+          trackingSubmission!.id
+        }
+        meta={trackingSubmission!.requestType || 'TIRAMIS tracking'}
+        action={
+          <Button
+            variant="outline"
+            onClick={() => syncMutation.mutate(trackingSubmission!.id)}
+            disabled={syncMutation.isPending}
+          >
+            <RefreshCcw className="mr-2 h-4 w-4" />
+            Sync
+          </Button>
+        }
+      />
 
       <Card>
         <CardHeader className="pb-2">

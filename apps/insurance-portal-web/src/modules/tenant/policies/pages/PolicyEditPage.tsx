@@ -1,5 +1,4 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -43,18 +42,11 @@ export function PolicyEditPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() =>
-            navigate(sharedUnderwritePaths.policyDetail(policy.id))
-          }
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader title="Edit Policy" description={policy.policy_no} />
-      </div>
+      <PageHeader
+        back={sharedUnderwritePaths.policyDetail(policy.id)}
+        title="Edit Policy"
+        meta={policy.policy_no}
+      />
 
       <PolicyForm
         customerOptions={customerOptions}

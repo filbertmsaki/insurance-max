@@ -1,6 +1,4 @@
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { useCreateSubjectMatter, useNonMotorCustomers } from '../hooks';
 import { SubjectMatterForm } from '../components/SubjectMatterForm';
@@ -12,19 +10,11 @@ export function SubjectMatterCreatePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/underwrite/non-motor/risks')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title="Create Subject Matter"
-          description="Register a non-motor risk's subject matter"
-        />
-      </div>
+      <PageHeader
+        back={'/apps/underwrite/non-motor/risks'}
+        title="Create Subject Matter"
+        description="Register a non-motor risk's subject matter"
+      />
 
       <SubjectMatterForm
         customers={customerOptions}

@@ -28,7 +28,10 @@ import { TableSkeleton } from '@/components/shared/ContentStates';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Header } from '@/components/layout/Header';
 import { BreadcrumbContext, type Crumb } from '@/components/layout/breadcrumbs';
-import { useAppBarState } from '@/components/layout/app-bar/appBarStore';
+import {
+  appBarStore,
+  useAppBarState,
+} from '@/components/layout/app-bar/appBarStore';
 import { SidebarBrand, SidebarSectionTitle } from '@/components/layout/Sidebar';
 import { sidebarLinkClass } from '@/components/layout/sidebar-styles';
 import { cn } from '@/lib/utils';
@@ -293,6 +296,12 @@ export function PortalShell({ audience }: { audience: PortalAudience }) {
             mobileTitle={
               config?.title ?? activeItem?.label ?? `${audienceLabel} portal`
             }
+            onMobileBack={
+              config?.variant === 'inner' || config?.showBack
+                ? () => appBarStore.back()
+                : undefined
+            }
+            hideMobileMenu={config?.variant === 'inner'}
             profilePath={`${basePath}/profile`}
             notificationsPath={`${basePath}/notifications`}
             hideSwitchers

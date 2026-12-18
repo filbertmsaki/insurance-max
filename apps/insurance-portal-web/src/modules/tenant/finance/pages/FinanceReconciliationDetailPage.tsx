@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -111,38 +110,35 @@ export function FinanceReconciliationDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate(returnTo)}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={batch.batch_no}
-          description="Reconciliation batch detail"
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          onClick={() => autoMatchMutation.mutate()}
-          disabled={autoMatchMutation.isPending}
-        >
-          Auto Match
-        </Button>
-        <Button
-          variant="outline"
-          onClick={() => approveMutation.mutate()}
-          disabled={approveMutation.isPending}
-        >
-          Approve Batch
-        </Button>
-        <Button
-          onClick={() => postMutation.mutate()}
-          disabled={postMutation.isPending}
-        >
-          Post Batch
-        </Button>
-      </div>
+      <PageHeader
+        back={returnTo}
+        title={batch.batch_no}
+        description="Reconciliation batch detail"
+        action={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => autoMatchMutation.mutate()}
+              disabled={autoMatchMutation.isPending}
+            >
+              Auto Match
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => approveMutation.mutate()}
+              disabled={approveMutation.isPending}
+            >
+              Approve Batch
+            </Button>
+            <Button
+              onClick={() => postMutation.mutate()}
+              disabled={postMutation.isPending}
+            >
+              Post Batch
+            </Button>
+          </>
+        }
+      />
 
       <Card>
         <CardHeader className="pb-2">

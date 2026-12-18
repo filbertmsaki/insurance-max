@@ -82,11 +82,12 @@ export function MobileAppBar({
       )}
     >
       <div className="flex h-14 min-w-0 flex-1 items-center gap-1">
-        {inner ? (
+        {inner || config?.showBack ? (
           <IconButton aria-label="Back" onClick={() => appBarStore.back()}>
             <ArrowLeft className="h-[22px] w-[22px]" aria-hidden />
           </IconButton>
-        ) : (
+        ) : null}
+        {inner ? null : (
           <IconButton
             aria-label="Open menu"
             aria-expanded={drawerOpen}

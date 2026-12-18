@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -86,39 +85,32 @@ export function FinanceCommissionAccrualDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/finance/commission-accruals')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={accrual.accrual_no ?? 'Commission Accrual'}
-          description="Finance commission accrual detail"
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {accrual.status === 'ACCRUED' ? (
-          <Button
-            onClick={() => approveMutation.mutate()}
-            disabled={approveMutation.isPending}
-          >
-            Approve Accrual
-          </Button>
-        ) : null}
-        {!['REVERSED', 'CANCELLED'].includes(accrual.status) ? (
-          <Button
-            variant="outline"
-            onClick={() => reverseMutation.mutate()}
-            disabled={reverseMutation.isPending}
-          >
-            Reverse Accrual
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        back={'/apps/finance/commission-accruals'}
+        title={accrual.accrual_no ?? 'Commission Accrual'}
+        description="Finance commission accrual detail"
+        action={
+          <>
+            {accrual.status === 'ACCRUED' ? (
+              <Button
+                onClick={() => approveMutation.mutate()}
+                disabled={approveMutation.isPending}
+              >
+                Approve Accrual
+              </Button>
+            ) : null}
+            {!['REVERSED', 'CANCELLED'].includes(accrual.status) ? (
+              <Button
+                variant="outline"
+                onClick={() => reverseMutation.mutate()}
+                disabled={reverseMutation.isPending}
+              >
+                Reverse Accrual
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <Card>
         <CardHeader className="pb-2">

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Ban, Save } from 'lucide-react';
+import { Ban, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { Button } from '@/components/ui/button';
@@ -465,19 +465,11 @@ export function PolicyEndorsementPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate(paths.policyDetail(policy.id))}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title="Policy Endorsement"
-          description={`${policy.policy_no} · current policy version ${currentVersion?.version_number ?? '-'}`}
-        />
-      </div>
+      <PageHeader
+        back={paths.policyDetail(policy.id)}
+        title="Policy Endorsement"
+        meta={`${policy.policy_no} · current policy version ${currentVersion?.version_number ?? '-'}`}
+      />
 
       <div className="flex flex-wrap gap-2">
         {['Endorsement Details', 'Policy Changes', 'Review'].map(

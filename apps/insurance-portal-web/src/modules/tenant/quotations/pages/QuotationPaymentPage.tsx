@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -130,18 +129,11 @@ export function QuotationPaymentPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() =>
-            navigate(sharedUnderwritePaths.quotationDetail(quotation.id))
-          }
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader title="Payment" description={quotation.quotation_no} />
-      </div>
+      <PageHeader
+        back={sharedUnderwritePaths.quotationDetail(quotation.id)}
+        title="Payment"
+        meta={quotation.quotation_no}
+      />
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">

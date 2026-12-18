@@ -25,7 +25,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ClaimFxHistoryTab } from './detail/ClaimFxHistoryTab';
 import { ActivityTimeline } from '@/components/shared/ActivityTimeline';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { DetailPageHeader } from '@/components/shared/DetailPageHeader';
+import { KpiStrip } from '@/components/shared/KpiStrip';
+import { PageHeader } from '@/components/shared/PageHeader';
 import {
   EmptyState,
   KeyValueGrid,
@@ -543,120 +544,127 @@ export function ClaimDetailPage() {
 
   return (
     <div className="space-y-6">
-      <DetailPageHeader
-        onBack={() => navigate(claimsPaths.list)}
-        title={claim.claim_no}
-        badges={
-          <>
-            <ClaimStatusBadge status={claim.status} />
-            {claim.claim_reference_number ? (
-              <Badge variant="outline">
-                TIRA {claim.claim_reference_number}
-              </Badge>
-            ) : null}
-          </>
-        }
-        subtitle={[
-          claim.policy?.policy_no,
-          claimCustomerName(claim.customer),
-          claim.loss_nature,
-        ]
-          .filter((part) => part && part !== '-')
-          .join(' · ')}
-        kpis={[
-          {
-            label: 'Estimated',
-            value: formatClaimMoney(claim.estimated_amount, currency),
-          },
-          {
-            label: 'Reserve',
-            value: formatClaimMoney(claim.outstanding_reserve, currency),
-          },
-          {
-            label: 'Approved',
-            value: formatClaimMoney(claim.approved_amount, currency),
-          },
-          {
-            label: 'Paid',
-            value: formatClaimMoney(claim.paid_amount, currency),
-          },
-          {
-            label: 'Outstanding',
-            value: formatClaimMoney(claim.outstanding_amount, currency),
-          },
-        ]}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {actions.has('edit') ? (
-              <Button
-                variant="outline"
-                onClick={() => navigate(claimsPaths.edit(claim.id))}
-              >
-                <Pencil className="mr-1.5 h-4 w-4" />
-                Edit
-              </Button>
-            ) : null}
-            {actions.has('delete') ? (
-              <Button variant="outline" onClick={() => setConfirm('delete')}>
-                <Trash2 className="mr-1.5 h-4 w-4" />
-                Delete draft
-              </Button>
-            ) : null}
-            {actions.has('create_intimation') ||
-            actions.has('submit_intimation') ? (
-              <Button onClick={() => setTab('intimation')}>
-                <ClipboardList className="mr-1.5 h-4 w-4" />
-                Intimation
-              </Button>
-            ) : null}
-            {actions.has('create_discharge') ? (
-              <Button onClick={() => setTab('voucher')}>
-                <FileSignature className="mr-1.5 h-4 w-4" />
-                Discharge voucher
-              </Button>
-            ) : null}
-            {actions.has('create_payment') ? (
-              <Button onClick={() => setTab('payments')}>
-                <Wallet className="mr-1.5 h-4 w-4" />
-                Payments
-              </Button>
-            ) : null}
-            {actions.has('reject') ? (
-              <Button variant="outline" onClick={() => setTab('rejection')}>
-                <Ban className="mr-1.5 h-4 w-4" />
-                Reject
-              </Button>
-            ) : null}
-            {actions.has('close') ? (
-              <Button variant="outline" onClick={() => setLifecycle('close')}>
-                <Lock className="mr-1.5 h-4 w-4" />
-                Close claim
-              </Button>
-            ) : null}
-            {actions.has('reopen') ? (
-              <Button variant="outline" onClick={() => setLifecycle('reopen')}>
-                <RotateCcw className="mr-1.5 h-4 w-4" />
-                Reopen
-              </Button>
-            ) : null}
-            {actions.has('create_assessment') ? (
-              <Button onClick={() => setTab('assessment')}>
-                <FileSearch className="mr-1.5 h-4 w-4" />
-                Assessment
-              </Button>
-            ) : null}
-            {actions.has('submit_notification') ? (
-              <Button
-                onClick={() => setConfirm('submit')}
-                disabled={submit.isPending}
-              >
-                <Send className="mr-1.5 h-4 w-4" />
-                Submit to TIRA
-              </Button>
-            ) : null}
-          </div>
-        }
-      />
+      <div>
+        <PageHeader
+          back={claimsPaths.list}
+          title={claim.claim_no}
+          status={
+            <>
+              <ClaimStatusBadge status={claim.status} />
+              {claim.claim_reference_number ? (
+                <Badge variant="outline">
+                  TIRA {claim.claim_reference_number}
+                </Badge>
+              ) : null}
+            </>
+          }
+          meta={[
+            claim.policy?.policy_no,
+            claimCustomerName(claim.customer),
+            claim.loss_nature,
+          ]
+            .filter((part) => part && part !== '-')
+            .join(' · ')}
+          action={
+            <>
+              {actions.has('edit') ? (
+                <Button
+                  variant="outline"
+                  onClick={() => navigate(claimsPaths.edit(claim.id))}
+                >
+                  <Pencil className="mr-1.5 h-4 w-4" />
+                  Edit
+                </Button>
+              ) : null}
+              {actions.has('delete') ? (
+                <Button variant="outline" onClick={() => setConfirm('delete')}>
+                  <Trash2 className="mr-1.5 h-4 w-4" />
+                  Delete draft
+                </Button>
+              ) : null}
+              {actions.has('create_intimation') ||
+              actions.has('submit_intimation') ? (
+                <Button onClick={() => setTab('intimation')}>
+                  <ClipboardList className="mr-1.5 h-4 w-4" />
+                  Intimation
+                </Button>
+              ) : null}
+              {actions.has('create_discharge') ? (
+                <Button onClick={() => setTab('voucher')}>
+                  <FileSignature className="mr-1.5 h-4 w-4" />
+                  Discharge voucher
+                </Button>
+              ) : null}
+              {actions.has('create_payment') ? (
+                <Button onClick={() => setTab('payments')}>
+                  <Wallet className="mr-1.5 h-4 w-4" />
+                  Payments
+                </Button>
+              ) : null}
+              {actions.has('reject') ? (
+                <Button variant="outline" onClick={() => setTab('rejection')}>
+                  <Ban className="mr-1.5 h-4 w-4" />
+                  Reject
+                </Button>
+              ) : null}
+              {actions.has('close') ? (
+                <Button variant="outline" onClick={() => setLifecycle('close')}>
+                  <Lock className="mr-1.5 h-4 w-4" />
+                  Close claim
+                </Button>
+              ) : null}
+              {actions.has('reopen') ? (
+                <Button
+                  variant="outline"
+                  onClick={() => setLifecycle('reopen')}
+                >
+                  <RotateCcw className="mr-1.5 h-4 w-4" />
+                  Reopen
+                </Button>
+              ) : null}
+              {actions.has('create_assessment') ? (
+                <Button onClick={() => setTab('assessment')}>
+                  <FileSearch className="mr-1.5 h-4 w-4" />
+                  Assessment
+                </Button>
+              ) : null}
+              {actions.has('submit_notification') ? (
+                <Button
+                  onClick={() => setConfirm('submit')}
+                  disabled={submit.isPending}
+                >
+                  <Send className="mr-1.5 h-4 w-4" />
+                  Submit to TIRA
+                </Button>
+              ) : null}
+            </>
+          }
+        />
+        <KpiStrip
+          items={[
+            {
+              label: 'Estimated',
+              value: formatClaimMoney(claim.estimated_amount, currency),
+            },
+            {
+              label: 'Reserve',
+              value: formatClaimMoney(claim.outstanding_reserve, currency),
+            },
+            {
+              label: 'Approved',
+              value: formatClaimMoney(claim.approved_amount, currency),
+            },
+            {
+              label: 'Paid',
+              value: formatClaimMoney(claim.paid_amount, currency),
+            },
+            {
+              label: 'Outstanding',
+              value: formatClaimMoney(claim.outstanding_amount, currency),
+            },
+          ]}
+        />
+      </div>
 
       {submit.error ? (
         <ClaimErrorAlert

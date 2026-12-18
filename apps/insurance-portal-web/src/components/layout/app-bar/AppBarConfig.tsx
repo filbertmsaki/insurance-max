@@ -31,6 +31,7 @@ export function AppBarConfig({
   useLayoutEffect(() => {
     appBarStore.claim(owner, {
       variant,
+      showBack: config.showBack,
       title: config.title,
       subtitle: config.subtitle,
       showSearch: config.showSearch,
@@ -40,6 +41,7 @@ export function AppBarConfig({
   }, [
     owner,
     variant,
+    config.showBack,
     config.title,
     config.subtitle,
     config.showSearch,

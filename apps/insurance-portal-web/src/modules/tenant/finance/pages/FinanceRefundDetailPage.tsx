@@ -1,7 +1,6 @@
 import { BankSettlementReceipt } from '../journals/BankSettlementReceipt';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -79,46 +78,39 @@ export function FinanceRefundDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/apps/finance/refunds')}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title={refund.refund_no}
-          description="Finance refund detail"
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {refund.status === 'REQUESTED' ? (
-          <Button
-            onClick={() => approveMutation.mutate()}
-            disabled={approveMutation.isPending}
-          >
-            Approve Refund
-          </Button>
-        ) : null}
-        {refund.status === 'APPROVED' ? (
-          <BankSettlementReceipt
-            kind="refunds"
-            id={refund.id}
-            refresh={refresh}
-          />
-        ) : null}
-        {['REQUESTED', 'APPROVED'].includes(refund.status) ? (
-          <Button
-            variant="outline"
-            onClick={() => cancelMutation.mutate()}
-            disabled={cancelMutation.isPending}
-          >
-            Cancel Refund
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        back={'/apps/finance/refunds'}
+        title={refund.refund_no}
+        description="Finance refund detail"
+        action={
+          <>
+            {refund.status === 'REQUESTED' ? (
+              <Button
+                onClick={() => approveMutation.mutate()}
+                disabled={approveMutation.isPending}
+              >
+                Approve Refund
+              </Button>
+            ) : null}
+            {refund.status === 'APPROVED' ? (
+              <BankSettlementReceipt
+                kind="refunds"
+                id={refund.id}
+                refresh={refresh}
+              />
+            ) : null}
+            {['REQUESTED', 'APPROVED'].includes(refund.status) ? (
+              <Button
+                variant="outline"
+                onClick={() => cancelMutation.mutate()}
+                disabled={cancelMutation.isPending}
+              >
+                Cancel Refund
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <Card>
         <CardHeader className="pb-2">

@@ -1,5 +1,4 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -48,21 +47,11 @@ export function SubjectMatterEditPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() =>
-            navigate(`/apps/underwrite/non-motor/risks/${subjectMatter.id}`)
-          }
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <PageHeader
-          title="Edit Subject Matter"
-          description={subjectMatter.subject_code ?? subjectMatter.id}
-        />
-      </div>
+      <PageHeader
+        back={`/apps/underwrite/non-motor/risks/${subjectMatter.id}`}
+        title="Edit Subject Matter"
+        meta={subjectMatter.subject_code ?? subjectMatter.id}
+      />
 
       <SubjectMatterForm
         customers={customerOptions}
