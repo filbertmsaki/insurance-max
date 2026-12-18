@@ -3,16 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppBarConfig } from '@/components/layout/app-bar/AppBarConfig';
-import { IconButton } from '@/components/ui/icon-button';
 import {
   useShellBreadcrumbs,
   type Crumb,
 } from '@/components/layout/breadcrumbs';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
 import {
   Tooltip,
   TooltipContent,
@@ -22,10 +16,7 @@ import {
 
 export interface PageHeaderProps {
   title: string;
-  /**
-   * Optional context for the page. Shown behind an info button beside the
-   * title (in the app bar on phones), not as body text; keep it short.
-   */
+  /** Short page context shown in a tooltip beside the page title. */
   description?: ReactNode;
   /** Page-level actions, aligned right. The primary action goes last. */
   action?: ReactNode;
@@ -94,31 +85,6 @@ function DescriptionButton({
   );
 }
 
-/** Phones: the description opens on tap from the app bar. */
-function AppBarDescription({
-  title,
-  description,
-}: {
-  title: string;
-  description: ReactNode;
-}) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <IconButton aria-label={`About ${title}`}>
-          <Info className="h-5 w-5" aria-hidden />
-        </IconButton>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-[min(20rem,calc(100vw-2rem))] text-sm leading-5 text-slate-700"
-      >
-        {description}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 /**
  * The one header for every page: back button, breadcrumb, title, status,
  * details line and actions.
@@ -127,10 +93,8 @@ function AppBarDescription({
  * status; the actions sit at the right and wrap below the title when the row
  * runs out of room.
  *
- * Phones (inside the app shell): the title, back arrow and info button live
- * in the app bar, so the page keeps only the status, details line and
- * actions, and nothing at all when the page has none of them. Sub-pages swap
- * the menu button for the back arrow; top-level pages show both.
+ * On phones, the app bar shows the title and navigation controls. The page
+ * displays any status, details line and actions below it.
  */
 export function PageHeader({
   title,
@@ -196,11 +160,7 @@ export function PageHeader({
           showBack={!isSubPage && showBack}
           title={title}
           onBack={showBack ? goBack : undefined}
-        >
-          {description ? (
-            <AppBarDescription title={title} description={description} />
-          ) : null}
-        </AppBarConfig>
+        />
       )}
 
       {parents.length > 0 ? (

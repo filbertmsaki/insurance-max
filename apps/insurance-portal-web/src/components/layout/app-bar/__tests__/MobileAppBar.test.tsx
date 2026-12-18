@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BreadcrumbContext } from '@/components/layout/breadcrumbs';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
 import { AppBarConfig } from '../AppBarConfig';
 import { MobileAppBar } from '../MobileAppBar';
@@ -160,7 +162,7 @@ describe('MobileAppBar', () => {
     expect(onBack).toHaveBeenCalled();
   });
 
-  it('shows a back arrow beside the menu on top-level pages', () => {
+  it('shows the menu before the back arrow on top-level pages', () => {
     const onBack = vi.fn();
     renderBar({
       page: <AppBarConfig showBack title="Quotations" onBack={onBack} />,
@@ -171,8 +173,8 @@ describe('MobileAppBar', () => {
         .getAllByRole('button')
         .map((b) => b.getAttribute('aria-label')),
     ).toEqual([
-      'Back',
       'Open menu',
+      'Back',
       'Search',
       'Notifications, 3 unread',
       'Account menu, Neema Kato',
@@ -194,5 +196,22 @@ describe('MobileAppBar', () => {
         name: 'Quotation actions',
       }),
     ).toBeInTheDocument();
+  });
+
+  it('keeps the page hint out of the app bar', () => {
+    renderBar({
+      page: (
+        <BreadcrumbContext.Provider value={[{ label: 'Quotations' }]}>
+          <PageHeader title="Quotations" description="Manage your quotations" />
+        </BreadcrumbContext.Provider>
+      ),
+    });
+    const [appBar] = screen.getAllByRole('banner');
+    expect(
+      within(appBar).queryByRole('button', { name: 'About Quotations' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'About Quotations' })).toHaveClass(
+      'max-md:hidden',
+    );
   });
 });

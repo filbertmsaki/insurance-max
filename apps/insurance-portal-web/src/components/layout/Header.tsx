@@ -50,7 +50,7 @@ interface HeaderProps {
    * the menu button and the page's title strip is expected to be hidden.
    */
   mobileTitle?: string;
-  /** Phone-only back action, shown before the menu button. */
+  /** Phone-only back action, shown after the menu button when both are visible. */
   onMobileBack?: () => void;
   /** Phones: the back action replaces the menu button (sub-pages). */
   hideMobileMenu?: boolean;
@@ -120,16 +120,6 @@ export function Header({
     <header className="sticky top-0 z-20 flex h-15 shrink-0 items-center justify-between border-b border-slate-200 bg-white pl-3 sm:pl-4">
       {/* ── Left: sidebar toggle + search ── */}
       <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-        {onMobileBack && (
-          <button
-            type="button"
-            onClick={onMobileBack}
-            aria-label="Back"
-            className="flex size-11 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 md:hidden"
-          >
-            <ArrowLeft className="size-5" aria-hidden="true" />
-          </button>
-        )}
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -141,6 +131,16 @@ export function Header({
         >
           <Menu className="size-5" aria-hidden="true" />
         </button>
+        {onMobileBack && (
+          <button
+            type="button"
+            onClick={onMobileBack}
+            aria-label="Back"
+            className="flex size-11 shrink-0 items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 md:hidden"
+          >
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          </button>
+        )}
 
         {mobileTitle && (
           <h1 className="line-clamp-2 min-w-0 break-words text-base font-semibold leading-tight text-slate-900 md:hidden">
