@@ -6,6 +6,12 @@ import { motorInsuranceApi, motorInsuranceKeys } from '../api';
 import { canCreateMotorKind } from '../access';
 import { motorInsurancePaths } from '../paths';
 
+const TYPE_CHIPS = [
+  { id: 'all', label: 'All' },
+  { id: 'single', label: 'Single' },
+  { id: 'fleet', label: 'Fleet' },
+];
+
 /**
  * Motor Insurance quotation register: Single Motor and Fleet together on the
  * standard list page. The backend only returns the lines the user holds the
@@ -34,11 +40,7 @@ export function MotorInsuranceQuotationsPage() {
           signal,
         )
       }
-      typeChips={[
-        { id: 'all', label: 'All' },
-        { id: 'single', label: 'Single' },
-        { id: 'fleet', label: 'Fleet' },
-      ]}
+      typeChips={TYPE_CHIPS}
       detailHref={motorInsurancePaths.quotationDetail}
       editHref={motorInsurancePaths.quotationEdit}
       primaryAction={

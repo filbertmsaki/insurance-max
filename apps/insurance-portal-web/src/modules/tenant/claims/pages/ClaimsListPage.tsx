@@ -1,17 +1,17 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { Eye, Pencil, Plus } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { ClaimsPermissions } from '@insurance-max/contracts';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
-  DataTable,
-  tableFilters,
-  useServerTable,
-  type Column,
-} from '@/components/data-table';
-import { PageHeader } from '@/components/shared/PageHeader';
-import { ClaimStatusBadge } from '../components/ClaimBadges';
+  DateCell,
+  ListPage,
+  ToneBadge,
+  TwoLineCell,
+  type FilterDef,
+  type ListColumn,
+  type RowAction,
+  type Tone,
+} from '@/components/list-page';
 import {
   CLAIM_STATUSES,
   CLAIM_STATUS_META,
@@ -21,195 +21,197 @@ import {
 import { claimsApi } from '../api';
 import { claimsKeys } from '../hooks';
 import { claimsPaths } from '../paths';
-import type { ClaimListItem } from '../types';
+import type { ClaimListItem, ClaimListParams, ClaimStatus } from '../types';
 import { claimCustomerName, formatClaimDate, formatClaimMoney } from '../utils';
 
-const FILTER_KEYS = ['status', 'from', 'to'] as const;
-
 const EDITABLE = new Set(['DRAFT', 'NOTIFICATION_FAILED']);
+
+/** Claim status on the list page's badge scale. */
+function statusOf(status: ClaimStatus) {
+  const meta = CLAIM_STATUS_META[status];
+  const tone: Tone =
+    meta?.tone === 'muted'
+      ? 'neutral'
+      : meta?.tone === 'primary'
+        ? 'info'
+        : (meta?.tone ?? 'neutral');
+  return { label: meta?.label ?? status, tone };
+}
+
+function reference(row: ClaimListItem) {
+  return row.claim_reference_number
+    ? `TIRA ${row.claim_reference_number}`
+    : row.claim_notification_number;
+}
+
+const COLUMNS: ListColumn<ClaimListItem>[] = [
+  {
+    key: 'claim_no',
+    header: 'Claim',
+    sortKey: 'claim_no',
+    mandatory: true,
+    className: 'min-w-[150px]',
+    cell: (row) => (
+      <span className="whitespace-nowrap font-semibold">{row.claim_no}</span>
+    ),
+    secondary: (row) => (
+      <span className="text-xs text-slate-600">{reference(row)}</span>
+    ),
+  },
+  {
+    key: 'policy',
+    header: 'Policy',
+    hideOnTablet: true,
+    className: 'min-w-[140px]',
+    cell: (row) => (
+      <TwoLineCell
+        main={row.policy?.policy_no ?? '—'}
+        secondary={row.cover_note_reference_number ?? undefined}
+      />
+    ),
+  },
+  {
+    key: 'customer',
+    header: 'Customer',
+    mandatory: true,
+    className: 'min-w-[160px] max-w-[240px]',
+    cell: (row) => claimCustomerName(row.customer),
+  },
+  {
+    key: 'loss',
+    header: 'Loss',
+    sortKey: 'loss',
+    className: 'min-w-[140px]',
+    cell: (row) => (
+      <TwoLineCell
+        main={row.loss_nature ?? row.loss_type ?? '—'}
+        secondary={formatClaimDate(row.loss_date)}
+      />
+    ),
+  },
+  {
+    key: 'created_at',
+    header: 'Registered',
+    sortKey: 'created_at',
+    className: 'min-w-[96px]',
+    cell: (row) => <DateCell value={row.created_at} />,
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    sortKey: 'status',
+    mandatory: true,
+    className: 'min-w-[140px]',
+    cell: (row) => {
+      const status = statusOf(row.status);
+      return <ToneBadge tone={status.tone}>{status.label}</ToneBadge>;
+    },
+  },
+  {
+    key: 'branch',
+    header: 'Branch',
+    hideOnTablet: true,
+    cell: (row) => row.branch?.name ?? '—',
+  },
+  {
+    key: 'estimated_amount',
+    header: 'Estimated',
+    sortKey: 'estimated_amount',
+    align: 'right',
+    className: 'min-w-[120px]',
+    cell: (row) => (
+      <span className="tabular-nums">
+        {formatClaimMoney(row.estimated_amount, row.currency_code)}
+      </span>
+    ),
+  },
+];
 
 function ClaimsList({ queue }: { queue: ClaimQueueMeta | null }) {
   const navigate = useNavigate();
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const canCreate = hasPermission(ClaimsPermissions.CREATE);
   const canEdit = hasPermission(ClaimsPermissions.UPDATE);
-  const { tableProps, state } = useServerTable<
-    ClaimListItem,
-    (typeof FILTER_KEYS)[number]
-  >({
-    queryKey: claimsKeys.lists(),
-    fetcher: (params, signal) => claimsApi.list(params, signal),
-    filterKeys: FILTER_KEYS,
-    defaultSortBy: 'created_at',
-    extraParams: queue ? { queue: queue.queue } : undefined,
-  });
-  const statuses = queue?.statuses ?? CLAIM_STATUSES;
+  const title = queue?.title ?? 'All claims';
 
-  const columns: Column<ClaimListItem>[] = [
+  const filters: FilterDef[] = [
     {
-      key: 'claim_no',
-      sortable: true,
-      header: 'Claim',
-      cell: (row) => (
-        <div className="space-y-0.5">
-          <span className="block font-medium text-slate-900">
-            {row.claim_no}
-          </span>
-          <span className="block text-xs text-slate-500">
-            {row.claim_reference_number
-              ? `TIRA ${row.claim_reference_number}`
-              : row.claim_notification_number}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'policy',
-      header: 'Policy',
-      hideOnMobile: true,
-      cell: (row) => (
-        <div className="space-y-0.5">
-          <span className="block">{row.policy?.policy_no ?? '-'}</span>
-          <span className="block text-xs text-slate-500">
-            {row.cover_note_reference_number ?? ''}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'customer',
-      header: 'Customer',
-      cell: (row) => claimCustomerName(row.customer),
-    },
-    {
-      key: 'loss',
-      sortable: true,
-      header: 'Loss',
-      hideOnMobile: true,
-      cell: (row) => (
-        <div className="space-y-0.5">
-          <span className="block">
-            {row.loss_nature ?? row.loss_type ?? '-'}
-          </span>
-          <span className="block text-xs text-slate-500">
-            {formatClaimDate(row.loss_date)}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'estimated_amount',
-      sortable: true,
-      header: 'Estimated',
-      className: 'text-right',
-      hideOnMobile: true,
-      cell: (row) => (
-        <span className="tabular-nums">
-          {formatClaimMoney(row.estimated_amount, row.currency_code)}
-        </span>
-      ),
-    },
-    {
+      kind: 'select',
       key: 'status',
-      sortable: true,
-      header: 'Status',
-      cell: (row) => <ClaimStatusBadge status={row.status} />,
+      label: 'Status',
+      allLabel: 'All statuses',
+      options: (queue?.statuses ?? CLAIM_STATUSES).map((status) => ({
+        value: status,
+        label: CLAIM_STATUS_META[status].label,
+      })),
     },
     {
-      key: 'branch',
-      header: 'Branch',
-      hideOnMobile: true,
-      cell: (row) => row.branch?.name ?? '-',
+      kind: 'date-range',
+      fromKey: 'from',
+      toKey: 'to',
+      label: 'Date registered',
     },
+  ];
+
+  const rowActions: RowAction<ClaimListItem>[] = [
     {
-      key: 'actions',
-      header: '',
-      className: 'w-24',
-      cell: (row) => (
-        <div className="flex justify-end gap-1">
-          {canEdit && EDITABLE.has(row.status) ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Edit ${row.claim_no}`}
-              onClick={() => navigate(claimsPaths.edit(row.id))}
-            >
-              <Pencil className="h-4 w-4" />
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`View ${row.claim_no}`}
-            onClick={() => navigate(claimsPaths.detail(row.id))}
-          >
-            <Eye className="h-4 w-4" />
-          </Button>
-        </div>
-      ),
+      label: 'Edit claim',
+      icon: Pencil,
+      hidden: (row) => !canEdit || !EDITABLE.has(row.status),
+      onSelect: (row) => navigate(claimsPaths.edit(row.id)),
     },
   ];
 
   return (
-    <div>
-      <PageHeader
-        title={queue?.title ?? 'All claims'}
-        action={
-          canCreate ? (
-            <Button onClick={() => navigate(claimsPaths.create)}>
-              <Plus className="mr-2 h-4 w-4" />
-              New claim
-            </Button>
-          ) : undefined
-        }
-      />
-
-      <DataTable
-        {...tableProps}
-        columns={columns}
-        searchPlaceholder="Claim, TIRA ref, policy, customer..."
-        filters={tableFilters(state.filters, [
+    <ListPage<ClaimListItem>
+      entity="claim"
+      noun={{ one: 'claim', many: 'claims' }}
+      title={title}
+      breadcrumb={[
+        { label: 'Claims', href: claimsPaths.root },
+        { label: title },
+      ]}
+      primaryAction={
+        canCreate
+          ? { label: 'New claim', onClick: () => navigate(claimsPaths.create) }
+          : undefined
+      }
+      queryKey={[...claimsKeys.lists(), queue?.queue ?? 'all']}
+      stateKey={`claims-${queue?.queue ?? 'all'}`}
+      fetchRows={async (query, signal) => {
+        const page = await claimsApi.list(
           {
-            key: 'status',
-            label: 'Status',
-            placeholder: 'All statuses',
-            options: statuses.map((status) => ({
-              value: status,
-              label: CLAIM_STATUS_META[status].label,
-            })),
-          },
-        ])}
-        toolbarActions={
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              From
-              <Input
-                type="date"
-                className="w-40"
-                value={state.filters.from ?? ''}
-                onChange={(event) =>
-                  state.setFilter('from', event.target.value)
-                }
-              />
-            </label>
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              To
-              <Input
-                type="date"
-                className="w-40"
-                value={state.filters.to ?? ''}
-                onChange={(event) => state.setFilter('to', event.target.value)}
-              />
-            </label>
-          </div>
-        }
-        emptyMessage={
-          queue
-            ? `No claims in ${queue.label.toLowerCase()}`
-            : 'No claims found'
-        }
-      />
-    </div>
+            page: query.page,
+            limit: query.limit,
+            search: query.search,
+            sortBy: query.sortBy,
+            sortOrder: query.sortOrder,
+            ...query.filters,
+            ...(queue ? { queue: queue.queue } : {}),
+          } as ClaimListParams,
+          signal,
+        );
+        return { rows: page.data, total: page.pagination.total };
+      }}
+      filters={filters}
+      columns={COLUMNS}
+      rowActions={rowActions}
+      mobileRow={(row) => {
+        const status = statusOf(row.status);
+        return {
+          title: row.claim_no,
+          subtitle: `${claimCustomerName(row.customer)} · ${row.policy?.policy_no ?? 'No policy'}`,
+          amount: formatClaimMoney(row.estimated_amount, row.currency_code),
+          status,
+          issued: row.created_at,
+          ariaLabel: `Claim ${row.claim_no}, ${claimCustomerName(row.customer)}, ${status.label}`,
+        };
+      }}
+      rowId={(row) => row.id}
+      getRowHref={(row) => claimsPaths.detail(row.id)}
+      searchPlaceholder="Search claim, TIRA ref, policy or customer"
+      defaultSort={{ key: 'created_at', order: 'DESC' }}
+    />
   );
 }
 

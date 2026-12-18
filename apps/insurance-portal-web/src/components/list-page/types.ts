@@ -13,7 +13,8 @@ export type ListEntity =
   | 'cancellation'
   | 'tira'
   | 'customer'
-  | 'vehicle';
+  | 'vehicle'
+  | 'claim';
 
 export type Attention = 'danger' | 'warning' | null;
 
@@ -62,6 +63,17 @@ export interface SelectFilterDef {
   options: Array<{ value: string; label: string }>;
   /** Shown for "no value", e.g. "All statuses". */
   allLabel: string;
+  /** Short name on the active-filter chip, e.g. "TIRA" (default: label). */
+  chipLabel?: string;
+  /** Query param in the address bar; default: key. */
+  param?: string;
+  /** Older query-param names still accepted in links, e.g. "tira_status". */
+  paramAliases?: string[];
+  /**
+   * Options arrive after the page opens (e.g. customers from the server), so
+   * a value from a link is kept even before its option is known.
+   */
+  loadedOptions?: boolean;
 }
 
 export interface DateRangeFilterDef {
@@ -70,6 +82,9 @@ export interface DateRangeFilterDef {
   fromKey: string;
   toKey: string;
   label: string;
+  /** Query params in the address bar; default: the keys. */
+  fromParam?: string;
+  toParam?: string;
 }
 
 export type FilterDef = SelectFilterDef | DateRangeFilterDef;
@@ -119,9 +134,9 @@ export interface ListPageProps<T> {
   headerExtras?: ReactNode;
   queryKey: QueryKey;
   fetchRows: (query: ListQuery, signal: AbortSignal) => Promise<ListResult<T>>;
-  /** Summary chips above the table; counts come from `ListResult.summary`. */
+  /** Quick-view chips in the filter panel; counts come from `ListResult.summary`. */
   summaryChips?: Chip[];
-  /** Type chips inside the toolbar (All / Single / Fleet / Non-motor). */
+  /** Type segment in the filter panel (All / Single / Fleet / Non-motor). */
   typeChips?: Chip[];
   filters?: FilterDef[];
   columns: ListColumn<T>[];

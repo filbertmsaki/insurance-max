@@ -159,6 +159,7 @@ export function SaasBillingPage() {
     fetcher: (params, signal) =>
       saasBillingApi.listInvoicesPage(params, signal),
     filterKeys: STATUS_FILTER_KEYS,
+    urlParamPrefix: 'invoice_',
     defaultSortBy: 'created_at',
     enabled: tab === 'invoices',
   });
@@ -166,6 +167,7 @@ export function SaasBillingPage() {
     queryKey: ['platform', 'saas', 'cycles'],
     fetcher: (params, signal) => saasBillingApi.listCyclesPage(params, signal),
     filterKeys: STATUS_FILTER_KEYS,
+    urlParamPrefix: 'cycle_',
     defaultSortBy: 'period_end',
     enabled: tab === 'cycles',
   });
@@ -177,6 +179,7 @@ export function SaasBillingPage() {
     fetcher: (params, signal) =>
       saasBillingApi.listSubscriptionsPage(params, signal),
     filterKeys: STATUS_FILTER_KEYS,
+    urlParamPrefix: 'subscription_',
     defaultSortBy: 'created_at',
     enabled: tab === 'subscriptions',
   });

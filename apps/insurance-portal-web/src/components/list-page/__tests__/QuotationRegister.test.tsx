@@ -115,36 +115,43 @@ function Location() {
   return <div data-testid="location">{useLocation().pathname}</div>;
 }
 
-function renderRegister(fetcher: Fetcher) {
+function AddressBarQuery() {
+  return <output data-testid="query">{useLocation().search}</output>;
+}
+
+function renderRegister(fetcher: Fetcher, entry = '/quotations') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const ui = (
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/quotations']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route
             path="/quotations"
             element={
-              <QuotationRegister
-                title="Quotations"
-                description="Single Motor and Fleet quotations in one register."
-                breadcrumb={[
-                  { label: 'Motor Insurance', href: '/' },
-                  { label: 'Quotations' },
-                ]}
-                queryKey={['test-quotations']}
-                stateKey="test-quotations"
-                fetcher={fetcher}
-                typeChips={[
-                  { id: 'all', label: 'All' },
-                  { id: 'single', label: 'Single' },
-                  { id: 'fleet', label: 'Fleet' },
-                ]}
-                detailHref={(id) => `/quotations/${id}`}
-                editHref={(id) => `/quotations/${id}/edit`}
-                primaryAction={{ label: 'New quotation', onClick: vi.fn() }}
-              />
+              <>
+                <AddressBarQuery />
+                <QuotationRegister
+                  title="Quotations"
+                  description="Single Motor and Fleet quotations in one register."
+                  breadcrumb={[
+                    { label: 'Motor Insurance', href: '/' },
+                    { label: 'Quotations' },
+                  ]}
+                  queryKey={['test-quotations']}
+                  stateKey="test-quotations"
+                  fetcher={fetcher}
+                  typeChips={[
+                    { id: 'all', label: 'All' },
+                    { id: 'single', label: 'Single' },
+                    { id: 'fleet', label: 'Fleet' },
+                  ]}
+                  detailHref={(id) => `/quotations/${id}`}
+                  editHref={(id) => `/quotations/${id}/edit`}
+                  primaryAction={{ label: 'New quotation', onClick: vi.fn() }}
+                />
+              </>
             }
           />
           <Route path="/quotations/:id" element={<Location />} />
@@ -189,18 +196,38 @@ describe('QuotationRegister (standard list page)', () => {
     const fetcher = vi.fn(({ page: pageNumber }: { page?: number }) =>
       pageNumber === 1
         ? Promise.resolve(page(firstPage, 21))
-        : new Promise<ReturnType<typeof page>>((resolve) => { resolveNext = resolve; }),
+        : new Promise<ReturnType<typeof page>>((resolve) => {
+            resolveNext = resolve;
+          }),
     );
     renderRegister(fetcher as Fetcher);
     const list = await screen.findByRole('list', { name: 'Quotations' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(20);
-    expect(fetcher).toHaveBeenCalledWith(expect.objectContaining({ page: 1, limit: 20 }), expect.anything());
-    fireEvent.click(screen.getByRole('button', { name: /load more quotations/i }));
-    await waitFor(() => expect(fetcher).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, limit: 20 }), expect.anything()));
+    expect(fetcher).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1, limit: 20 }),
+      expect.anything(),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /load more quotations/i }),
+    );
+    await waitFor(() =>
+      expect(fetcher).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 2, limit: 20 }),
+        expect.anything(),
+      ),
+    );
     expect(within(list).getAllByRole('listitem')).toHaveLength(20);
-    await act(async () => resolveNext(page([quotation({ id: 'next', quotation_no: 'Q-NEXT' })], 21)));
-    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(21));
-    expect(screen.queryByRole('button', { name: /load more quotations/i })).toBeNull();
+    await act(async () =>
+      resolveNext(
+        page([quotation({ id: 'next', quotation_no: 'Q-NEXT' })], 21),
+      ),
+    );
+    await waitFor(() =>
+      expect(within(list).getAllByRole('listitem')).toHaveLength(21),
+    );
+    expect(
+      screen.queryByRole('button', { name: /load more quotations/i }),
+    ).toBeNull();
   });
   it('shows the mandatory columns in the standard order on tablet and desktop', async () => {
     renderRegister(vi.fn().mockResolvedValue(page([OK])));
@@ -298,7 +325,7 @@ describe('QuotationRegister (standard list page)', () => {
     expect(first).toHaveTextContent('TIRA success');
     expect(second).toHaveTextContent('Fleet');
     expect(second).toHaveTextContent('Expires in 5 days');
-    expect(screen.getByText('2 quotations')).toBeInTheDocument();
+    expect(screen.getAllByText('2 quotations')[0]).toBeInTheDocument();
     expect(
       within(first).getByRole('link', {
         name: 'Quotation no AICL261109011, Amani Juma Mashauri, Completed, TSh 23,600.00',
@@ -306,64 +333,93 @@ describe('QuotationRegister (standard list page)', () => {
     ).toBeInTheDocument();
   });
 
-  it('filters with the summary chips and shows their live counts', async () => {
+  it('filters with the summary chips in the panel and shows their live counts', async () => {
     const fetcher = vi.fn().mockResolvedValue(page([OK, FAILED, EXPIRING]));
     renderRegister(fetcher);
-    const chip = await screen.findByRole('button', { name: /TIRA failed\s*1/ });
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    const panel = await screen.findByRole('dialog', { name: 'Filters' });
+    const chip = await within(panel).findByRole('button', {
+      name: /TIRA failed\s*1/,
+    });
     fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(
+      within(panel).getByRole('button', { name: /^Show \d+ results?$/ }),
+    );
     await waitFor(() =>
       expect(fetcher).toHaveBeenLastCalledWith(
         expect.objectContaining({ view: 'tira_failed', page: 1 }),
         expect.anything(),
       ),
     );
-    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Remove filter: TIRA failed' }),
+    ).toBeInTheDocument();
   });
 
   it('sends typed DD/MM/YY dates to the API as ISO dates', async () => {
     const fetcher = vi.fn().mockResolvedValue(page([OK]));
     renderRegister(fetcher);
     await screen.findByRole('table');
-    const [from] = screen.getAllByLabelText('Date issued from (DD/MM/YY)');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    const panel = await screen.findByRole('dialog', { name: 'Filters' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Custom' }));
+    const from = within(panel).getByLabelText('Date issued from (DD/MM/YY)');
     fireEvent.change(from, { target: { value: '01/11/26' } });
     fireEvent.blur(from);
+    expect(from).toHaveValue('01/11/26');
+    fireEvent.click(within(panel).getByRole('button', { name: /^Show / }));
     await waitFor(() =>
       expect(fetcher).toHaveBeenLastCalledWith(
         expect.objectContaining({ date_from: '2026-11-01' }),
         expect.anything(),
       ),
     );
-    expect(from).toHaveValue('01/11/26');
     expect(
-      screen.getAllByText('Date issued: 01/11/26 – …')[0],
+      screen.getByRole('button', {
+        name: 'Remove filter: Date issued From 01/11/26',
+      }),
     ).toBeInTheDocument();
+    expect(screen.getByTestId('query')).toHaveTextContent('?from=2026-11-01');
   });
 
   it('restores search and filters after coming back to the list', async () => {
     const fetcher = vi.fn().mockResolvedValue(page([OK, FAILED]));
     const first = renderRegister(fetcher);
-    fireEvent.click(await screen.findByRole('button', { name: /^Drafts/ }));
+    await screen.findByRole('table');
+    const [search] = screen.getAllByLabelText(/Search quotation no/);
+    fireEvent.change(search, { target: { value: 'Amani' } });
     await waitFor(() =>
       expect(fetcher).toHaveBeenLastCalledWith(
-        expect.objectContaining({ view: 'drafts' }),
+        expect.objectContaining({ search: 'Amani' }),
         expect.anything(),
       ),
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    const panel = await screen.findByRole('dialog', { name: 'Filters' });
+    fireEvent.click(
+      await within(panel).findByRole('button', { name: /^Drafts/ }),
+    );
+    fireEvent.click(within(panel).getByRole('button', { name: /^Show / }));
+    await waitFor(() =>
+      expect(screen.getByTestId('query')).toHaveTextContent('?view=drafts'),
+    );
+    // Back to the same history entry: its address and its saved state.
+    const address = `/quotations${screen.getByTestId('query').textContent}`;
     first.unmount();
     fetcher.mockClear();
 
-    renderRegister(fetcher);
+    renderRegister(fetcher, address);
     await waitFor(() =>
       expect(fetcher).toHaveBeenCalledWith(
-        expect.objectContaining({ view: 'drafts' }),
+        expect.objectContaining({ view: 'drafts', search: 'Amani' }),
         expect.anything(),
       ),
     );
-    expect(screen.getByRole('button', { name: /^Drafts/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(window.location.search).toBe('');
+    expect(
+      screen.getByRole('button', { name: 'Remove filter: Drafts' }),
+    ).toBeInTheDocument();
   });
 
   it('retries a failed TIRA submission and updates the badge in place', async () => {
@@ -425,13 +481,20 @@ describe('QuotationRegister (standard list page)', () => {
     ).toBeInTheDocument();
   });
 
-  it('never moves the list state into the address bar', async () => {
+  it('keeps applied filters, never the search text, in the address bar', async () => {
     renderRegister(vi.fn().mockResolvedValue(page([OK])));
     await screen.findByRole('table');
+    const [search] = screen.getAllByLabelText(/Search quotation no/);
+    fireEvent.change(search, { target: { value: '0712345678' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    const panel = await screen.findByRole('dialog', { name: 'Filters' });
     await act(async () => {
-      fireEvent.click(screen.getAllByRole('radio', { name: 'Fleet' })[0]);
+      fireEvent.click(within(panel).getByRole('radio', { name: 'Fleet' }));
     });
-    expect(window.location.search).toBe('');
-    expect(window.location.hash).toBe('');
+    fireEvent.click(within(panel).getByRole('button', { name: /^Show / }));
+    await waitFor(() =>
+      expect(screen.getByTestId('query')).toHaveTextContent('?type=fleet'),
+    );
+    expect(screen.getByTestId('query')).not.toHaveTextContent('0712345678');
   });
 });

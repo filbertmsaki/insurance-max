@@ -5,7 +5,10 @@ import {
   type QueryKey,
 } from '@tanstack/react-query';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
-import { normalizePaginatedResponse, type PaginatedResponse } from '@/modules/shared/api/pagination';
+import {
+  normalizePaginatedResponse,
+  type PaginatedResponse,
+} from '@/modules/shared/api/pagination';
 import {
   toListParams,
   useTableState,
@@ -14,7 +17,10 @@ import {
 
 type RawPage<T> = { data: T[]; meta?: unknown; pagination?: unknown };
 
-export interface ServerTableOptions<T, F extends string> extends TableStateOptions<F> {
+export interface ServerTableOptions<
+  T,
+  F extends string,
+> extends TableStateOptions<F> {
   /** Base cache key for the list; table params are appended automatically. */
   queryKey: QueryKey;
   /**
@@ -33,7 +39,8 @@ export interface ServerTableOptions<T, F extends string> extends TableStateOptio
 }
 
 /**
- * Server-side table: in-memory state (never the browser URL) + React Query
+ * Server-side table: table state (applied filters also in the address bar,
+ * see useTableState) + React Query
  * fetch. Every request includes page/limit/search/sort/filters and the active
  * user/company in the cache key, so a response can only populate the key it
  * was requested for — stale searches can't overwrite newer results and one
@@ -43,7 +50,14 @@ export interface ServerTableOptions<T, F extends string> extends TableStateOptio
 export function useServerTable<T, F extends string = string>(
   options: ServerTableOptions<T, F>,
 ) {
-  const { queryKey, fetcher, enabled = true, extraParams, refetchInterval, ...stateOptions } = options;
+  const {
+    queryKey,
+    fetcher,
+    enabled = true,
+    extraParams,
+    refetchInterval,
+    ...stateOptions
+  } = options;
   const state = useTableState<F>(stateOptions);
   const params = { ...toListParams(state.query), ...extraParams };
 
@@ -81,7 +95,12 @@ export function useServerTable<T, F extends string = string>(
   // last valid page instead of showing an empty page.
   const { page, setPage } = state;
   useEffect(() => {
-    if (!query.isPlaceholderData && query.isSuccess && page > 1 && page > totalPages) {
+    if (
+      !query.isPlaceholderData &&
+      query.isSuccess &&
+      page > 1 &&
+      page > totalPages
+    ) {
       setPage(Math.max(totalPages, 1));
     }
   }, [page, query.isPlaceholderData, query.isSuccess, setPage, totalPages]);
@@ -98,7 +117,9 @@ export function useServerTable<T, F extends string = string>(
       loading: query.isLoading,
       isFetching: query.isFetching,
       isRefreshing: query.isRefetching && !query.isPlaceholderData,
-      error: query.error ? (query.error as Error).message || 'Failed to load records' : undefined,
+      error: query.error
+        ? (query.error as Error).message || 'Failed to load records'
+        : undefined,
       onRetry: () => void query.refetch(),
       onRefresh: () => void query.refetch(),
       page: state.page,
@@ -112,7 +133,10 @@ export function useServerTable<T, F extends string = string>(
       onSortChange: state.setSort,
       search: state.search,
       onSearchChange: state.setSearch,
-      onFilterChange: (key: string, value: string) => state.setFilter(key as F, value),
+      onFilterChange: (key: string, value: string) =>
+        state.setFilter(key as F, value),
+      onFiltersChange: (changes: Record<string, string>) =>
+        state.setFilters(changes as Partial<Record<F, string>>),
       onClearFilters: state.clearFilters,
     },
   };
@@ -121,7 +145,13 @@ export function useServerTable<T, F extends string = string>(
 /** Builds DataTable filter descriptors from option lists + current state. */
 export function tableFilters<F extends string>(
   filters: Partial<Record<F, string>>,
-  defs: Array<{ key: F; label: string; options: Array<{ label: string; value: string }>; placeholder?: string }>,
+  defs: Array<{
+    key: F;
+    label: string;
+    kind?: 'select' | 'text';
+    options?: Array<{ label: string; value: string }>;
+    placeholder?: string;
+  }>,
 ) {
   return defs.map((def) => ({ ...def, value: filters[def.key] ?? '' }));
 }

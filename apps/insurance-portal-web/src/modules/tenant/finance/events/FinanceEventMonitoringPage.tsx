@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -7,7 +8,14 @@ import { StatusBadge, humanizeStatus } from '@/components/shared/StatusBadge';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+  ActiveFilterRow,
+  FilterButton,
+  FilterPanelBody,
+  FilterPanelFooter,
+  FilterPanelFrame,
+  FilterSelectField,
+} from '@/components/ui/filter-panel';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Table,
@@ -70,8 +78,27 @@ export function FinanceEventMonitoringPage() {
   const canApprove = useAuthStore((s) =>
     s.hasPermission('finance-events:replay-approve'),
   );
-  const [status, setStatus] = useState<string>('');
+  // The status filter lives in the address bar, so refresh and links keep it.
+  const [params, setParams] = useSearchParams();
+  const rawStatus = params.get('status') ?? '';
+  const status = (FINANCE_EVENT_STATUSES as readonly string[]).includes(
+    rawStatus,
+  )
+    ? rawStatus
+    : '';
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const setStatus = (next: string) =>
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        if (next) updated.set('status', next);
+        else updated.delete('status');
+        return updated;
+      },
+      { replace: true },
+    );
   const [selected, setSelected] = useState<string | null>(null);
 
   const summary = useQuery({
@@ -180,24 +207,55 @@ export function FinanceEventMonitoringPage() {
       </Card>
 
       <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-slate-200">
-          <CardTitle>Events</CardTitle>
-          <NativeSelect
-            containerClassName="w-full sm:w-56"
-            aria-label="Filter by status"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
+        <CardHeader className="space-y-2 border-b border-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle>Events</CardTitle>
+            <FilterButton
+              ref={filterButton}
+              count={status ? 1 : 0}
+              open={filtersOpen}
+              onClick={() => setFiltersOpen(true)}
+            />
+          </div>
+          <ActiveFilterRow
+            filters={
+              status
+                ? [
+                    {
+                      id: 'status',
+                      label: `Status: ${humanizeStatus(status)}`,
+                      onRemove: () => {
+                        setStatus('');
+                        setPage(1);
+                      },
+                    },
+                  ]
+                : []
+            }
+            onClearAll={() => {
+              setStatus('');
               setPage(1);
             }}
+            filterButton={filterButton}
+          />
+          <FilterPanelFrame
+            open={filtersOpen}
+            onOpenChange={setFiltersOpen}
+            description="Narrow the finance events list"
+            filterButton={filterButton}
           >
-            <option value="">All statuses</option>
-            {FINANCE_EVENT_STATUSES.map((key) => (
-              <option key={key} value={key}>
-                {humanizeStatus(key)}
-              </option>
-            ))}
-          </NativeSelect>
+            <EventFilterDraft
+              status={status}
+              counts={s?.counts}
+              onApply={(next) => {
+                if (next !== status) {
+                  setStatus(next);
+                  setPage(1);
+                }
+                setFiltersOpen(false);
+              }}
+            />
+          </FilterPanelFrame>
         </CardHeader>
         <CardContent className="p-0">
           {events.isError && (
@@ -604,5 +662,42 @@ function ReplayQueue({
         </TableBody>
       </Table>
     </SectionCard>
+  );
+}
+
+/** The events table's filters as a draft; mounted only while the panel is open. */
+function EventFilterDraft({
+  status,
+  counts,
+  onApply,
+}: {
+  status: string;
+  counts?: Record<string, number>;
+  onApply: (status: string) => void;
+}) {
+  const [draft, setDraft] = useState(status);
+  return (
+    <>
+      <FilterPanelBody>
+        <FilterSelectField
+          label="Status"
+          allLabel="All statuses"
+          options={FINANCE_EVENT_STATUSES.map((key) => ({
+            value: key,
+            label:
+              counts?.[key] !== undefined
+                ? `${humanizeStatus(key)} (${counts[key]})`
+                : humanizeStatus(key),
+          }))}
+          value={draft}
+          onChange={setDraft}
+        />
+      </FilterPanelBody>
+      <FilterPanelFooter
+        onReset={() => setDraft('')}
+        resetDisabled={!draft}
+        onApply={() => onApply(draft)}
+      />
+    </>
   );
 }

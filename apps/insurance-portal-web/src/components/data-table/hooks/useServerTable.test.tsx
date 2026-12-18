@@ -24,7 +24,7 @@ function page(total: number, pageNo: number, limit = 10) {
 }
 
 describe('useTableState', () => {
-  it('ignores URL query params and caps the limit', () => {
+  it('reads only its filters from the URL and caps the limit', () => {
     const { result } = renderHook(
       () => useTableState({ filterKeys: ['status'] as const, defaultLimit: 999 }),
       { wrapper: wrapper('/?page=3&q=abc&status=active&sortBy=name') },
@@ -35,14 +35,14 @@ describe('useTableState', () => {
       search: undefined,
       sortBy: undefined,
       sortOrder: undefined,
-      filters: {},
+      filters: { status: 'active' },
     });
   });
 
-  it('never changes the browser location during table interactions', () => {
+  it('keeps applied filters, never the search, page or sort, in the address bar', () => {
     const { result } = renderHook(
       () => ({ table: useTableState({ filterKeys: ['status'] as const }), location: useLocation() }),
-      { wrapper: wrapper('/customers/list#top') },
+      { wrapper: wrapper('/customers/list?tab=open#top') },
     );
     act(() => result.current.table.setSearch('acme'));
     act(() => result.current.table.setFilter('status', 'active'));
@@ -57,8 +57,29 @@ describe('useTableState', () => {
       filters: { status: 'active' },
     });
     expect(result.current.location.pathname).toBe('/customers/list');
-    expect(result.current.location.search).toBe('');
+    expect(result.current.location.search).toBe('?tab=open&status=active');
     expect(result.current.location.hash).toBe('#top');
+
+    act(() => result.current.table.setFilter('status', ''));
+    expect(result.current.location.search).toBe('?tab=open');
+  });
+
+  it('keeps tables that share a page apart with a param prefix, or out of the URL', () => {
+    const { result } = renderHook(
+      () => ({
+        invoices: useTableState({
+          filterKeys: ['status'] as const,
+          urlParamPrefix: 'invoice_',
+        }),
+        drafts: useTableState({ filterKeys: ['status'] as const, urlFilters: false }),
+        location: useLocation(),
+      }),
+      { wrapper: wrapper('/billing?invoice_status=PAID&status=OPEN') },
+    );
+    expect(result.current.invoices.filters).toEqual({ status: 'PAID' });
+    expect(result.current.drafts.filters).toEqual({});
+    act(() => result.current.drafts.setFilter('status', 'DRAFT'));
+    expect(result.current.location.search).toBe('?invoice_status=PAID&status=OPEN');
   });
 
   it('resets to page 1 on search, filter, sort and page-size changes', () => {

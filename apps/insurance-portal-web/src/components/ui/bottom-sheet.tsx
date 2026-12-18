@@ -16,6 +16,7 @@ export function BottomSheet({
   description,
   children,
   className,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -24,6 +25,8 @@ export function BottomSheet({
   description?: string;
   children: ReactNode;
   className?: string;
+  /** Where focus goes on close; call preventDefault() to move it yourself. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const startY = useRef<number | null>(null);
   const [offset, setOffset] = useState(0);
@@ -39,6 +42,7 @@ export function BottomSheet({
             className,
           )}
           style={offset ? { transform: `translateY(${offset}px)` } : undefined}
+          onCloseAutoFocus={onCloseAutoFocus}
           onTouchStart={(event) => {
             const content = event.currentTarget;
             startY.current =

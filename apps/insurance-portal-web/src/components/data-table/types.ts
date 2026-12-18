@@ -15,7 +15,10 @@ export interface DataTableFilter {
   key: string;
   label: string;
   value?: string;
-  options: Array<{ label: string; value: string }>;
+  /** 'select' (default) picks one option; 'text' takes an exact value, e.g. a reference. */
+  kind?: 'select' | 'text';
+  /** Choices of a select filter. */
+  options?: Array<{ label: string; value: string }>;
   placeholder?: string;
 }
 
@@ -67,6 +70,9 @@ export interface DataTableProps<T> {
   searchDebounceMs?: number;
   filters?: DataTableFilter[];
   onFilterChange?: (key: string, value: string) => void;
+  /** Applies the filter panel's changes in one update ('' clears a filter). */
+  onFiltersChange?: (changes: Record<string, string>) => void;
+  /** Clears search and filters (e.g. from an empty state). */
   onClearFilters?: () => void;
   toolbarActions?: ReactNode;
   onRefresh?: () => void;

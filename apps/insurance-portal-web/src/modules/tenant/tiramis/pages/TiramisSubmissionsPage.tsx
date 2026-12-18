@@ -3,7 +3,6 @@ import { Eye } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, tableFilters, type Column } from '@/components/data-table';
 import { TiramisStatusBadge } from '../components/TiramisStatusBadge';
-import { TiramisTextFilter } from '../components/TiramisTextFilter';
 import { useTenantSubmissionsTable } from '../hooks';
 import type { TiramisSubmissionRecord } from '../types';
 import { TIRAMIS_TRACKING_STATUS_OPTIONS } from '../utils';
@@ -63,21 +62,19 @@ export function TiramisSubmissionsPage() {
             label: 'Status',
             options: TIRAMIS_TRACKING_STATUS_OPTIONS,
           },
+          {
+            key: 'request_id',
+            label: 'Request ID',
+            kind: 'text',
+            placeholder: 'Exact request ID',
+          },
+          {
+            key: 'business_reference',
+            label: 'Business reference',
+            kind: 'text',
+            placeholder: 'Exact business reference',
+          },
         ])}
-        toolbarActions={
-          <>
-            <TiramisTextFilter
-              value={state.filters.request_id ?? ''}
-              onChange={(value) => state.setFilter('request_id', value)}
-              placeholder="Request ID"
-            />
-            <TiramisTextFilter
-              value={state.filters.business_reference ?? ''}
-              onChange={(value) => state.setFilter('business_reference', value)}
-              placeholder="Business reference"
-            />
-          </>
-        }
         rowActions={[
           {
             label: 'View',

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { SortOrder } from '@/types';
 
 export const TABLE_PAGE_SIZES = [10, 20, 50, 100] as const;
@@ -12,6 +13,17 @@ export interface TableStateOptions<F extends string = string> {
   defaultLimit?: number;
   /** Filter values applied on first render (e.g. a tab's preset status). */
   initialFilters?: Partial<Record<F, string>>;
+  /**
+   * Keep applied filters in the address bar (default true when there are
+   * filter keys), so refresh, Back and shared links keep them. Turn off for
+   * tables inside another record's page.
+   */
+  urlFilters?: boolean;
+  /**
+   * Prefix for this table's query params when one page shows several
+   * filtered tables, e.g. "invoice_" → `?invoice_status=PAID`.
+   */
+  urlParamPrefix?: string;
 }
 
 export interface TableQueryParams<F extends string = string> {
@@ -36,12 +48,46 @@ function clampLimit(value: number) {
   return Math.min(Math.max(Math.floor(value) || 1, 1), MAX_PAGE_SIZE);
 }
 
+const MAX_URL_VALUE = 200;
+
+/** This table's filter values in a query string (keys it doesn't own are ignored). */
+function readUrlFilters(
+  search: string,
+  keys: readonly string[],
+  prefix: string,
+): Record<string, string> {
+  const params = new URLSearchParams(search);
+  const filters: Record<string, string> = {};
+  for (const key of keys) {
+    const value = params.get(prefix + key)?.trim();
+    if (value && value.length <= MAX_URL_VALUE) filters[key] = value;
+  }
+  return filters;
+}
+
+/** The query string with this table's filter params replaced. */
+function withUrlFilters(
+  search: string,
+  keys: readonly string[],
+  prefix: string,
+  filters: Record<string, string>,
+) {
+  const params = new URLSearchParams(search);
+  for (const key of keys) {
+    if (filters[key]) params.set(prefix + key, filters[key]);
+    else params.delete(prefix + key);
+  }
+  const next = params.toString();
+  return next ? `?${next}` : '';
+}
+
 /**
- * Controlled table state (page, page size, search, sort, filters) held in
- * component memory. It is deliberately never written to the browser URL:
- * table interactions must not change the pathname, query string or hash.
- * Each hook instance is independent, so several tables on one page don't
- * collide. Search, filter, sort and page-size changes reset to page 1.
+ * Controlled table state (page, page size, search, sort, filters). Search,
+ * sort and page live in component memory only, so customer search terms
+ * never reach the address bar or server logs. Applied filters are also kept
+ * in the query string (see `urlFilters`), which wins on first render. Each
+ * hook instance is independent; give tables that share a page a
+ * `urlParamPrefix`. Search, filter, sort and page-size changes reset to page 1.
  */
 export function useTableState<F extends string = string>(
   options: TableStateOptions<F> = {},
@@ -52,7 +98,12 @@ export function useTableState<F extends string = string>(
     defaultSortOrder = 'DESC',
     defaultLimit = 10,
     initialFilters,
+    urlFilters = true,
+    urlParamPrefix = '',
   } = options;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const syncUrl = urlFilters && filterKeys.length > 0;
 
   const createInitial = useCallback(
     (): InternalState => ({
@@ -69,10 +120,52 @@ export function useTableState<F extends string = string>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
-  const [state, setState] = useState<InternalState>(createInitial);
+  const [state, setState] = useState<InternalState>(() => {
+    const initial = createInitial();
+    const fromUrl = syncUrl
+      ? readUrlFilters(location.search, filterKeys, urlParamPrefix)
+      : {};
+    return Object.keys(fromUrl).length
+      ? { ...initial, filters: fromUrl }
+      : initial;
+  });
+
+  // A link to this page with other filters applies them; the address bar
+  // matching what this table wrote changes nothing.
+  const [seenSearch, setSeenSearch] = useState(location.search);
+  if (syncUrl && seenSearch !== location.search) {
+    setSeenSearch(location.search);
+    const fromUrl = readUrlFilters(location.search, filterKeys, urlParamPrefix);
+    if (
+      withUrlFilters('', filterKeys, urlParamPrefix, fromUrl) !==
+      withUrlFilters('', filterKeys, urlParamPrefix, state.filters)
+    ) {
+      setState({ ...state, filters: fromUrl, page: 1 });
+    }
+  }
+
+  useEffect(() => {
+    if (!syncUrl) return;
+    const search = withUrlFilters(
+      location.search,
+      filterKeys,
+      urlParamPrefix,
+      state.filters,
+    );
+    if (search !== location.search) {
+      // Replaces this entry, so filter changes never pile up behind Back.
+      navigate(
+        { pathname: location.pathname, search, hash: location.hash },
+        { replace: true, state: location.state },
+      );
+    }
+    // filterKeys is expected to be a stable module constant
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location, navigate, state.filters, syncUrl, urlParamPrefix]);
 
   const setPage = useCallback(
-    (p: number) => setState((s) => ({ ...s, page: Math.max(1, Math.floor(p) || 1) })),
+    (p: number) =>
+      setState((s) => ({ ...s, page: Math.max(1, Math.floor(p) || 1) })),
     [],
   );
   const setLimit = useCallback(
@@ -106,7 +199,8 @@ export function useTableState<F extends string = string>(
     [],
   );
   const setFilter = useCallback(
-    (key: F, value: string) => setFilters({ [key]: value } as Partial<Record<F, string>>),
+    (key: F, value: string) =>
+      setFilters({ [key]: value } as Partial<Record<F, string>>),
     [setFilters],
   );
   const clearFilters = useCallback(
@@ -116,7 +210,9 @@ export function useTableState<F extends string = string>(
   /** Restores defaults, e.g. when the active user or company changes. */
   const reset = useCallback(() => setState(createInitial()), [createInitial]);
 
-  const filterSignature = filterKeys.map((key) => state.filters[key] ?? '').join('\u0000');
+  const filterSignature = filterKeys
+    .map((key) => state.filters[key] ?? '')
+    .join('\u0000');
   const filters = useMemo(() => {
     const result: Partial<Record<F, string>> = {};
     filterKeys.forEach((key) => {
@@ -155,7 +251,9 @@ export function useTableState<F extends string = string>(
   };
 }
 
-export type TableState<F extends string = string> = ReturnType<typeof useTableState<F>>;
+export type TableState<F extends string = string> = ReturnType<
+  typeof useTableState<F>
+>;
 
 /** Flattens table state into API query params: `{ page, limit, search, sortBy, sortOrder, ...filters }`. */
 export function toListParams<F extends string>(query: TableQueryParams<F>) {
@@ -163,7 +261,9 @@ export function toListParams<F extends string>(query: TableQueryParams<F>) {
     page: query.page,
     limit: query.limit,
     ...(query.search ? { search: query.search } : {}),
-    ...(query.sortBy ? { sortBy: query.sortBy, sortOrder: query.sortOrder } : {}),
+    ...(query.sortBy
+      ? { sortBy: query.sortBy, sortOrder: query.sortOrder }
+      : {}),
     ...query.filters,
   };
 }

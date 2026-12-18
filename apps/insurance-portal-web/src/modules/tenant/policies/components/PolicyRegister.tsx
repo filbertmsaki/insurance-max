@@ -47,11 +47,14 @@ const FILTERS: FilterDef[] = [
     label: 'Status',
     allLabel: 'All statuses',
     options: STATUS_OPTIONS,
+    param: 'status',
   },
   {
     kind: 'select',
     key: 'tira_state',
     label: 'TIRA status',
+    chipLabel: 'TIRA',
+    param: 'tira',
     allLabel: 'Any TIRA status',
     options: [
       { value: 'success', label: 'Success' },
@@ -65,6 +68,8 @@ const FILTERS: FilterDef[] = [
     fromKey: 'period_from',
     toKey: 'period_to',
     label: 'Policy period',
+    fromParam: 'from',
+    toParam: 'to',
   },
 ];
 

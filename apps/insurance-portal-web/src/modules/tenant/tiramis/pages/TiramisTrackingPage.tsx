@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { DataTable, tableFilters, type Column } from '@/components/data-table';
-import { TiramisTextFilter } from '../components/TiramisTextFilter';
 import { TiramisStatusBadge } from '../components/TiramisStatusBadge';
 import {
   formatDateTime,
@@ -83,21 +82,19 @@ export function TiramisTrackingPage() {
             label: 'Status',
             options: TIRAMIS_TRACKING_STATUS_OPTIONS,
           },
+          {
+            key: 'tiramisRequestId',
+            label: 'Request ID',
+            kind: 'text',
+            placeholder: 'Exact request ID',
+          },
+          {
+            key: 'businessReference',
+            label: 'Business reference',
+            kind: 'text',
+            placeholder: 'Exact business reference',
+          },
         ])}
-        toolbarActions={
-          <>
-            <TiramisTextFilter
-              value={state.filters.tiramisRequestId ?? ''}
-              onChange={(value) => state.setFilter('tiramisRequestId', value)}
-              placeholder="Request ID"
-            />
-            <TiramisTextFilter
-              value={state.filters.businessReference ?? ''}
-              onChange={(value) => state.setFilter('businessReference', value)}
-              placeholder="Business reference"
-            />
-          </>
-        }
         rowActions={[
           { label: 'Open', icon: Eye, onClick: (row) => setSelectedId(row.id) },
           {

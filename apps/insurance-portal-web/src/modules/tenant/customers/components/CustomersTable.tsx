@@ -32,6 +32,7 @@ const FILTERS: FilterDef[] = [
     key: 'customer_type',
     label: 'Type',
     allLabel: 'All types',
+    param: 'type',
     options: CUSTOMER_TYPE_OPTIONS,
   },
   {

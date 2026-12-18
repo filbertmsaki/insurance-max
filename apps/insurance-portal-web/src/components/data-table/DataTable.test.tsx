@@ -1,5 +1,11 @@
 import type { ComponentProps } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DataTable, type Column } from './';
@@ -150,5 +156,71 @@ describe('DataTable', () => {
       { button: 0, ctrlKey: false },
     );
     expect(screen.queryByText('Delete')).not.toBeInTheDocument();
+  });
+
+  it('opens the filters in a panel and applies them only on Apply', async () => {
+    const onFiltersChange = vi.fn();
+    const filters = [
+      {
+        key: 'status',
+        label: 'Status',
+        value: '',
+        options: [
+          { label: 'Active', value: 'ACTIVE' },
+          { label: 'Pending', value: 'PENDING' },
+        ],
+      },
+      {
+        key: 'reference',
+        label: 'Reference',
+        kind: 'text' as const,
+        value: '',
+      },
+    ];
+    const { rerender } = renderTable({ filters, onFiltersChange });
+    // Only the Filter button is on the page; the dropdowns are not.
+    expect(screen.queryByRole('combobox', { name: /Status/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    const panel = await screen.findByRole('dialog', { name: 'Filters' });
+    fireEvent.change(within(panel).getByLabelText('Status'), {
+      target: { value: 'PENDING' },
+    });
+    fireEvent.change(within(panel).getByLabelText('Reference'), {
+      target: { value: ' REF-1 ' },
+    });
+    expect(onFiltersChange).not.toHaveBeenCalled();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Apply filters' }));
+    expect(onFiltersChange).toHaveBeenCalledWith({
+      status: 'PENDING',
+      reference: 'REF-1',
+    });
+
+    rerender(
+      <DataTable
+        columns={columns}
+        data={rows}
+        page={1}
+        limit={10}
+        total={25}
+        totalPages={3}
+        onPageChange={vi.fn()}
+        onLimitChange={vi.fn()}
+        rowKey={(row) => row.id}
+        filters={filters.map((filter) =>
+          filter.key === 'status'
+            ? { ...filter, value: 'PENDING' }
+            : { ...filter, value: 'REF-1' },
+        )}
+        onFiltersChange={onFiltersChange}
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Filter, 2 active' }),
+    ).toHaveTextContent('Filter · 2');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove filter: Status: Pending' }),
+    );
+    expect(onFiltersChange).toHaveBeenLastCalledWith({ status: '' });
   });
 });

@@ -181,8 +181,11 @@ describe('transaction registers on the standard list page', () => {
       expect.objectContaining({ include_summary: true, sortBy: 'created_at' }),
       expect.anything(),
     );
+    // Quick-view chips and their counts live in the filter panel.
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    const panel = await screen.findByRole('dialog', { name: 'Filters' });
     expect(
-      screen.getByRole('button', { name: /^Active\s*1/ }),
+      await within(panel).findByRole('button', { name: /^Active\s*1/ }),
     ).toBeInTheDocument();
   });
 
@@ -211,6 +214,8 @@ describe('transaction registers on the standard list page', () => {
     );
     const row = await loadedRow('AICL261109099');
     expect(row.querySelector('td')!.className).toMatch(/#B42318/);
+    // A search-only list has nothing to open a filter panel for.
+    expect(screen.queryByRole('button', { name: /^Filter/ })).toBeNull();
 
     fireEvent.click(
       within(row).getByRole('button', {

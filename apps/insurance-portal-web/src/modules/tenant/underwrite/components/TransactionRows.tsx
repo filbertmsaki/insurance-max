@@ -55,6 +55,8 @@ const TIRA_FILTER: FilterDef = {
   kind: 'select',
   key: 'tira_state',
   label: 'TIRA status',
+  chipLabel: 'TIRA',
+  param: 'tira',
   allLabel: 'Any TIRA status',
   options: [
     { value: 'success', label: 'Success' },
@@ -69,6 +71,8 @@ const DATE_FILTER: FilterDef = {
   fromKey: 'date_from',
   toKey: 'date_to',
   label: 'Date issued',
+  fromParam: 'from',
+  toParam: 'to',
 };
 
 const statusFilter = (values: string[]): FilterDef => ({

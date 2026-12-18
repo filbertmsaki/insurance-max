@@ -217,6 +217,7 @@ export function ReferenceDataPage() {
     defaultSortBy: 'name',
     defaultSortOrder: 'ASC',
     filterKeys: REFERENCE_FILTER_KEYS,
+    urlParamPrefix: 'vehicle_',
     fetcher: async (params, signal) => {
       const response = await apiClient.get(
         `/reference-data/vehicle/attributes/${vehicleKind}`,
@@ -238,6 +239,7 @@ export function ReferenceDataPage() {
     defaultSortBy: 'name',
     defaultSortOrder: 'ASC',
     filterKeys: REFERENCE_FILTER_KEYS,
+    urlParamPrefix: 'make_',
     fetcher: async (params, signal) => {
       const response = await apiClient.get('/reference-data/vehicle/makes', {
         params,
@@ -263,6 +265,7 @@ export function ReferenceDataPage() {
     defaultSortBy: 'name',
     defaultSortOrder: 'ASC',
     filterKeys: REFERENCE_FILTER_KEYS,
+    urlParamPrefix: 'model_',
     extraParams: { make_id: vehicleMakeId || undefined },
     fetcher: async (params, signal) => {
       const response = await apiClient.get('/reference-data/vehicle/models', {

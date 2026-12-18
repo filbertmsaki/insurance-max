@@ -50,6 +50,7 @@ export function RegulatoryWorkbenchPage() {
     queryKey: ['regulatory', 'calendar'],
     fetcher: (params, signal) => regulatoryApi.listCalendarPage(params, signal),
     filterKeys: FILTER_KEYS,
+    urlParamPrefix: 'calendar_',
     defaultSortBy: 'due_at',
     defaultSortOrder: 'ASC',
   });
@@ -60,6 +61,7 @@ export function RegulatoryWorkbenchPage() {
     queryKey: ['regulatory', 'returns'],
     fetcher: (params, signal) => regulatoryApi.listReturnsPage(params, signal),
     filterKeys: FILTER_KEYS,
+    urlParamPrefix: 'return_',
     defaultSortBy: 'created_at',
   });
   const leviesTable = useServerTable<
@@ -70,6 +72,7 @@ export function RegulatoryWorkbenchPage() {
     fetcher: (params, signal) =>
       regulatoryApi.listLevyAssessmentsPage(params, signal),
     filterKeys: FILTER_KEYS,
+    urlParamPrefix: 'levy_',
     defaultSortBy: 'created_at',
   });
   const returnRows = returnsTable.rows;

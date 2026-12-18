@@ -132,7 +132,7 @@ export function DataTable<T>({
   searchDebounceMs,
   filters,
   onFilterChange,
-  onClearFilters,
+  onFiltersChange,
   toolbarActions,
   onRefresh,
   isFetching,
@@ -304,7 +304,7 @@ export function DataTable<T>({
       searchDebounceMs={searchDebounceMs}
       filters={filters}
       onFilterChange={onFilterChange}
-      onClearFilters={onClearFilters}
+      onFiltersChange={onFiltersChange}
       toolbarActions={toolbarActions}
       onRefresh={onRefresh}
       isRefreshing={isRefreshing || isFetching}

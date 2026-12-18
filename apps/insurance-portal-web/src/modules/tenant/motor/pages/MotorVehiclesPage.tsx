@@ -142,6 +142,8 @@ export function MotorVehiclesPage() {
       key: 'customer_id',
       label: 'Owner',
       allLabel: 'All owners',
+      param: 'owner',
+      loadedOptions: true,
       options: customerOptions.map((customer) => ({
         value: customer.id,
         label: `${getCustomerDisplayName(customer)} (${customer.customer_no})`,

@@ -1,14 +1,17 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
-import { ListHeader, SummaryChips } from './ListHeader';
+import { FilterBar } from './FilterPanel';
+import { filterUrlSync, type FilterSetup } from './filterValues';
+import { ListHeader } from './ListHeader';
 import { ListMessage } from './ListStates';
-import { ListToolbar, MobileToolbar } from './ListToolbar';
 import { MobileList } from './MobileList';
 import { ListPagination, RegisterTable, type Density } from './RegisterTable';
-import type { ListPageProps, RowActionHelpers } from './types';
+import type { FilterDef, ListPageProps, RowActionHelpers } from './types';
 import { useListData } from './useListData';
 import { useListState } from './useListState';
+
+const NO_FILTER_DEFS: FilterDef[] = [];
 
 function useDensity(): [Density, (density: Density) => void] {
   const userId = useAuthStore((s) => s.user?.id ?? 'anonymous');
@@ -40,7 +43,10 @@ function useDensity(): [Density, (density: Density) => void] {
  * Standard Underwriting list page. One data source; breakpoints switch
  * between the phone list (<768px), the tablet table (768–1023px, fewer
  * columns, actions in the ⋯ menu) and the full desktop table (≥1024px).
- * Modules pass only their columns, filters, actions and fetcher.
+ * Above them, only search and a Filter button: summary chips, type chips and
+ * filters open in a panel (see FilterPanel), and applied filters are kept in
+ * the address bar. Modules pass only their columns, filters, actions and
+ * fetcher.
  */
 export function ListPage<T>(props: ListPageProps<T>) {
   const {
@@ -54,7 +60,7 @@ export function ListPage<T>(props: ListPageProps<T>) {
     fetchRows,
     summaryChips,
     typeChips,
-    filters = [],
+    filters = NO_FILTER_DEFS,
     columns,
     rowActions,
     rowId,
@@ -66,7 +72,14 @@ export function ListPage<T>(props: ListPageProps<T>) {
     stateKey,
   } = props;
   const navigate = useNavigate();
-  const list = useListState({ stateKey, defaultSort });
+  // Pages may rebuild their chips and filters each render (e.g. options
+  // loaded from the server): follow their content, not their identity.
+  const setupKey = JSON.stringify({ summaryChips, typeChips, filters });
+  const url = useMemo(
+    () => filterUrlSync(JSON.parse(setupKey) as FilterSetup),
+    [setupKey],
+  );
+  const list = useListState({ stateKey, defaultSort, url });
   const { state } = list;
   const data = useListData({ queryKey, state, fetchRows, rowId });
   const [density, setDensity] = useDensity();
@@ -105,6 +118,21 @@ export function ListPage<T>(props: ListPageProps<T>) {
   const openRow = (row: T) => list.setSelected(rowId(row));
   const rowLabel = (row: T) => mobileRow(row).title;
   const typeLabel = `${noun.one.charAt(0).toUpperCase()}${noun.one.slice(1)} type`;
+  const tableTools = {
+    columns,
+    hidden,
+    onToggleColumn: (key: string, visible: boolean) =>
+      setHidden((current) => {
+        const next = new Set(current);
+        if (visible) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    onRefresh: () => void data.refresh(),
+    refreshing: data.fetching && !data.loading,
+    density,
+    onDensityChange: setDensity,
+  };
 
   return (
     <div className="space-y-5 text-slate-900 tabular-nums">
@@ -116,32 +144,21 @@ export function ListPage<T>(props: ListPageProps<T>) {
         extras={headerExtras}
       />
 
-      {summaryChips?.length ? (
-        <div>
-          <SummaryChips
-            chips={summaryChips}
-            counts={data.summary}
-            value={state.view}
-            onChange={list.setView}
-            label={`Filter ${noun.many} by state`}
-          />
-        </div>
-      ) : null}
+      <FilterBar
+        list={list}
+        setup={{ summaryChips, typeChips, filters }}
+        noun={noun}
+        searchPlaceholder={searchPlaceholder}
+        typeLabel={typeLabel}
+        total={data.total}
+        loading={data.loading}
+        queryKey={queryKey}
+        fetchRows={fetchRows}
+        tools={tableTools}
+      />
 
       {/* Phone (<768px) */}
       <div className="space-y-2 md:hidden">
-        <MobileToolbar
-          state={list}
-          searchPlaceholder={searchPlaceholder}
-          typeChips={typeChips}
-          typeLabel={typeLabel}
-          filters={filters}
-          resultLabel={
-            data.loading
-              ? 'Show results'
-              : `Show ${data.total} ${data.total === 1 ? noun.one : noun.many}`
-          }
-        />
         <MobileList
           rows={data.accumulatedRows}
           rowId={rowId}
@@ -166,27 +183,6 @@ export function ListPage<T>(props: ListPageProps<T>) {
         aria-label={`${title} table`}
         className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm max-md:hidden"
       >
-        <ListToolbar
-          state={list}
-          searchPlaceholder={searchPlaceholder}
-          typeChips={typeChips}
-          typeLabel={typeLabel}
-          filters={filters}
-          columns={columns}
-          hidden={hidden}
-          onToggleColumn={(key, visible) =>
-            setHidden((current) => {
-              const next = new Set(current);
-              if (visible) next.delete(key);
-              else next.add(key);
-              return next;
-            })
-          }
-          onRefresh={() => void data.refresh()}
-          refreshing={data.fetching && !data.loading}
-          density={density}
-          onDensityChange={setDensity}
-        />
         <RegisterTable
           columns={visibleColumns}
           rows={data.rows}

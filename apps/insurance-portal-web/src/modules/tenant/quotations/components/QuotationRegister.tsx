@@ -81,14 +81,20 @@ const FILTERS: FilterDef[] = [
     kind: 'select',
     key: 'tira_state',
     label: 'TIRA status',
+    chipLabel: 'TIRA',
     allLabel: 'Any TIRA status',
     options: TIRA_STATE_OPTIONS,
+    param: 'tira',
+    // The menu's "Failed submissions" link: ?tira_status=FAILED.
+    paramAliases: ['tira_status'],
   },
   {
     kind: 'date-range',
     fromKey: 'date_from',
     toKey: 'date_to',
     label: 'Date issued',
+    fromParam: 'from',
+    toParam: 'to',
   },
 ];
 
