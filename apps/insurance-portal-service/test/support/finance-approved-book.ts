@@ -26,6 +26,7 @@ export async function approveTestBook(
     additionalPreparers?: string[];
     singleUserReview?: boolean;
     usePremiumPostingTemplate?: boolean;
+    useGuidedPremiumContext?: boolean;
   },
 ) {
   const {
@@ -237,6 +238,29 @@ export async function approveTestBook(
     });
     configs.push(pin);
     return pin;
+  };
+  const prepareControls = async (
+    section: 'dimensions' | 'controls' | 'routing',
+    settings: Record<string, unknown> = {},
+  ) => {
+    const path = 'setup/configurations/insurer-controls';
+    const rows: { id: string; release_hash: string }[] = await post(
+      maker,
+      path,
+      { section, ...settings },
+    );
+    expect(await post(maker, path, { section, ...settings })).toEqual(rows);
+    const items = rows.map((row) => ({ id: row.id, hash: row.release_hash }));
+    await post(maker, 'setup/configurations/setup-decisions', {
+      items,
+      action: 'SUBMIT',
+    });
+    await post(checker, 'setup/configurations/setup-decisions', {
+      items,
+      action: 'REVIEW_INACTIVE',
+    });
+    configs.push(...items);
+    return items;
   };
   const products: {
     id: string;
@@ -565,22 +589,24 @@ export async function approveTestBook(
     "INSERT INTO departments(company_id,code,name) VALUES($1,'FINQA_IT','Information Technology'),($1,'FINQA_OPS','Operations') RETURNING id",
     [company],
   );
-  const dim = await config('DIMENSIONS', {
-    schema: 'FINANCE_DIMENSIONS_V1',
-    companyMaster: {
-      schema: 'FINANCE_COMPANY_DIMENSION_MASTER_V1',
-      branchIds: branches.map((x: { id: string }) => x.id),
-      productIds,
-    },
-    activationAuthorized: false,
-    definitions: ['TENANT', 'LEGAL_ENTITY', 'BOOK'].map((code) => ({
-      code,
-      label: code,
-      valueType: 'ID',
-      required: true,
-      source: 'Company scope',
-    })),
-  });
+  const dim = usePremiumPostingTemplate
+    ? (await prepareControls('dimensions'))[0]
+    : await config('DIMENSIONS', {
+        schema: 'FINANCE_DIMENSIONS_V1',
+        companyMaster: {
+          schema: 'FINANCE_COMPANY_DIMENSION_MASTER_V1',
+          branchIds: branches.map((x: { id: string }) => x.id),
+          productIds,
+        },
+        activationAuthorized: false,
+        definitions: ['TENANT', 'LEGAL_ENTITY', 'BOOK'].map((code) => ({
+          code,
+          label: code,
+          valueType: 'ID',
+          required: true,
+          source: 'Company scope',
+        })),
+      });
   await step('G04-06', {
     chartReleaseId: chart.id,
     chartReleaseHash: chart.hash,
@@ -761,7 +787,9 @@ export async function approveTestBook(
   });
   if (usePremiumPostingTemplate) {
     const path = 'setup/configurations/insurer-premium-template';
-    const request = { scope, previous: posting };
+    const request = options.useGuidedPremiumContext
+      ? { scope, includePaaLedger: true }
+      : { scope, previous: posting };
     const draft = await call(maker, path, request);
     expect(await call(maker, path, request)).toEqual(draft);
     const draftPath = 'setup/configurations/' + draft.id;
@@ -777,7 +805,7 @@ export async function approveTestBook(
           version: INSURER_PREMIUM_POSTING_TEMPLATE,
           chartReleaseId: chart.id,
           chartReleaseHash: chart.hash,
-          copiedFrom: posting,
+          ...(!options.useGuidedPremiumContext && { copiedFrom: posting }),
         },
         rules: expect.arrayContaining([
           expect.objectContaining({
@@ -818,91 +846,101 @@ export async function approveTestBook(
       hash: draft.release_hash,
     };
   }
-  await config('CURRENCY_RULES', {
-    schema: 'FINANCE_CURRENCY_RULES_V1',
-    activationAuthorized: false,
-    ...currencies,
-    assessmentReference: assessment.id + '/' + assessment.hash,
-    fxOwnership: 'ONE_OWNER_PER_EXPOSURE',
-  });
-  await config('TAX_RULES', {
-    schema: 'FINANCE_TAX_RULES_V1',
-    activationAuthorized: false,
-    sourceTaxCatalogue: product ? 'LEGACY_TAXES' : 'NO_SOURCE_TAX_RULES',
-    applicabilityReason: reason,
-    calculationOwner: 'EXISTING_SOURCE_TAX_ENGINE',
-    missingBreakdownTreatment: 'BLOCK_POSTING',
-    preserveCustomerPayable: true,
-    sourceTaxRuleIds: taxId ? [taxId] : [],
-  });
-  const assoc = await config('SOURCE_ASSOCIATIONS', undefined, {
-    sourceMapIds: [map.map.id],
-  });
-  await config('APPROVAL_RULES', {
-    schema: 'FINANCE_APPROVAL_PROFILE_V1',
-    purpose: 'JOURNAL_CANDIDATE_ONLY',
-    roleCode: 'FINANCE_REVIEWER',
-    requiredCheckers: singleUserReview ? 1 : 2,
-    ttlSeconds: 86400,
-  });
-  const contract = await config('EVENT_CONTRACTS', {
-    schema: 'FINANCE_EVENT_CONTRACT_V1',
-    purpose: 'SOURCE_FACT_REFERENCE',
-    eventType: 'source.policy.terms-snapshotted.v1',
-    schemaVersion: '1.0.0',
-    producerId: 'INSURANCE_PORTAL_FINANCE',
-    sourceSystem: 'INSURANCE_PORTAL_FINANCE',
-    aggregateType: 'POLICY',
-    factKind: 'POLICY_TERMS',
-    codec: 'SOURCE_SNAPSHOT_REFERENCE_V1',
-  });
-  await config('EVENT_ROUTES', {
-    schema: 'FINANCE_EVENT_ROUTE_V1',
-    contractId: contract.id,
-    contractHash: contract.hash,
-    sourceAssociationId: assoc.id,
-    sourceAssociationHash: assoc.hash,
-    sourceMapId: map.map.id,
-    sourceMapHash: map.hash,
-  });
-  await config('INTEGRATION_RULES', {
-    schema: 'FINANCE_INTEGRATION_RULES_V1',
-    purpose: 'INACTIVE_REFERENCE_ONLY',
-    handler: 'HOLD_REFERENCE_V1',
-    leaseSeconds: 30,
-    maxAttempts: 3,
-    retryDelaySeconds: 0,
-    consumerId: 'REFERENCE_CONSUMER',
-  });
-  await config('EXCEPTION_RULES', {
-    schema: 'FINANCE_EXCEPTION_RULES_V1',
-    purpose: 'INACTIVE_REFERENCE_ONLY',
-    replayTtlSeconds: 300,
-    additionalAttempts: 1,
-    maxReplaysPerItem: 2,
-    proposedOwnerDueSeconds: null,
-    proposedEscalationSeconds: null,
-  });
-  await config('QUOTATION_BILLING_RULES', {
-    schema: 'FINANCE_QUOTATION_BILLING_RULES_V1',
-    purpose: 'MEMORANDUM_ONLY',
-    recognition: 'HELD_INACTIVE',
-    maxLines: 10,
-  });
-  await config('RECEIVABLE_CONTROLS', {
-    schema: 'FINANCE_RECEIVABLE_CONTROLS_V1',
-    purpose: 'INACTIVE_CONTROLS_ONLY',
-    recognition: 'HELD_INACTIVE',
-    cashAccounts: [
-      {
-        sourceAccountId: randomUUID(),
-        sourceCompanyId: company,
-        currency: 'TZS',
-        decimalScale: 2,
-      },
-    ],
-    ageingBands: [30, 60, 90],
-  });
+  if (usePremiumPostingTemplate) {
+    await prepareControls('controls', {
+      taxCatalogue: 'LEGACY_TAXES',
+      taxIds: [taxId],
+      role: 'FINANCE_REVIEWER',
+      reviewers: singleUserReview ? 1 : 2,
+    });
+    await prepareControls('routing');
+  } else {
+    await config('CURRENCY_RULES', {
+      schema: 'FINANCE_CURRENCY_RULES_V1',
+      activationAuthorized: false,
+      ...currencies,
+      assessmentReference: assessment.id + '/' + assessment.hash,
+      fxOwnership: 'ONE_OWNER_PER_EXPOSURE',
+    });
+    await config('TAX_RULES', {
+      schema: 'FINANCE_TAX_RULES_V1',
+      activationAuthorized: false,
+      sourceTaxCatalogue: product ? 'LEGACY_TAXES' : 'NO_SOURCE_TAX_RULES',
+      applicabilityReason: reason,
+      calculationOwner: 'EXISTING_SOURCE_TAX_ENGINE',
+      missingBreakdownTreatment: 'BLOCK_POSTING',
+      preserveCustomerPayable: true,
+      sourceTaxRuleIds: taxId ? [taxId] : [],
+    });
+    const assoc = await config('SOURCE_ASSOCIATIONS', undefined, {
+      sourceMapIds: [map.map.id],
+    });
+    await config('APPROVAL_RULES', {
+      schema: 'FINANCE_APPROVAL_PROFILE_V1',
+      purpose: 'JOURNAL_CANDIDATE_ONLY',
+      roleCode: 'FINANCE_REVIEWER',
+      requiredCheckers: singleUserReview ? 1 : 2,
+      ttlSeconds: 86400,
+    });
+    const contract = await config('EVENT_CONTRACTS', {
+      schema: 'FINANCE_EVENT_CONTRACT_V1',
+      purpose: 'SOURCE_FACT_REFERENCE',
+      eventType: 'source.policy.terms-snapshotted.v1',
+      schemaVersion: '1.0.0',
+      producerId: 'INSURANCE_PORTAL_FINANCE',
+      sourceSystem: 'INSURANCE_PORTAL_FINANCE',
+      aggregateType: 'POLICY',
+      factKind: 'POLICY_TERMS',
+      codec: 'SOURCE_SNAPSHOT_REFERENCE_V1',
+    });
+    await config('EVENT_ROUTES', {
+      schema: 'FINANCE_EVENT_ROUTE_V1',
+      contractId: contract.id,
+      contractHash: contract.hash,
+      sourceAssociationId: assoc.id,
+      sourceAssociationHash: assoc.hash,
+      sourceMapId: map.map.id,
+      sourceMapHash: map.hash,
+    });
+    await config('INTEGRATION_RULES', {
+      schema: 'FINANCE_INTEGRATION_RULES_V1',
+      purpose: 'INACTIVE_REFERENCE_ONLY',
+      handler: 'HOLD_REFERENCE_V1',
+      leaseSeconds: 30,
+      maxAttempts: 3,
+      retryDelaySeconds: 0,
+      consumerId: 'REFERENCE_CONSUMER',
+    });
+    await config('EXCEPTION_RULES', {
+      schema: 'FINANCE_EXCEPTION_RULES_V1',
+      purpose: 'INACTIVE_REFERENCE_ONLY',
+      replayTtlSeconds: 300,
+      additionalAttempts: 1,
+      maxReplaysPerItem: 2,
+      proposedOwnerDueSeconds: null,
+      proposedEscalationSeconds: null,
+    });
+    await config('QUOTATION_BILLING_RULES', {
+      schema: 'FINANCE_QUOTATION_BILLING_RULES_V1',
+      purpose: 'MEMORANDUM_ONLY',
+      recognition: 'HELD_INACTIVE',
+      maxLines: 10,
+    });
+    await config('RECEIVABLE_CONTROLS', {
+      schema: 'FINANCE_RECEIVABLE_CONTROLS_V1',
+      purpose: 'INACTIVE_CONTROLS_ONLY',
+      recognition: 'HELD_INACTIVE',
+      cashAccounts: [
+        {
+          sourceAccountId: randomUUID(),
+          sourceCompanyId: company,
+          currency: 'TZS',
+          decimalScale: 2,
+        },
+      ],
+      ageingBands: [30, 60, 90],
+    });
+  }
   await step(
     'G04-07',
     {
@@ -1006,7 +1044,7 @@ export async function approveTestBook(
     },
     ['TAX_APPLICABILITY'],
   );
-  const ctx: any = {
+  let ctx: any = {
     schema: 'FINANCE_CURRENCY_CONTEXT_V1',
     version: 1,
     sourceCompanyId: company,
@@ -1114,24 +1152,44 @@ export async function approveTestBook(
       creditRoles: roleCodes,
     });
   }
+  const guided = usePremiumPostingTemplate
+    ? await call(maker, 'setup/premium-ledger-plan?' + query)
+    : undefined;
+  if (guided) {
+    expect(guided).toMatchObject({
+      context: {
+        functionalCurrency: 'TZS',
+        allowedComponents: expect.arrayContaining([
+          expect.objectContaining({ component: 'PREMIUM_MEMO' }),
+          expect.objectContaining({ component: 'PREMIUM_COLLECTION' }),
+        ]),
+      },
+      required: expect.arrayContaining(['AP-07.01', 'AP-08.01']),
+      policies: [],
+    });
+  }
+  if (options.useGuidedPremiumContext) ctx = guided.context;
   const policies = new Map<string, { id: string; hash: string }>();
-  for (const policyCode of [
-    'AP-01.01',
-    'AP-02.01',
-    'AP-03.01',
-    'AP-04.01',
-    'AP-04.02',
-    'AP-05.01',
-    'AP-06.01',
-    'AP-06.02',
-    'AP-33.01',
-    'AP-20.01',
-    'AP-20.04',
-    'AP-31.01',
-    'AP-32.01',
-    'AP-08.01',
-    ...(insurer ? ['AP-07.01', 'AP-23.02'] : []),
-  ]) {
+  const requiredPolicies: string[] = options.useGuidedPremiumContext
+    ? guided.required
+    : [
+        'AP-01.01',
+        'AP-02.01',
+        'AP-03.01',
+        'AP-04.01',
+        'AP-04.02',
+        'AP-05.01',
+        'AP-06.01',
+        'AP-06.02',
+        'AP-33.01',
+        'AP-20.01',
+        'AP-20.04',
+        'AP-31.01',
+        'AP-32.01',
+        'AP-08.01',
+        ...(insurer ? ['AP-07.01', 'AP-23.02'] : []),
+      ];
+  for (const policyCode of requiredPolicies) {
     const definition = {
       schema: 'FINANCE_POLICY_V1',
       policyCode,
@@ -1148,7 +1206,9 @@ export async function approveTestBook(
       effectiveFrom: since,
       effectiveTo: until,
       configuration: {
-        currencyContextHash: currencyContextPolicyHash(ctx),
+        currencyContextHash: options.useGuidedPremiumContext
+          ? guided.contextHash
+          : currencyContextPolicyHash(ctx),
         businessProfile: profile,
       },
       decisionReferences: [],

@@ -407,11 +407,64 @@ export class FinanceSetupController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() value: unknown,
   ) {
-    const b = this.body(value, ['previous']);
+    const b = this.body(value, ['previous', 'includePaaLedger']);
     return this.configuration.prepareInsurerPremiumPosting(
       await this.actor(user, b.scope),
       b.scope,
       b.previous,
+      b.includePaaLedger,
+    );
+  }
+  @Post('configurations/insurer-controls')
+  @Permissions(FinancePermissions.CONFIG_PREPARE)
+  async prepareInsurerControls(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() value: unknown,
+  ) {
+    const body = this.body(value, [
+      'section',
+      'reason',
+      'taxCatalogue',
+      'taxIds',
+      'role',
+      'reviewers',
+    ]);
+    return this.configuration.prepareInsurerControls(
+      await this.actor(user, body.scope),
+      body.scope,
+      body.section,
+      body.reason,
+      body.taxCatalogue,
+      body.taxIds,
+      body.role,
+      body.reviewers,
+    );
+  }
+  @Post('configurations/setup-decisions')
+  @Permissions(FinancePermissions.FOUNDATION_READ)
+  async decideSetupControls(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() value: unknown,
+  ) {
+    const body = this.body(value, ['items', 'action', 'reason']);
+    return this.configuration.decideSetupControls(
+      await this.actor(user, body.scope),
+      body.scope,
+      body.items,
+      body.action,
+      body.reason,
+    );
+  }
+  @Get('premium-ledger-plan')
+  @Permissions(FinancePermissions.FOUNDATION_READ)
+  async premiumLedgerPlan(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: unknown,
+  ) {
+    const scope = this.scope(query);
+    return this.configuration.premiumLedgerPlan(
+      await this.actor(user, scope),
+      scope,
     );
   }
   @Post('configurations/:id/submit')

@@ -173,6 +173,9 @@ const overview = z.object({
           id: z.string().uuid(),
           tax_name: z.string(),
           tax_code: z.string(),
+          source: z.enum(['LEGACY_TAXES', 'PRODUCT_TAX_RULES']).optional(),
+          is_active: z.boolean().optional(),
+          status: z.string().optional(),
         })
         .passthrough(),
     ),
@@ -232,6 +235,9 @@ const overview = z.object({
     )
     .optional(),
   bookRole: z.unknown().optional(),
+  journalApprovalRoles: z
+    .array(z.object({ code: z.string(), name: z.string() }))
+    .optional(),
   functionalCurrency: z.unknown().optional(),
   accountingBasis: z.unknown().optional(),
   operating: z
@@ -245,6 +251,16 @@ const overview = z.object({
             z.object({
               state: z.literal('ACTION_REQUIRED'),
               instruction: z.string(),
+              action: z
+                .enum([
+                  'RELEASE',
+                  'SOURCE_POSTING',
+                  'POSTING_RULES',
+                  'CASH_ACCOUNTS',
+                  'MEASUREMENT',
+                  'FISCAL_CONNECTION',
+                ])
+                .optional(),
             }),
             z.object({
               state: z.literal('NOT_APPLICABLE'),
@@ -698,6 +714,7 @@ export const setupApi = {
   async prepareInsurerPremiumPosting(
     scope: FoundationScope,
     previous?: SetupOverview['inventory']['configurations'][number],
+    includePaaLedger = false,
   ) {
     const { data } = await apiClient.post(
       `${base}/configurations/insurer-premium-template`,
@@ -706,9 +723,47 @@ export const setupApi = {
         ...(previous && {
           previous: { id: previous.id, hash: previous.release_hash },
         }),
+        ...(includePaaLedger && { includePaaLedger }),
       },
     );
     return z.object({ id: z.string().uuid(), release_hash: hash }).parse(data);
+  },
+  async prepareInsurerControls(
+    scope: FoundationScope,
+    input: {
+      section: 'dimensions' | 'controls' | 'routing';
+      reason: string;
+      taxCatalogue?: string;
+      taxIds?: string[];
+      role?: string;
+      reviewers?: number;
+    },
+  ) {
+    const { data } = await apiClient.post(
+      `${base}/configurations/insurer-controls`,
+      {
+        scope: scopeParams(scope),
+        ...input,
+      },
+    );
+    return z
+      .array(z.object({ id: z.string().uuid(), release_hash: hash }))
+      .parse(data);
+  },
+  async decideSetupControls(
+    scope: FoundationScope,
+    rows: SetupOverview['inventory']['configurations'],
+    action: 'SUBMIT' | 'REVIEW_INACTIVE',
+    reason: string,
+  ) {
+    return (
+      await apiClient.post(`${base}/configurations/setup-decisions`, {
+        scope: scopeParams(scope),
+        items: rows.map((row) => ({ id: row.id, hash: row.release_hash })),
+        action,
+        reason,
+      })
+    ).data;
   },
   async configuration(
     s: FoundationScope,
@@ -790,6 +845,41 @@ export const setupApi = {
         definition,
       })
     ).data;
+  },
+  async premiumLedgerPlan(s: FoundationScope, signal?: AbortSignal) {
+    const { data } = await apiClient.get(`${base}/premium-ledger-plan`, {
+      params: scopeParams(s),
+      signal,
+    });
+    const plan = z
+      .object({
+        scope: overview.shape.scope,
+        businessProfile: z.string(),
+        context: z
+          .object({
+            version: z.number().int().positive(),
+            effectiveFrom: z.string(),
+            effectiveTo: z.string().nullable(),
+            functionalCurrency: z.string(),
+            presentationCurrencies: z.array(z.string()),
+          })
+          .passthrough(),
+        contextHash: hash,
+        required: z.array(z.string()),
+        policies: z.array(
+          z.object({ id: z.string().uuid(), hash, code: z.string() }),
+        ),
+      })
+      .parse(data);
+    if (
+      plan.scope.tenantId !== s.tenantId ||
+      plan.scope.legalEntityId !== s.legalEntityId ||
+      plan.scope.bookId !== s.bookId
+    )
+      throw new Error(
+        'The reviewed ledger plan belongs to another accounting book.',
+      );
+    return plan;
   },
   async policy(
     s: FoundationScope,

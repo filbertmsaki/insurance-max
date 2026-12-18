@@ -124,7 +124,7 @@ export function WizardStepHeader({
   description,
   status,
 }: {
-  progress: string;
+  progress?: string;
   title: string;
   description: ReactNode;
   status?: ReactNode;

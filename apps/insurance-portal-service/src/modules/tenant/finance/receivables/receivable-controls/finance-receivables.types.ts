@@ -24,7 +24,7 @@ export interface ReceivableProfile {
   schema: 'FINANCE_RECEIVABLE_CONTROLS_V1';
   purpose: 'INACTIVE_CONTROLS_ONLY';
   recognition: 'HELD_INACTIVE';
-  scope?: 'MANUAL_BOOKKEEPING_ONLY';
+  scope?: 'MANUAL_BOOKKEEPING_ONLY' | 'NATIVE_PREMIUM_COLLECTIONS';
   cashAccounts: {
     sourceAccountId: string;
     sourceCompanyId: string;
@@ -98,14 +98,18 @@ export function receivableProfile(
   deps: string[],
 ): ReceivableProfile {
   const p = JSON.parse(canonicalFinanceJson(value));
-  const manual = p?.scope === 'MANUAL_BOOKKEEPING_ONLY';
+  // Native collections use the approved bank and till register. Keep source
+  // evidence imports on hold until a separate source account is reviewed.
+  const held =
+    p?.scope === 'MANUAL_BOOKKEEPING_ONLY' ||
+    p?.scope === 'NATIVE_PREMIUM_COLLECTIONS';
   approvalFields(p, [
     'schema',
     'purpose',
     'recognition',
     'cashAccounts',
     'ageingBands',
-    ...(manual ? ['scope'] : []),
+    ...(held ? ['scope'] : []),
   ]);
   if (
     p.schema !== 'FINANCE_RECEIVABLE_CONTROLS_V1' ||
@@ -115,7 +119,7 @@ export function receivableProfile(
       deps.includes(d),
     ) ||
     !Array.isArray(p.cashAccounts) ||
-    (manual ? p.cashAccounts.length !== 0 : p.cashAccounts.length < 1) ||
+    (held ? p.cashAccounts.length !== 0 : p.cashAccounts.length < 1) ||
     p.cashAccounts.length > 100 ||
     !Array.isArray(p.ageingBands) ||
     p.ageingBands.length < 1 ||

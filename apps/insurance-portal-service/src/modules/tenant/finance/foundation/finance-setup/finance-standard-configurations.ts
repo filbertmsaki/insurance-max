@@ -37,7 +37,8 @@ export interface StandardFinanceConfigurationInput {
   currencyAssessment: SetupPin & { answers: Readonly<Record<string, unknown>> };
   approval: { roleCode: string; requiredCheckers: 1 | 2 };
   cashAccountId?: string;
-  manualPosting: {
+  insurerControls?: true;
+  manualPosting?: {
     component: string;
     policyCode: string;
     debitRoles: readonly string[];
@@ -62,6 +63,7 @@ export function buildStandardFinanceConfigurations(
     currencyAssessment,
     approval,
     cashAccountId,
+    insurerControls,
     manualPosting,
     routing,
   } = input;
@@ -110,32 +112,35 @@ export function buildStandardFinanceConfigurations(
             !product.riskIds.every(setupUuid) ||
             new Set(product.riskIds).size !== product.riskIds.length,
         )
-      : tax || cashAccountId
+      : !insurerControls && (tax || cashAccountId)
   ) {
     throw new BadRequestException(
       'Select the active company products and include every current product and risk reference.',
     );
   }
   if (
-    tax &&
-    (!['LEGACY_TAXES', 'PRODUCT_TAX_RULES'].includes(tax.catalogue) ||
-      !tax.ruleIds.length ||
-      !tax.ruleIds.every(setupUuid) ||
-      new Set(tax.ruleIds).size !== tax.ruleIds.length)
+    (insurerControls && !tax) ||
+    (tax &&
+      (!['LEGACY_TAXES', 'PRODUCT_TAX_RULES'].includes(tax.catalogue) ||
+        !tax.ruleIds.length ||
+        !tax.ruleIds.every(setupUuid) ||
+        new Set(tax.ruleIds).size !== tax.ruleIds.length))
   ) {
     throw new BadRequestException(
       'Select existing company tax rules that apply to this book.',
     );
   }
   if (
-    manualPosting.component !== 'MANUAL' ||
-    manualPosting.policyCode !== 'AP-04.02' ||
-    [manualPosting.debitRoles, manualPosting.creditRoles].some(
-      (roles) =>
-        !roles.length ||
-        !roles.every(candidateCode) ||
-        new Set(roles).size !== roles.length,
-    )
+    !insurerControls &&
+    (!manualPosting ||
+      manualPosting.component !== 'MANUAL' ||
+      manualPosting.policyCode !== 'AP-04.02' ||
+      [manualPosting.debitRoles, manualPosting.creditRoles].some(
+        (roles) =>
+          !roles.length ||
+          !roles.every(candidateCode) ||
+          new Set(roles).size !== roles.length,
+      ))
   ) {
     throw new BadRequestException(
       'Select reviewed debit and credit roles for manual journals.',
@@ -149,12 +154,13 @@ export function buildStandardFinanceConfigurations(
     | Record<string, unknown>
     | undefined;
   if (
-    assessment.functionalCurrency !== 'TZS' ||
-    !tzsOnly(assessment.presentationCurrencies) ||
-    !tzsOnly(assessment.transactionCurrencies) ||
-    !scales ||
-    Object.keys(scales).length !== 1 ||
-    scales.TZS !== 2
+    !insurerControls &&
+    (assessment.functionalCurrency !== 'TZS' ||
+      !tzsOnly(assessment.presentationCurrencies) ||
+      !tzsOnly(assessment.transactionCurrencies) ||
+      !scales ||
+      Object.keys(scales).length !== 1 ||
+      scales.TZS !== 2)
   ) {
     throw new BadRequestException(
       'Standard bookkeeping requires a reviewed TZS-only currency assessment with two decimal places.',
@@ -167,7 +173,7 @@ export function buildStandardFinanceConfigurations(
     payload?: FinanceConfigurationInput['payload'],
   ): FinanceConfigurationInput => ({
     kind,
-    key: 'STANDARD_BOOKKEEPING',
+    key: insurerControls ? 'INSURANCE_BOOK_SETUP' : 'STANDARD_BOOKKEEPING',
     version: 1,
     effectiveFrom,
     effectiveTo,
@@ -213,40 +219,43 @@ export function buildStandardFinanceConfigurations(
       source: 'Company accounting scope',
     })),
   });
-  const posting = record('POSTING_RULES', ['DEC-01', 'DEC-12'], {
-    schema: 'FINANCE_POSTING_RULES_V1',
-    activationAuthorized: false,
-    rules: [
-      {
-        sourceEvent: manualPosting.component,
-        economicEffectKey: manualPosting.component,
-        layer: 'OPERATIONAL',
-        postingAuthority: 'FINANCE',
-        enabled: false,
-        financialPosting: true,
-        policyReferences: [manualPosting.policyCode],
-        unresolvedDecisions: [],
-        debitRoles: [...manualPosting.debitRoles],
-        creditRoles: [...manualPosting.creditRoles],
-      },
-    ],
-    ...(products && {
-      productMapping: {
-        schema: 'FINANCE_PRODUCT_MAPPING_V1',
-        activationAuthorized: false,
-        entries: products.map((product) => ({
-          productId: product.productId,
-          productVersionId: product.productVersionId,
-          disposition: product.inScope ? 'IN_SCOPE' : 'EXCLUDED',
-          reason: product.inScope
-            ? 'Included in the manual bookkeeping scope.'
-            : 'Outside the selected scope of this book.',
-          riskIds: product.inScope ? [...product.riskIds] : [],
-          ruleKeys: product.inScope ? [manualPosting.component] : [],
-        })),
-      },
-    }),
-  });
+  const posting =
+    !insurerControls && manualPosting
+      ? record('POSTING_RULES', ['DEC-01', 'DEC-12'], {
+          schema: 'FINANCE_POSTING_RULES_V1',
+          activationAuthorized: false,
+          rules: [
+            {
+              sourceEvent: manualPosting.component,
+              economicEffectKey: manualPosting.component,
+              layer: 'OPERATIONAL',
+              postingAuthority: 'FINANCE',
+              enabled: false,
+              financialPosting: true,
+              policyReferences: [manualPosting.policyCode],
+              unresolvedDecisions: [],
+              debitRoles: [...manualPosting.debitRoles],
+              creditRoles: [...manualPosting.creditRoles],
+            },
+          ],
+          ...(products && {
+            productMapping: {
+              schema: 'FINANCE_PRODUCT_MAPPING_V1',
+              activationAuthorized: false,
+              entries: products.map((product) => ({
+                productId: product.productId,
+                productVersionId: product.productVersionId,
+                disposition: product.inScope ? 'IN_SCOPE' : 'EXCLUDED',
+                reason: product.inScope
+                  ? 'Included in the manual bookkeeping scope.'
+                  : 'Outside the selected scope of this book.',
+                riskIds: product.inScope ? [...product.riskIds] : [],
+                ruleKeys: product.inScope ? [manualPosting.component] : [],
+              })),
+            },
+          }),
+        })
+      : undefined;
   const taxRules = record('TAX_RULES', ['DEC-05', 'DEC-12'], {
     schema: 'FINANCE_TAX_RULES_V1',
     activationAuthorized: false,
@@ -322,12 +331,19 @@ export function buildStandardFinanceConfigurations(
               },
             ],
           }
-        : { scope: 'MANUAL_BOOKKEEPING_ONLY', cashAccounts: [] }),
+        : {
+            scope: insurerControls
+              ? 'NATIVE_PREMIUM_COLLECTIONS'
+              : 'MANUAL_BOOKKEEPING_ONLY',
+            cashAccounts: [],
+          }),
       ageingBands: [30, 60, 90],
     },
   );
 
-  [currency, dimensions, posting, taxRules].forEach(validateSetupConfiguration);
+  [currency, dimensions, ...(posting ? [posting] : []), taxRules].forEach(
+    validateSetupConfiguration,
+  );
   validateApprovalProfile(approvalRules.payload, approvalRules.dependencyRefs);
   validateEventContract(eventContract.payload, eventContract.dependencyRefs);
   validateIntegrationProfile(integration.payload, integration.dependencyRefs);
@@ -339,7 +355,7 @@ export function buildStandardFinanceConfigurations(
     sourceAssociations,
     currency,
     dimensions,
-    posting,
+    ...(posting ? [posting] : []),
     taxRules,
     approvalRules,
     eventContract,

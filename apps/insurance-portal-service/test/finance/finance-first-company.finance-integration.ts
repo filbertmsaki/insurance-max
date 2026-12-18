@@ -657,6 +657,117 @@ describe('FIN-01 first company through first live journals', () => {
     Number(process.env.FINANCE_TEST_ACCEPTANCE_TIMEOUT_MS ?? 720000),
   );
 
+  it(
+    'activates the guided premium ledger and posts its first approved collection',
+    () =>
+      withNewCompany(
+        async (session) => {
+          const { call, checker, customer, document, db } = session;
+          const book = await approveTestBook(session, {
+            profile: 'INSURER',
+            singleUserReview: true,
+            usePremiumPostingTemplate: true,
+            useGuidedPremiumContext: true,
+          });
+          const { readiness } = await call(
+            checker,
+            'foundation/gl?' + book.query,
+          );
+          expect(readiness.blockers).toEqual([]);
+          await book.post(checker, 'foundation/gl/deployments', {
+            input: {
+              action: 'ENABLE',
+              releaseId: readiness.releaseId,
+              previousSequence: null,
+              evidence: document,
+              excludedSources: Object.fromEntries(
+                readiness.missingNative.map((source: string) => [
+                  source,
+                  'Outside the reviewed first premium billing and collection release.',
+                ]),
+              ),
+            },
+          });
+          expect(
+            (await call(checker, 'setup?' + book.query)).operating.readiness,
+          ).toMatchObject({
+            premiumBilling: { state: 'READY' },
+            collections: { state: 'READY' },
+            collectionFunding: {
+              state: 'ACTION_REQUIRED',
+              action: 'CASH_ACCOUNTS',
+            },
+            measurement: { state: 'ACTION_REQUIRED' },
+          });
+          const invoice = await call(checker, 'invoices', {
+            ...book.feeInput,
+            invoice_type: 'PREMIUM',
+            payment_term_code: 'DUE_NOW',
+            items: [
+              {
+                item_type: 'PREMIUM',
+                item_name: 'Insured cover',
+                quantity: 1,
+                unit_amount: 100,
+                total_amount: 100,
+              },
+            ],
+          });
+          expect(
+            await call(checker, 'invoices/' + invoice.id + '/issue', {
+              expected_state_version: invoice.state_version,
+              idempotency_key: randomUUID(),
+              finance_dimensions: {
+                COST_CENTRE: 'HQ',
+                BRANCH: book.branches[0].id,
+              },
+            }),
+          ).toMatchObject({ accounting_status: 'MEMORANDUM_RECORDED' });
+          const input = {
+            customer_id: customer,
+            provider_code: 'MANUAL',
+            payment_method: 'CASH',
+            currency_code: 'TZS',
+            amount: 100,
+            payer_name: 'Customer One',
+            payment_reference: 'GUIDED-COLLECTION',
+            idempotency_key: randomUUID(),
+          };
+          const collect = () =>
+            call(checker, 'invoices/' + invoice.id + '/payments/manual', input);
+          const [receipt, retry] = await Promise.all([collect(), collect()]);
+          expect(retry.id).toBe(receipt.id);
+          const pending = (
+            await call(checker, 'foundation/operating-postings?' + book.query)
+          ).find(
+            (item: { candidateId: string }) =>
+              item.candidateId === receipt.journal_candidate_id,
+          );
+          expect(
+            pending.lines.map((line: { role: string }) => line.role),
+          ).toEqual(['CASH', 'LRC']);
+          const approved = await book.post(
+            checker,
+            'foundation/operating-postings/' + pending.candidateId + '/approve',
+            {
+              subjectHash: pending.hash,
+            },
+          );
+          expect(
+            await db.query(
+              'SELECT count(*)::int AS count FROM finance_foundation_journals WHERE id=$1',
+              [approved.journalId],
+            ),
+          ).toEqual([{ count: 1 }]);
+        },
+        true,
+        false,
+        false,
+        true,
+      ),
+    Number(process.env.FINANCE_TEST_ACCEPTANCE_TIMEOUT_MS ?? 720000),
+  );
+
   const cases = ['BROKER', 'INSURER'].flatMap((profile) => [
     {
       profile,

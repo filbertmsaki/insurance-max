@@ -154,6 +154,7 @@ export function GuidedLedgerDraft({
   suggestedStart,
   onCurrencySettings,
   initialMode = 'VALIDATION',
+  lockMode = false,
 }: {
   kind: GuidedKind;
   scope: FoundationScope;
@@ -168,6 +169,7 @@ export function GuidedLedgerDraft({
   onCurrencySettings?: () => void;
   /** Opening balances only: start on a rehearsal or a live opening. */
   initialMode?: 'LIVE' | 'VALIDATION';
+  lockMode?: boolean;
 }) {
   const key = [
     'finance-setup-ledger',
@@ -178,10 +180,9 @@ export function GuidedLedgerDraft({
   const [contextId, setContext] = useState('');
   const [openingId, setOpening] = useState('');
   const [acceptanceId, setAcceptance] = useState('');
-  const [from, setFrom] = useState(() =>
-    kind === 'OPENING' ? (suggestedStart ?? '') : '',
-  );
-  const [to, setTo] = useState('');
+  const [dateChoice, setFrom] = useState<string>();
+  const [endChoice, setTo] = useState<string>();
+  const from = dateChoice ?? suggestedStart ?? '';
   const [mode, setMode] = useState<'LIVE' | 'VALIDATION'>(initialMode);
   const [balanceSource, setBalanceSource] = useState<'EXISTING' | 'ZERO'>(
     'EXISTING',
@@ -265,6 +266,9 @@ export function GuidedLedgerDraft({
     queryFn: ({ signal }) =>
       foundationReadApi.document(scope, acceptance!, signal),
   });
+  const reviewedThrough = acceptanceDetail.data?.payload.to;
+  const to =
+    endChoice ?? (typeof reviewedThrough === 'string' ? reviewedThrough : '');
   const chartKey = chart?.id ?? '';
   const rehearsal = rehearsalOpening.safeParse(openingDetail.data?.payload);
   const rehearsalEvidence = documents.find(
@@ -559,6 +563,7 @@ export function GuidedLedgerDraft({
             Balance purpose
             <NativeSelect
               value={mode}
+              disabled={lockMode}
               onChange={(event) =>
                 setMode(event.target.value === 'LIVE' ? 'LIVE' : 'VALIDATION')
               }

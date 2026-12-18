@@ -6,7 +6,16 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
-import { INSURER_PREMIUM_POSTING_TEMPLATE } from '@insurance-max/contracts';
+import {
+  INSURER_PREMIUM_POSTING_TEMPLATE,
+  insurerPremiumPostingComponents,
+} from '@insurance-max/contracts';
+import {
+  currencyContextPolicyHash,
+  normalizeCurrencyContext,
+  requiredCurrencyContextPolicies,
+  type CurrencyContextInput,
+} from '../../accounting/general-ledger/finance-ledger-foundation.types';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../../../../shared/audit/audit.service';
 import { FinancePermissions } from '../../governance/finance-permissions/finance.permissions';
@@ -53,7 +62,11 @@ import { preparePortalSourceAttestation } from '../../integrations/source-eviden
 import { reconcileSourceReceipt } from '../../integrations/source-evidence/finance-source-receipt';
 import { sourceByteHash } from '../../accounting/accounting-events/finance-event.types';
 import { validateFinanceChart } from '../chart-of-accounts/finance-chart.types';
-import { insurerPremiumPostingDraft } from './finance-insurer-premium-template';
+import {
+  insurerPremiumPostingDraft,
+  reviewedInsurerLedgerComponents,
+} from './finance-insurer-premium-template';
+import { buildStandardFinanceConfigurations } from './finance-standard-configurations';
 
 @Injectable()
 export class FinanceSetupConfigurationService {
@@ -217,11 +230,445 @@ export class FinanceSetupConfigurationService {
     );
   }
 
+  async prepareInsurerControls(
+    actor: FoundationActor,
+    scope: FinanceBookSelection,
+    section: unknown,
+    reason: unknown,
+    taxCatalogue?: unknown,
+    taxIds?: unknown,
+    role?: unknown,
+    reviewers?: unknown,
+  ) {
+    if (
+      !['dimensions', 'controls', 'routing'].includes(String(section)) ||
+      !setupText(reason)
+    )
+      throw new BadRequestException(
+        'Select the settings to prepare and enter a reason.',
+      );
+    return this.setup.withAccess(
+      actor,
+      scope,
+      'PREPARE_CONFIG',
+      FinancePermissions.CONFIG_PREPARE,
+      async (m) => {
+        const { inventory, inputs } = await this.setup.reviewedInputs(
+          m,
+          actor,
+          scope,
+          ['G04-01', 'G04-03', 'G04-05'],
+        );
+        const [company, currency, source] = inputs;
+        const { effectiveFrom, effectiveTo } = company;
+        if (
+          inventory.company.company_type !== 'INSURANCE_COMPANY' ||
+          inventory.book.jurisdiction_code !== 'TZ' ||
+          !['INSURER', 'GENERAL_INSURER'].includes(
+            inventory.book.business_profile,
+          ) ||
+          currency.answers.accountingBasis !== 'IFRS' ||
+          !effectiveFrom ||
+          !effectiveTo
+        )
+          throw new ConflictException(
+            'These proposals require a reviewed Tanzanian insurer book, IFRS basis and setup dates.',
+          );
+        const productIds = company.answers.productIds;
+        if (
+          !Array.isArray(productIds) ||
+          !productIds.length ||
+          !productIds.every(setupUuid)
+        )
+          throw new ConflictException(
+            'Review the insurance products covered by the book first.',
+          );
+        const sourceIds = source.answers.sourceMapIds;
+        const sourceMap =
+          Array.isArray(sourceIds) && sourceIds.length === 1
+            ? inventory.sourceMaps.find(
+                (row: { id: string; hash: string }) => row.id === sourceIds[0],
+              )
+            : undefined;
+        if (!sourceMap)
+          throw new ConflictException(
+            'Select one reviewed company accounting source for this setup.',
+          );
+        const key = 'INSURANCE_BOOK_SETUP';
+        const config = (kind: string) =>
+          inventory.configurations.filter(
+            (row: {
+              kind: string;
+              state: string;
+              effective_from: string;
+              effective_to: string | null;
+            }) =>
+              row.kind === kind &&
+              row.state === 'REVIEWED_INACTIVE' &&
+              row.effective_from <= effectiveFrom &&
+              (!row.effective_to || row.effective_to >= effectiveTo),
+          );
+        const rows: FinanceConfigurationInput[] = [];
+        if (section === 'dimensions') {
+          const branches: { id: string }[] = await m.query(
+            "SELECT id FROM branches WHERE company_id=$1 AND status='active' AND deleted_at IS NULL ORDER BY id FOR SHARE",
+            [actor.sourceCompanyId],
+          );
+          rows.push({
+            kind: 'DIMENSIONS',
+            key,
+            version: 1,
+            effectiveFrom,
+            effectiveTo,
+            dependencyRefs: ['DEC-02'],
+            payload: {
+              schema: 'FINANCE_DIMENSIONS_V1',
+              activationAuthorized: false,
+              companyMaster: {
+                schema: 'FINANCE_COMPANY_DIMENSION_MASTER_V1',
+                branchIds: branches.map(({ id }) => id),
+                productIds,
+              },
+              definitions: [
+                ['TENANT', 'Tenant'],
+                ['LEGAL_ENTITY', 'Legal entity'],
+                ['BOOK', 'Accounting book'],
+              ].map(([code, label]) => ({
+                code,
+                label,
+                valueType: 'ID',
+                required: true,
+                source: 'Company accounting scope',
+              })),
+            },
+          });
+        } else if (section === 'routing') {
+          const [contract, ...otherContracts] = config('EVENT_CONTRACTS');
+          const [association, ...otherAssociations] = config(
+            'SOURCE_ASSOCIATIONS',
+          );
+          if (
+            !contract ||
+            !association ||
+            otherContracts.length ||
+            otherAssociations.length
+          )
+            throw new ConflictException(
+              'Review one applicable event contract and company source association before preparing event routing.',
+            );
+          rows.push({
+            kind: 'EVENT_ROUTES',
+            key,
+            version: 1,
+            effectiveFrom,
+            effectiveTo,
+            dependencyRefs: ['DEC-12', 'DEC-14'],
+            payload: {
+              schema: 'FINANCE_EVENT_ROUTE_V1',
+              contractId: contract.id,
+              contractHash: contract.release_hash,
+              sourceAssociationId: association.id,
+              sourceAssociationHash: association.release_hash,
+              sourceMapId: sourceMap.id,
+              sourceMapHash: sourceMap.hash,
+            },
+          });
+        } else {
+          if (
+            (taxCatalogue !== 'LEGACY_TAXES' &&
+              taxCatalogue !== 'PRODUCT_TAX_RULES') ||
+            !Array.isArray(taxIds) ||
+            !taxIds.length ||
+            !taxIds.every(setupUuid) ||
+            !setupText(role, 80) ||
+            (reviewers !== 1 && reviewers !== 2)
+          )
+            throw new BadRequestException(
+              'Select the existing company tax rules, journal approval role and number of reviewers.',
+            );
+          const [approval] = await m.query(
+            "SELECT id FROM finance_approval_mandates WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND role_code=$4 AND state='ENABLED' AND revoked_at IS NULL AND valid_from<=statement_timestamp() AND valid_to>statement_timestamp() LIMIT 1",
+            [...this.ids(actor, scope), role],
+          );
+          if (!approval)
+            throw new ConflictException(
+              'Choose a journal approval role with a current appointment for this book.',
+            );
+          const [assessment] = await m.query(
+            "SELECT id,subject_hash FROM finance_setup_versions WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND step='G04-03' AND version=$4",
+            [...this.ids(actor, scope), currency.version],
+          );
+          const covers = (input: FinanceConfigurationInput) =>
+            inventory.configurations.some(
+              (row: {
+                kind: string;
+                effective_from: string;
+                effective_to: string | null;
+                state: string;
+              }) =>
+                row.kind === input.kind &&
+                row.state === 'REVIEWED_INACTIVE' &&
+                row.effective_from <= effectiveFrom &&
+                (!row.effective_to || row.effective_to >= effectiveTo),
+            );
+          rows.push(
+            ...buildStandardFinanceConfigurations({
+              companyId: actor.sourceCompanyId!,
+              effectiveFrom,
+              effectiveTo,
+              sourceMap: { id: sourceMap.id, hash: sourceMap.hash },
+              branchIds: [],
+              tax: { catalogue: taxCatalogue, ruleIds: taxIds },
+              currencyAssessment: {
+                id: assessment.id,
+                hash: assessment.subject_hash,
+                answers: currency.answers,
+              },
+              approval: { roleCode: role, requiredCheckers: reviewers },
+              insurerControls: true,
+            }).filter((input) => input.kind !== 'DIMENSIONS' && !covers(input)),
+          );
+        }
+        const native = new FinanceConfigurationService(m);
+        const result: { id: string; release_hash: string }[] = [];
+        for (let input of rows) {
+          if (input.kind === 'DIMENSIONS' && input.payload) {
+            input = {
+              ...input,
+              payload: await prepareSetupDimensionMaster(
+                m,
+                actor.sourceCompanyId!,
+                input.payload,
+                effectiveFrom,
+                effectiveTo,
+                true,
+              ),
+            };
+          }
+          input = await this.taxRules(m, actor, input, true);
+          validateSetupConfiguration(input);
+          input.key += '_' + financeConfigurationHash(input).slice(0, 24);
+          const [latest] = await m.query(
+            'SELECT id,release_hash,version,state FROM finance_configuration_releases WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND kind=$4 AND configuration_key=$5 ORDER BY version DESC LIMIT 1',
+            [...this.ids(actor, scope), input.kind, input.key],
+          );
+          if (
+            latest &&
+            !['REJECTED', 'SUPERSEDED_INACTIVE'].includes(latest.state)
+          ) {
+            result.push({ id: latest.id, release_hash: latest.release_hash });
+            continue;
+          }
+          const saved = await native.createDraft(
+            actor,
+            scope,
+            { ...input, version: (latest?.version ?? 0) + 1 },
+            reason,
+          );
+          result.push({ id: saved.id, release_hash: saved.release_hash });
+        }
+        return result;
+      },
+    );
+  }
+
+  async decideSetupControls(
+    actor: FoundationActor,
+    scope: FinanceBookSelection,
+    items: unknown,
+    action: unknown,
+    reason: unknown,
+  ) {
+    if (
+      !Array.isArray(items) ||
+      !items.length ||
+      items.length > 13 ||
+      !items.every(
+        (item) =>
+          setupObject(item) && setupUuid(item.id) && setupHash(item.hash),
+      ) ||
+      new Set(items.map(({ id }) => id)).size !== items.length ||
+      (action !== 'SUBMIT' && action !== 'REVIEW_INACTIVE') ||
+      !setupText(reason)
+    )
+      throw new BadRequestException(
+        'Select the exact settings to submit or review and enter a reason.',
+      );
+    const submit = action === 'SUBMIT';
+    return this.setup.withAccess(
+      actor,
+      scope,
+      submit ? 'PREPARE_CONFIG' : 'REVIEW_CONFIG',
+      submit
+        ? FinancePermissions.CONFIG_PREPARE
+        : FinancePermissions.CONFIG_REVIEW,
+      async (m) => {
+        const scoped = new FinanceSetupConfigurationService(
+          this.source,
+          new FinanceSetupService(m),
+          this.audit,
+        );
+        for (const item of items) {
+          const row = await this.exactConfiguration(
+            m,
+            actor,
+            scope,
+            item.id,
+            item.hash,
+          );
+          if (row.state === (submit ? 'SUBMITTED' : 'REVIEWED_INACTIVE'))
+            continue;
+          await scoped.configurationDecision(
+            actor,
+            scope,
+            item.id,
+            item.hash,
+            action,
+            reason,
+          );
+        }
+        return { count: items.length };
+      },
+    );
+  }
+
+  async premiumLedgerPlan(actor: FoundationActor, scope: FinanceBookSelection) {
+    return this.setup.withAccess(
+      actor,
+      scope,
+      'READ',
+      FinancePermissions.FOUNDATION_READ,
+      async (m) => {
+        const { inventory, inputs } = await this.setup.reviewedInputs(
+          m,
+          actor,
+          scope,
+          ['G04-03', 'G04-06', 'G04-07'],
+        );
+        const [accounting, chart, controls] = inputs;
+        const { answers } = accounting;
+        const pins = controls.answers.configurationPins;
+        const posting =
+          Array.isArray(pins) &&
+          inventory.configurations.find(
+            (row: {
+              kind: string;
+              id: string;
+              release_hash: string;
+              state: string;
+            }) =>
+              row.kind === 'POSTING_RULES' &&
+              row.state === 'REVIEWED_INACTIVE' &&
+              pins.some(
+                (pin) => pin.id === row.id && pin.hash === row.release_hash,
+              ),
+          );
+        const postingDetail =
+          posting &&
+          (await this.exactConfiguration(
+            m,
+            actor,
+            scope,
+            posting.id,
+            posting.release_hash,
+          ));
+        const template = postingDetail?.payload?.premiumTemplate;
+        if (
+          answers.accountingBasis !== 'IFRS' ||
+          template?.version !== INSURER_PREMIUM_POSTING_TEMPLATE ||
+          template.chartReleaseId !== chart.answers.chartReleaseId ||
+          template.chartReleaseHash !== chart.answers.chartReleaseHash
+        )
+          throw new ConflictException(
+            'Use the reviewed premium billing and collection rules for this chart before preparing the ledger.',
+          );
+        const [latest] = await m.query(
+          "SELECT version FROM finance_foundation_documents WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND kind='CURRENCY_CONTEXT' ORDER BY version DESC LIMIT 1",
+          this.ids(actor, scope),
+        );
+        const assessmentEvidence =
+          accounting.evidence.find(
+            (item) => item.purpose === 'ACCOUNTING_ASSESSMENT',
+          ) ??
+          (accounting.evidence.length === 1
+            ? accounting.evidence[0]
+            : undefined);
+        if (!assessmentEvidence)
+          throw new ConflictException(
+            'Select the supporting evidence for the reviewed accounting and currency assessment.',
+          );
+        const context = normalizeCurrencyContext({
+          schema: 'FINANCE_CURRENCY_CONTEXT_V1',
+          version: (latest?.version ?? 0) + 1,
+          sourceCompanyId: actor.sourceCompanyId,
+          basis: answers.accountingBasis,
+          functionalCurrency: answers.functionalCurrency,
+          presentationCurrencies: answers.presentationCurrencies,
+          currencyScales: answers.currencyScales,
+          effectiveFrom: accounting.effectiveFrom,
+          effectiveTo: accounting.effectiveTo,
+          rateSources: answers.rateSources,
+          maxRateAgeDays: answers.maximumRateAgeDays,
+          roundingMode: answers.roundingMode,
+          chartReleaseId: chart.answers.chartReleaseId,
+          chartReleaseHash: chart.answers.chartReleaseHash,
+          policyPins: [],
+          unresolvedDecisions: [],
+          allowedComponents: [
+            ...insurerPremiumPostingComponents,
+            ...reviewedInsurerLedgerComponents(postingDetail.payload),
+          ],
+          assessmentReference: answers.functionalCurrencyRationale,
+          assessmentEvidenceHash: assessmentEvidence.hash,
+        } as unknown as CurrencyContextInput);
+        const contextHash = currencyContextPolicyHash(context);
+        const required = requiredCurrencyContextPolicies(context);
+        const policies = inventory.policies.filter(
+          (row: {
+            policy_code: string;
+            definition: FinancePolicyDefinition;
+            state: string;
+          }) =>
+            required.includes(row.policy_code) &&
+            ['APPROVED', 'ACTIVE'].includes(row.state) &&
+            row.definition.configuration?.currencyContextHash === contextHash,
+        );
+        return {
+          scope: { tenantId: actor.tenantId, ...scope },
+          context,
+          contextHash,
+          businessProfile: inventory.book.business_profile as string,
+          required,
+          policies: policies.map(
+            (row: {
+              id: string;
+              definition_hash: string;
+              policy_code: string;
+            }) => ({
+              id: row.id,
+              hash: row.definition_hash,
+              code: row.policy_code,
+            }),
+          ),
+        };
+      },
+    );
+  }
+
   async prepareInsurerPremiumPosting(
     a: FoundationActor,
     s: FinanceBookSelection,
     previous?: unknown,
+    includePaaLedger?: unknown,
   ) {
+    if (
+      (includePaaLedger !== undefined &&
+        typeof includePaaLedger !== 'boolean') ||
+      (includePaaLedger && previous != null)
+    )
+      throw new BadRequestException(
+        'Choose either the standard PAA ledger mapping or the company’s existing reviewed posting rules.',
+      );
     if (
       previous != null &&
       (!setupObject(previous) ||
@@ -342,6 +789,7 @@ export class FinanceSetupConfigurationService {
           { id: chartId, hash: chartHash },
           mapped,
           base?.payload,
+          includePaaLedger === true,
         );
         const payload = await prepareProductMap(
           m,

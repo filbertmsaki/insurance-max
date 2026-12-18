@@ -5,9 +5,17 @@ import { reviewedNativeComponent } from '../../accounting/general-ledger/finance
 import { hasApprovedMeasurementIssuer } from '../../accounting/general-ledger/finance-ifrs-premiums';
 import { approvedFiscalConnection } from '../../cycles/fiscal-delivery';
 
+type ReadinessAction =
+  | 'RELEASE'
+  | 'SOURCE_POSTING'
+  | 'POSTING_RULES'
+  | 'CASH_ACCOUNTS'
+  | 'MEASUREMENT'
+  | 'FISCAL_CONNECTION';
+
 type Status =
   | { state: 'READY' }
-  | { state: 'ACTION_REQUIRED'; instruction: string }
+  | { state: 'ACTION_REQUIRED'; instruction: string; action: ReadinessAction }
   | { state: 'NOT_APPLICABLE'; instruction: string };
 
 const areas = [
@@ -21,12 +29,16 @@ const areas = [
   'fiscalConnection',
 ] as const;
 
-const action = (instruction: string): Status => ({
+const action = (instruction: string, target: ReadinessAction): Status => ({
   state: 'ACTION_REQUIRED',
   instruction,
+  action: target,
 });
-const ready = (enabled: boolean, instruction: string): Status =>
-  enabled ? { state: 'READY' } : action(instruction);
+const ready = (
+  enabled: boolean,
+  instruction: string,
+  target: ReadinessAction = 'POSTING_RULES',
+): Status => (enabled ? { state: 'READY' } : action(instruction, target));
 const unavailable = (instruction: string): Status => ({
   state: 'NOT_APPLICABLE',
   instruction,
@@ -39,9 +51,9 @@ export async function operatingBookReadiness(
   companyId: string,
   setupBlockers: string[],
 ): Promise<Record<(typeof areas)[number], Status>> {
-  const blocked = (instruction: string) =>
+  const blocked = (instruction: string, target: ReadinessAction = 'RELEASE') =>
     Object.fromEntries(
-      areas.map((key) => [key, action(instruction)]),
+      areas.map((key) => [key, action(instruction, target)]),
     ) as Record<(typeof areas)[number], Status>;
   if (!activationId) return blocked('Activate a reviewed accounting book.');
   if (setupBlockers.length) return blocked(setupBlockers[0]);
@@ -74,7 +86,10 @@ export async function operatingBookReadiness(
     [activationId, bookId, companyId],
   );
   if (!book?.postingEnabled)
-    return blocked('Enable posting for the reviewed ledger release.');
+    return blocked(
+      'Enable source posting for the reviewed ledger release.',
+      'SOURCE_POSTING',
+    );
 
   const components = book.context.allowedComponents;
   const measurement = usesInsuranceMeasurement(book);
@@ -133,12 +148,14 @@ export async function operatingBookReadiness(
             receipt?.debitRoles.includes(role),
           ),
           'Register an approved bank, wallet, or till linked to a collection posting account.',
+          'CASH_ACCOUNTS',
         )
       : requiresPrimary,
     payoutFunding: book.primaryBook
       ? ready(
           book.payoutsFunded,
           'Register an approved bank, wallet, or till for outgoing payments.',
+          'CASH_ACCOUNTS',
         )
       : requiresPrimary,
     measurement: !measurement
@@ -152,15 +169,20 @@ export async function operatingBookReadiness(
               component.effect === 'INSURANCE_MEASUREMENT' &&
               component.sourceEventType === 'IFRS17_MEASUREMENT_APPROVED',
           )
-        ? action('Approve measurement posting rules and account roles.')
+        ? action(
+            'Approve measurement posting rules and account roles.',
+            'POSTING_RULES',
+          )
         : ready(
             hasApprovedMeasurementIssuer(companyId, bookId),
             'Register the approved measurement issuer for this book.',
+            'MEASUREMENT',
           ),
     fiscalConnection: book.primaryBook
       ? ready(
           !!(await approvedFiscalConnection(m, bookId, companyId)),
           'For provider delivery, configure the approved fiscal connection.',
+          'FISCAL_CONNECTION',
         )
       : requiresPrimary,
   };

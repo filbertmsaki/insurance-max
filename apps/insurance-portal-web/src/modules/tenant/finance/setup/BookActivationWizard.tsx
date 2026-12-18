@@ -115,6 +115,7 @@ export function BookActivationWizard({
   run,
   onOpenSetup,
   suggestedStart,
+  compact,
 }: {
   scope: FoundationScope;
   identity: string[];
@@ -124,6 +125,7 @@ export function BookActivationWizard({
   run: (work: () => Promise<unknown>) => void;
   onOpenSetup: () => void;
   suggestedStart?: string;
+  compact?: 'opening' | 'release';
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const key = [
@@ -178,56 +180,88 @@ export function BookActivationWizard({
           ? { summary: 'Live ledger disabled', tone: 'attention' }
           : { summary: 'Not started', tone: 'todo' },
   };
-  const done = activationSteps.filter(
+  const visibleSteps =
+    compact === 'opening'
+      ? activationSteps.slice(1, 4)
+      : compact === 'release'
+        ? activationSteps.slice(4)
+        : activationSteps;
+  const done = visibleSteps.filter(
     (item) => statuses[item.key].tone === 'done',
   ).length;
   const firstOpen =
-    activationSteps.find((item) => statuses[item.key].tone !== 'done') ??
-    activationSteps[activationSteps.length - 1];
+    visibleSteps.find((item) => statuses[item.key].tone !== 'done') ??
+    visibleSteps[visibleSteps.length - 1];
   const selected =
-    activationSteps.find((item) => item.key === chosen) ?? firstOpen;
-  const index = activationSteps.indexOf(selected);
-  const next = activationSteps[index + 1];
+    visibleSteps.find((item) => item.key === chosen) ?? firstOpen;
+  const index = visibleSteps.indexOf(selected);
+  const next = visibleSteps[index + 1];
   const status = statuses[selected.key];
   const canRelease = permissions.includes('finance-foundation:release');
 
   return (
-    <div className="finance-wizard">
-      <WizardRail
-        label="Book activation progress"
-        listLabel="Book activation steps"
-        heading={`${done} of ${activationSteps.length} steps complete`}
-        progress={{ value: done, max: activationSteps.length }}
-        progressLabel="Completed book activation steps"
-      >
-        {activationSteps.map((item, position) => {
-          const current = item.key === selected.key;
-          const { summary, tone } = statuses[item.key];
-          return (
-            <WizardRailStage
+    <div className={compact ? 'space-y-4' : 'finance-wizard'}>
+      {compact ? (
+        <nav
+          aria-label={
+            compact === 'opening' ? 'Opening balance tasks' : 'Release tasks'
+          }
+          className="flex flex-wrap gap-2"
+        >
+          {visibleSteps.map((item) => (
+            <Button
               key={item.key}
-              number={position + 1}
-              title={item.title}
-              summary={summary}
-              state={
-                tone === 'done'
-                  ? 'done'
-                  : current
-                    ? 'current'
-                    : tone === 'attention'
-                      ? 'attention'
-                      : 'todo'
-              }
-              current={current}
+              type="button"
+              variant={item.key === selected.key ? 'secondary' : 'outline'}
+              aria-current={item.key === selected.key ? 'step' : undefined}
               disabled={busy}
-              onSelect={() => setChosen(item.key)}
-            />
-          );
-        })}
-      </WizardRail>
+              onClick={() => setChosen(item.key)}
+            >
+              {item.title}
+            </Button>
+          ))}
+        </nav>
+      ) : (
+        <WizardRail
+          label="Book activation progress"
+          listLabel="Book activation steps"
+          heading={`${done} of ${visibleSteps.length} steps complete`}
+          progress={{ value: done, max: visibleSteps.length }}
+          progressLabel="Completed book activation steps"
+        >
+          {visibleSteps.map((item, position) => {
+            const current = item.key === selected.key;
+            const { summary, tone } = statuses[item.key];
+            return (
+              <WizardRailStage
+                key={item.key}
+                number={position + 1}
+                title={item.title}
+                summary={summary}
+                state={
+                  tone === 'done'
+                    ? 'done'
+                    : current
+                      ? 'current'
+                      : tone === 'attention'
+                        ? 'attention'
+                        : 'todo'
+                }
+                current={current}
+                disabled={busy}
+                onSelect={() => setChosen(item.key)}
+              />
+            );
+          })}
+        </WizardRail>
+      )}
       <div className="finance-wizard-main">
         <WizardStepHeader
-          progress={`Step ${index + 1} of ${activationSteps.length} · Book activation for ${overview.inventory.book.book_code}`}
+          progress={
+            compact
+              ? undefined
+              : `Step ${index + 1} of ${visibleSteps.length} · Book activation for ${overview.inventory.book.book_code}`
+          }
           title={selected.title}
           description={selected.description}
           status={
@@ -236,6 +270,20 @@ export function BookActivationWizard({
             </span>
           }
         />
+        {compact && status.tone === 'waiting' && (
+          <p className="text-sm text-muted-foreground">
+            Waiting for an authorized ledger reviewer.
+          </p>
+        )}
+        {compact &&
+          [contexts, openings, acceptances, releases].some(
+            (query) => query.isError,
+          ) && (
+            <p role="alert" className="finance-form-error">
+              Some ledger records could not be loaded. Refresh Finance setup to
+              try again.
+            </p>
+          )}
         {selected.key === 'setup' && (
           <section
             className="finance-form-surface space-y-3"
@@ -282,8 +330,12 @@ export function BookActivationWizard({
             kinds={selected.kinds}
             initialKind={selected.kinds[0]}
             mode={selected.mode}
+            guided={!!compact}
+            workspace={!!compact}
             suggestedStart={
-              selected.key === 'rehearsal' ? suggestedStart : undefined
+              ['rehearsal', 'acceptance', 'live'].includes(selected.key)
+                ? suggestedStart
+                : undefined
             }
           />
         )}
@@ -315,6 +367,7 @@ export function BookActivationWizard({
                 run={run}
                 kinds={['RELEASE']}
                 initialKind="RELEASE"
+                workspace={!!compact}
               />
             )}
             <FinanceBookReadiness operating={operating} />
@@ -332,27 +385,29 @@ export function BookActivationWizard({
             )}
           </>
         )}
-        <div className="finance-wizard-footer">
-          <Button
-            variant="outline"
-            disabled={busy || index === 0}
-            onClick={() => setChosen(activationSteps[index - 1].key)}
-          >
-            Back
-          </Button>
-          {next && (
-            <p className="min-w-0 flex-1 text-right text-sm text-[var(--color-text-muted)]">
-              Up next: {next.title}
-            </p>
-          )}
-          <Button
-            variant={status.tone === 'done' ? 'default' : 'outline'}
-            disabled={busy || !next}
-            onClick={() => next && setChosen(next.key)}
-          >
-            Continue
-          </Button>
-        </div>
+        {!compact && (
+          <div className="finance-wizard-footer">
+            <Button
+              variant="outline"
+              disabled={busy || index === 0}
+              onClick={() => setChosen(visibleSteps[index - 1].key)}
+            >
+              Back
+            </Button>
+            {next && (
+              <p className="min-w-0 flex-1 text-right text-sm text-[var(--color-text-muted)]">
+                Up next: {next.title}
+              </p>
+            )}
+            <Button
+              variant={status.tone === 'done' ? 'default' : 'outline'}
+              disabled={busy || !next}
+              onClick={() => next && setChosen(next.key)}
+            >
+              Continue
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -47,6 +47,7 @@ export function FirstFinanceBook({
   const [preparers, setPreparers] = useState<string[]>([]);
   const appointmentHelpId = useId();
   const [custom, setCustom] = useState(false);
+  const [manual, setManual] = useState(false);
   const [singleUserReview, setSingleUserReview] = useState(false);
   const [checkers, setCheckers] = useState<string[]>([]);
   const [currencies, setCurrencies] = useState<
@@ -111,7 +112,7 @@ export function FirstFinanceBook({
         await apiClient.post('/tenant/finance/setup/onboarding', appointment);
     },
     onSuccess: () =>
-      created(standard ? (compact ? 'standard' : 'custom') : undefined),
+      created(standard && compact && manual ? 'standard' : 'custom'),
   });
   return (
     <form
@@ -159,6 +160,29 @@ export function FirstFinanceBook({
             {compact ? 'Advanced book options' : 'Use standard settings'}
           </Button>
         </div>
+      )}
+      {compact && (
+        <fieldset className="finance-form-section col-span-full space-y-2">
+          <legend className="font-medium">What will this book support?</legend>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              name="book-purpose"
+              type="radio"
+              checked={!manual}
+              onChange={() => setManual(false)}
+            />
+            Insurance billing and collections
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              name="book-purpose"
+              type="radio"
+              checked={manual}
+              onChange={() => setManual(true)}
+            />
+            Manual journals only
+          </label>
+        </fieldset>
       )}
       {!compact && (
         <label className="finance-field">

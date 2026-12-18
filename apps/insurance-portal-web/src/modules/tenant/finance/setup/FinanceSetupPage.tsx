@@ -1,11 +1,12 @@
 import { useFinanceView, useFinanceBook } from '../use-finance-view';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { INSURER_PREMIUM_POSTING_TEMPLATE } from '@insurance-max/contracts';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuthStore } from '@/modules/shared/auth/store/auth.store';
@@ -33,6 +34,11 @@ import { FirstFinanceBook } from './FirstFinanceBook';
 import { StandardBookSetup } from './StandardBookSetup';
 import { downloadSetupEvidence } from './downloadSetupEvidence';
 import { BookActivationWizard } from './BookActivationWizard';
+import { FinanceBookReadiness } from './FinanceBookReadiness';
+import { FinanceSetupNextAction } from './FinanceSetupNextAction';
+import { controlNames, InsurerControlDrafts } from './InsurerControlDrafts';
+import { InsurerPolicyDraft, usePremiumLedgerPlan } from './InsurerPolicyDraft';
+import { OperatingControlInputs } from './OperatingControlInputs';
 import { HistoricalJournalArchive } from './HistoricalJournalArchive';
 import { OperatingPostings } from './OperatingPostings';
 import { CompanyLegalRecords } from './CompanyLegalRecords';
@@ -47,6 +53,8 @@ import {
   guidedDraftDefaults,
   guidedEvidencePurpose,
   guidedStages,
+  setupTaskSlugs,
+  workspaceStages,
 } from './guidedSetup';
 import {
   SetupWizardRail,
@@ -57,6 +65,7 @@ import {
 import { setupStatus } from './setupStatus';
 
 const financeSetupViews = [
+  'workspace',
   'standard',
   'guided',
   'steps',
@@ -402,6 +411,8 @@ function StepEditor({
   run,
   onEditingChange,
   guided = false,
+  workspace = false,
+  primaryTzsPreset = true,
 }: {
   scope: FoundationScope;
   overview: SetupOverview;
@@ -411,6 +422,8 @@ function StepEditor({
   run: (work: () => Promise<unknown>) => void;
   onEditingChange: (editing: boolean) => void;
   guided?: boolean;
+  workspace?: boolean;
+  primaryTzsPreset?: boolean;
 }) {
   const detail = useQuery({
     ...readOptions,
@@ -433,6 +446,51 @@ function StepEditor({
     [section, setSection] = useState<number | null>(null),
     [dateError, setDateError] = useState(false),
     [reason, setReason] = useState('');
+  const [deferralReason, setDeferralReason] = useState('');
+  const rehearsal = useQuery({
+    queryKey: [
+      'finance-setup-ledger',
+      scope.tenantId,
+      scope.legalEntityId,
+      scope.bookId,
+      'OPENING',
+    ],
+    enabled: workspace && selected.id === 'G04-09',
+    queryFn: ({ signal }) =>
+      foundationReadApi.documents(scope, 'OPENING', signal),
+  });
+  const reviewedOpenings = (rehearsal.data ?? []).filter(
+    (record) => record.mode === 'VALIDATION' && record.state === 'REVIEWED',
+  );
+  const [rehearsalId, setRehearsalId] = useState('');
+  const reviewedOpening =
+    reviewedOpenings.find((record) => record.id === rehearsalId) ??
+    (reviewedOpenings.length === 1 ? reviewedOpenings[0] : undefined);
+  const reviewedReconciliation = useQuery({
+    queryKey: [
+      'finance-setup-ledger',
+      scope.tenantId,
+      scope.legalEntityId,
+      scope.bookId,
+      'detail',
+      reviewedOpening?.id,
+      reviewedOpening?.subject_hash,
+    ],
+    enabled: !!reviewedOpening,
+    queryFn: ({ signal }) =>
+      foundationReadApi.document(scope, reviewedOpening!, signal),
+  });
+  const premiumPlan = usePremiumLedgerPlan(
+    scope,
+    identity,
+    overview,
+    workspace &&
+      selected.id === 'G04-08' &&
+      overview.accountingBasis === 'IFRS' &&
+      ['INSURER', 'GENERAL_INSURER'].includes(
+        overview.inventory.book.business_profile,
+      ),
+  );
   const preview = useMutation({
     mutationFn: (input: SetupInput) => setupApi.preview(scope, input),
   });
@@ -496,6 +554,45 @@ function StepEditor({
       };
     },
   });
+  const reviewedChart =
+    workspace && selected.id === 'G04-07'
+      ? overview.inventory.configurations.find(
+          (row) =>
+            row.kind === 'ACCOUNT_ROLES' &&
+            row.state === 'REVIEWED_INACTIVE' &&
+            row.id === prerequisites.data?.chart?.chartReleaseId &&
+            row.release_hash === prerequisites.data?.chart?.chartReleaseHash,
+        )
+      : undefined;
+  const cashAccount = useQuery({
+    queryKey: [
+      'finance-setup-reviewed-cash',
+      ...identity,
+      scope.tenantId,
+      scope.legalEntityId,
+      scope.bookId,
+      reviewedChart?.id,
+      reviewedChart?.release_hash,
+    ],
+    enabled: !!reviewedChart,
+    queryFn: async ({ signal }) => {
+      const { payload } = await setupApi.configuration(
+        scope,
+        reviewedChart!,
+        signal,
+      );
+      const proposal = payload.proposal;
+      if (
+        !proposal ||
+        typeof proposal !== 'object' ||
+        !('roles' in proposal) ||
+        !Array.isArray(proposal.roles)
+      )
+        return null;
+      const cash = proposal.roles.find((row) => row?.code === 'CASH');
+      return typeof cash?.accountCode === 'string' ? cash.accountCode : null;
+    },
+  });
   // Builds the next version of this step from the saved answers, carrying
   // earlier reviewed steps forward as dependencies.
   const prepare = (from: SetupInput): SetupInput => {
@@ -540,7 +637,12 @@ function StepEditor({
       ? {
           ...next,
           answers: {
-            ...guidedDraftDefaults(overview, next, prerequisites.data?.chart),
+            ...guidedDraftDefaults(
+              overview,
+              next,
+              prerequisites.data?.chart,
+              primaryTzsPreset,
+            ),
             ...next.answers,
           },
         }
@@ -606,6 +708,57 @@ function StepEditor({
         </Button>
       </div>
     );
+  const reconciliation = overview.inventory.documents.filter(
+    (document) =>
+      document.status === 'AVAILABLE' &&
+      document.version_status === 'AVAILABLE' &&
+      document.sha256_hash ===
+        reviewedReconciliation.data?.payload.sourceEvidenceHash,
+  );
+  const loadPolicyDecisions = () => {
+    const plan = premiumPlan.data;
+    if (!plan || !deferralReason.trim()) return;
+    const prior = (key: string, id: string) => {
+      const rows = input.answers[key];
+      return Array.isArray(rows)
+        ? rows.find((row) => row?.id === id && row?.disposition)
+        : undefined;
+    };
+    const deferred = (id: string) => ({
+      id,
+      disposition: 'DEFERRED',
+      reason: deferralReason.trim(),
+    });
+    const policies = overview.catalog.policies.map(({ id, name }) => {
+      const approved = plan.policies.find((row) => row.code === id);
+      const policy = overview.inventory.policies.find(
+        (row) => row.id === approved?.id,
+      );
+      if (approved && policy?.definition)
+        return {
+          id,
+          disposition: 'PROPOSED_TREATMENT',
+          selection: policy.definition.treatment,
+          reason: `Reviewed company treatment for ${name}.`,
+          policyVersionId: approved.id,
+          policyVersionHash: approved.hash,
+        };
+      return (
+        prior('policyDecisions', id) ??
+        (plan.required.includes(id) ? { id } : deferred(id))
+      );
+    });
+    updateDraft({
+      ...input,
+      answers: {
+        ...input.answers,
+        policyDecisions: policies,
+        decisionSelections: overview.catalog.decisions.map(
+          ({ id }) => prior('decisionSelections', id) ?? deferred(id),
+        ),
+      },
+    });
+  };
   return (
     <div className="space-y-4">
       {guided &&
@@ -795,6 +948,25 @@ function StepEditor({
             collapsible={isEditing}
             onOpen={() => setSection(1)}
           >
+            {workspace &&
+              isEditing &&
+              selected.id === 'G04-07' &&
+              !['paymentTerms', 'paymentMethods', 'approvalLimits'].some(
+                (key) =>
+                  Array.isArray(input.answers[key]) &&
+                  input.answers[key].length > 0,
+              ) && (
+                <OperatingControlInputs
+                  overview={overview}
+                  cashAccount={cashAccount.data ?? undefined}
+                  apply={(values) =>
+                    updateDraft({
+                      ...input,
+                      answers: { ...input.answers, ...values },
+                    })
+                  }
+                />
+              )}
             <SetupFields
               step={selected.id}
               answers={input.answers}
@@ -813,6 +985,95 @@ function StepEditor({
               }
               guidedStart={guided ? (input.effectiveFrom ?? '') : undefined}
             />
+            {workspace &&
+              isEditing &&
+              selected.id === 'G04-09' &&
+              !!reviewedOpenings.length && (
+                <div className="finance-form-section space-y-3">
+                  {reviewedOpenings.length > 1 && (
+                    <label className="finance-field">
+                      Reviewed rehearsal opening
+                      <NativeSelect
+                        value={rehearsalId}
+                        onChange={(event) => setRehearsalId(event.target.value)}
+                      >
+                        <option value="">
+                          Select the rehearsal for this cutover
+                        </option>
+                        {reviewedOpenings.map((record) => (
+                          <option key={record.id} value={record.id}>
+                            {record.document_key} · version {record.version}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </label>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={reconciliation.length !== 1}
+                    onClick={() => {
+                      const [document] = reconciliation;
+                      if (!document) return;
+                      updateDraft({
+                        ...input,
+                        answers: {
+                          ...input.answers,
+                          reconciliationEvidenceHash: document.sha256_hash,
+                        },
+                        evidence: [
+                          ...input.evidence.filter(
+                            (item) => item.purpose !== 'RECONCILIATION',
+                          ),
+                          {
+                            id: document.version_id,
+                            documentId: document.id,
+                            hash: document.sha256_hash,
+                            purpose: 'RECONCILIATION',
+                          },
+                        ],
+                      });
+                    }}
+                  >
+                    Use reconciliation evidence from the reviewed rehearsal
+                  </Button>
+                </div>
+              )}
+            {workspace &&
+              isEditing &&
+              selected.id === 'G04-08' &&
+              premiumPlan.data && (
+                <div className="finance-form-section space-y-3">
+                  <p className="text-sm">
+                    Use the approved policies for this release and record why
+                    the remaining incomplete decisions are deferred.
+                  </p>
+                  <label className="finance-field">
+                    Reason to defer decisions outside this release
+                    <Input
+                      value={deferralReason}
+                      onChange={(event) =>
+                        setDeferralReason(event.target.value)
+                      }
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      !deferralReason.trim() ||
+                      !premiumPlan.data.required.every((code) =>
+                        premiumPlan.data.policies.some(
+                          (policy) => policy.code === code,
+                        ),
+                      )
+                    }
+                    onClick={loadPolicyDecisions}
+                  >
+                    Apply approved policies and defer remaining decisions
+                  </Button>
+                </div>
+              )}
             {next(2)}
           </WizardFormSection>
           <WizardFormSection
@@ -1031,6 +1292,7 @@ function Configurations({
   run,
   guidedTask,
   guidedDates,
+  workspace = false,
 }: {
   scope: FoundationScope;
   overview: SetupOverview;
@@ -1039,12 +1301,14 @@ function Configurations({
   run: (work: () => Promise<unknown>) => void;
   guidedTask?: string;
   guidedDates?: SetupInput;
+  workspace?: boolean;
 }) {
   const [file, setFile] = useState<unknown>(null),
     [error, setError] = useState(''),
     [reason, setReason] = useState(''),
     [selected, setSelected] = useState(''),
     [previousPosting, setPreviousPosting] = useState(''),
+    [includePaaLedger, setIncludePaaLedger] = useState(false),
     [kind, setKind] = useState<'configuration' | 'policy'>(
       guidedTask === 'G04-08' ? 'policy' : 'configuration',
     );
@@ -1093,11 +1357,17 @@ function Configurations({
     (d) => d.status === 'AVAILABLE' && d.version_status === 'AVAILABLE',
   );
   const showPremiumTemplate =
-    canPrepare &&
     (!guidedTask || guidedTask === 'G04-07') &&
     overview.accountingBasis === 'IFRS' &&
     overview.inventory.book.jurisdiction_code === 'TZ' &&
     ['GENERAL_INSURER', 'INSURER'].includes(
+      overview.inventory.book.business_profile,
+    );
+  const guidedInsurer =
+    workspace &&
+    overview.accountingBasis === 'IFRS' &&
+    overview.inventory.book.jurisdiction_code === 'TZ' &&
+    ['INSURER', 'GENERAL_INSURER'].includes(
       overview.inventory.book.business_profile,
     );
   const reviewedPosting = overview.inventory.configurations.filter(
@@ -1139,7 +1409,32 @@ function Configurations({
               }
             />
           )}
-          {showPremiumTemplate && (
+          {guidedInsurer && ['G04-06', 'G04-07'].includes(guidedTask ?? '') && (
+            <InsurerControlDrafts
+              scope={scope}
+              overview={overview}
+              canPrepare={canPrepare}
+              canReview={canReview}
+              dimensions={guidedTask === 'G04-06'}
+              run={run}
+              open={setSelected}
+            />
+          )}
+          {guidedInsurer &&
+            guidedTask === 'G04-08' &&
+            permissions.includes(POLICY_PREPARE) && (
+              <InsurerPolicyDraft
+                scope={scope}
+                overview={overview}
+                identity={identity}
+                run={run}
+                open={(id, hash) => {
+                  setPolicyId(id);
+                  if (hash) setEvidenceHash(hash);
+                }}
+              />
+            )}
+          {showPremiumTemplate && (canPrepare || workspace) && (
             <section
               className="finance-form-section space-y-3"
               aria-label="Premium posting template"
@@ -1150,7 +1445,7 @@ function Configurations({
                 from the reviewed chart and products. Submit the draft for
                 review before releasing it.
               </p>
-              {reviewedPosting.length > 0 && (
+              {canPrepare && reviewedPosting.length > 0 && (
                 <label className="finance-field">
                   Reviewed posting rules to carry forward
                   <NativeSelect
@@ -1167,34 +1462,62 @@ function Configurations({
                   </NativeSelect>
                 </label>
               )}
+              {workspace && canPrepare && !previousPosting && (
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    checked={includePaaLedger}
+                    onCheckedChange={(checked) =>
+                      setIncludePaaLedger(checked === true)
+                    }
+                  />
+                  Use the company’s approved Premium Allocation Approach mapping
+                  with the reviewed journal accounts.
+                </label>
+              )}
               {!canPreparePremium && (
                 <p className="text-sm">
                   Complete the company, accounting basis, and chart reviews
                   first.
                 </p>
               )}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!canPreparePremium}
-                onClick={() =>
-                  run(async () => {
-                    const draft = await setupApi.prepareInsurerPremiumPosting(
-                      scope,
-                      reviewedPosting.find(
+              {canPrepare && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={
+                    !canPreparePremium ||
+                    (workspace && !previousPosting && !includePaaLedger)
+                  }
+                  onClick={() =>
+                    run(async () => {
+                      const previous = reviewedPosting.find(
                         (configuration) => configuration.id === previousPosting,
-                      ),
-                    );
-                    setSelected(draft.id);
-                  })
-                }
-              >
-                Prepare premium posting draft
-              </Button>
+                      );
+                      const draft =
+                        workspace && !previous
+                          ? await setupApi.prepareInsurerPremiumPosting(
+                              scope,
+                              undefined,
+                              includePaaLedger,
+                            )
+                          : await setupApi.prepareInsurerPremiumPosting(
+                              scope,
+                              previous,
+                            );
+                      setSelected(draft.id);
+                    })
+                  }
+                >
+                  Prepare premium posting draft
+                </Button>
+              )}
             </section>
           )}
           {(canPrepare || permissions.includes(POLICY_PREPARE)) && (
-            <>
+            <details open={!workspace ? true : undefined} className="space-y-3">
+              <summary className="cursor-pointer font-medium">
+                Import a prepared configuration or policy
+              </summary>
               <label className="finance-field">
                 Prepared file type
                 <NativeSelect
@@ -1288,7 +1611,7 @@ function Configurations({
               >
                 Import inactive draft
               </Button>
-            </>
+            </details>
           )}
           {guidedTask !== 'G04-08' && (
             <label className="finance-field">
@@ -1305,7 +1628,9 @@ function Configurations({
                       INSURER_PREMIUM_POSTING_TEMPLATE + '_',
                     )
                       ? `Premium billing and collections · ${c.effective_from} · ${label(c.state)}`
-                      : `${label(c.kind)} / ${c.configuration_key} / v${c.version} / ${c.state}`}
+                      : workspace
+                        ? `${controlNames[c.kind] ?? label(c.kind)} · v${c.version} · ${label(c.state)}`
+                        : `${label(c.kind)} / ${c.configuration_key} / v${c.version} / ${c.state}`}
                   </option>
                 ))}
               </NativeSelect>
@@ -1314,10 +1639,29 @@ function Configurations({
           {detail.isError && <ErrorBox error={detail.error} />}{' '}
           {detail.data && (
             <>
-              <p className="break-all text-xs">
-                Exact content: {row?.release_hash}
-              </p>
-              <details open>
+              {!workspace && (
+                <p className="break-all text-xs">
+                  Exact content: {row?.release_hash}
+                </p>
+              )}
+              {workspace &&
+                row?.configuration_key.startsWith(
+                  INSURER_PREMIUM_POSTING_TEMPLATE + '_',
+                ) && (
+                  <div className="space-y-2 rounded border p-3 text-sm">
+                    <h4 className="font-semibold">Premium posting summary</h4>
+                    <p>Premium invoices create a billing memorandum.</p>
+                    <p>
+                      Approved premium collections debit the collection cash
+                      account and credit the insurance contract liability.
+                    </p>
+                    <p>
+                      Product and account versions come from the reviewed
+                      company scope and chart.
+                    </p>
+                  </div>
+                )}
+              <details open={!workspace ? true : undefined}>
                 <summary>Recorded configuration</summary>
                 <div className="mt-3 max-h-96 overflow-auto text-sm">
                   <Values value={detail.data.payload} />
@@ -1622,6 +1966,7 @@ function BookSetup({
     }),
     [success, setSuccess] = useState(false);
   const { view, openView: setTab } = useFinanceView(financeSetupViews);
+  const [params, setParams] = useSearchParams();
   const client = useQueryClient(),
     key = [
       'finance-setup',
@@ -1661,13 +2006,19 @@ function BookSetup({
     !!(standard.data?.available || standard.data?.standardActive);
   const normalSetup = eligible ? 'guided' : 'steps';
   const tab =
-    view === 'standard'
-      ? showStandard
+    view === 'workspace'
+      ? showStandard &&
+        standard.data?.submitted &&
+        !standard.data.standardActive
         ? 'standard'
-        : normalSetup
-      : view === 'guided' && !eligible
-        ? 'steps'
-        : view;
+        : 'guided'
+      : view === 'standard'
+        ? showStandard
+          ? 'standard'
+          : normalSetup
+        : view === 'guided' && !eligible
+          ? 'steps'
+          : view;
   const companyReview = query.data?.steps[0]?.latest;
   const companyDetails = useQuery({
     ...readOptions,
@@ -1685,32 +2036,60 @@ function BookSetup({
   if (query.isError) return <ErrorBox error={query.error} />;
   if (!overview)
     return <p role="status">Checking company setup and evidence…</p>;
-  if (view === 'standard' && canCheckStandard && standard.isPending)
+  if (
+    (view === 'standard' || view === 'workspace') &&
+    canCheckStandard &&
+    standard.isPending
+  )
     return <p role="status">Loading standard book setup…</p>;
   const guided = tab === 'guided';
+  const workspace = view === 'workspace' && guided;
   const advanced = tab !== 'standard' && !guided;
   const active = guided && !!overview.operating?.activation?.current;
+  const live =
+    active &&
+    overview.operating?.deployment?.action === 'ENABLE' &&
+    !Object.values(overview.operating?.readiness ?? {}).some(
+      (status) =>
+        status.state === 'ACTION_REQUIRED' &&
+        (status.action === 'RELEASE' || status.action === 'SOURCE_POSTING'),
+    );
   const finalStep = overview.steps[overview.steps.length - 1];
+  const nextRequired =
+    overview.steps.find((item) => !item.complete) ?? finalStep;
+  const requested = params.get('task');
   const selected =
-    overview.steps.find((s) => s.id === step) ??
-    (active
-      ? finalStep
-      : (overview.steps.find((s) => !s.complete) ?? finalStep));
+    overview.steps.find((item) =>
+      workspace ? setupTaskSlugs[item.id] === requested : item.id === step,
+    ) ?? (active ? finalStep : nextRequired);
   const selectedIndex = overview.steps.findIndex((s) => s.id === selected.id);
   const nextStep = overview.steps[selectedIndex + 1];
+  const stages = workspace
+    ? workspaceStages
+    : guided
+      ? guidedStages
+      : setupStages;
   const stageTitle = (
-    (guided ? guidedStages : setupStages) as readonly {
+    stages as readonly {
       title: string;
       steps: readonly string[];
     }[]
   ).find((stage) => stage.steps.includes(selected.id))?.title;
   const goToStep = (id: string) => {
     if (editingStep || mutation.isPending) return;
-    setStep(id);
-    try {
-      window.localStorage.setItem(progressKey, id);
-    } catch {
-      // Navigation remains available when browser storage is disabled.
+    if (workspace) {
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        next.set('task', setupTaskSlugs[id]);
+        return next;
+      });
+    } else {
+      setStep(id);
+      try {
+        window.localStorage.setItem(progressKey, id);
+      } catch {
+        // Navigation remains available when browser storage is disabled.
+      }
     }
     setSuccess(false);
     mutation.reset();
@@ -1735,7 +2114,25 @@ function BookSetup({
   };
   return (
     <div className="space-y-5">
-      {!advanced &&
+      {workspace &&
+        (active ? (
+          <FinanceBookReadiness
+            operating={overview.operating}
+            scope={scope}
+            onOpenPosting={() => setTab('configuration')}
+            onOpenRelease={() => goToStep(finalStep.id)}
+          />
+        ) : (
+          <FinanceSetupNextAction
+            overview={overview}
+            permissions={permissions}
+            task={nextRequired}
+            disabled={editingStep || mutation.isPending}
+            resume={() => goToStep(nextRequired.id)}
+          />
+        ))}
+      {!workspace &&
+        !advanced &&
         overview.operating?.activation?.current &&
         overview.accountingBasis === 'IFRS' &&
         ['GENERAL_INSURER', 'INSURER'].includes(
@@ -1856,15 +2253,13 @@ function BookSetup({
             <span className="flex-1" />
           )}
           {advanced ? (
-            eligible && (
-              <Button
-                variant="outline"
-                disabled={editingStep || mutation.isPending}
-                onClick={() => setTab('standard')}
-              >
-                Back to accounting book setup
-              </Button>
-            )
+            <Button
+              variant="outline"
+              disabled={editingStep || mutation.isPending}
+              onClick={() => setTab('workspace')}
+            >
+              Back to accounting book setup
+            </Button>
           ) : (
             <Button
               variant="outline"
@@ -1880,9 +2275,33 @@ function BookSetup({
               <Button
                 variant="outline"
                 disabled={editingStep || mutation.isPending}
-                onClick={() => setTab('guided')}
+                onClick={() => setTab('workspace')}
               >
                 Set up insurance posting
+              </Button>
+            )}
+          {workspace &&
+            showStandard &&
+            !active &&
+            !overview.steps.some((item) => item.latest) && (
+              <Button
+                variant="outline"
+                disabled={editingStep || mutation.isPending}
+                onClick={() => setTab('standard')}
+              >
+                Manual journals only
+              </Button>
+            )}
+          {workspace &&
+            active &&
+            (permissions.includes('finance-foundation:prepare') ||
+              permissions.includes('finance-foundation:accept-journal')) && (
+              <Button
+                variant="outline"
+                disabled={editingStep || mutation.isPending}
+                onClick={() => setTab('operating')}
+              >
+                Review posting queue
               </Button>
             )}
           <Button
@@ -2029,7 +2448,7 @@ function BookSetup({
             <div className="finance-wizard">
               <SetupWizardRail
                 label={guided ? 'Guided setup progress' : 'Setup progress'}
-                stages={guided ? guidedStages : setupStages}
+                stages={stages}
                 steps={overview.steps}
                 selectedId={selected.id}
                 disabled={editingStep || mutation.isPending}
@@ -2037,15 +2456,19 @@ function BookSetup({
                 onSelect={goToStep}
                 stageComplete={(tasks, index) =>
                   guided
-                    ? active ||
-                      (tasks.every((item) => item.complete) &&
-                        index !== guidedStages.length - 1)
+                    ? index === stages.length - 1
+                      ? live
+                      : active || tasks.every((item) => item.complete)
                     : tasks.every((item) => item.complete)
                 }
               />
               <div className="finance-wizard-main">
                 <WizardStepHeader
-                  progress={`Step ${selectedIndex + 1} of ${overview.steps.length}${stageTitle ? ` · ${stageTitle}` : ''}`}
+                  progress={
+                    workspace
+                      ? stageTitle
+                      : `Step ${selectedIndex + 1} of ${overview.steps.length}${stageTitle ? ` · ${stageTitle}` : ''}`
+                  }
                   title={selected.title}
                   description={
                     stepGuidance[selected.id] ??
@@ -2053,56 +2476,59 @@ function BookSetup({
                   }
                   status={<StepStatusBadge item={selected} />}
                 />
-                {selectedIndex === overview.steps.length - 1 && !active && (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Setup review summary</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      {!guided && (
-                        <p className="text-sm">
-                          This summary covers inactive setup review. Completing
-                          it does not activate the book or accounting policies.
-                        </p>
-                      )}
-                      {overview.steps.map((item, index) => (
-                        <div key={item.id} className="rounded border p-3">
-                          <button
-                            type="button"
-                            className="text-left font-semibold text-blue-700 underline"
-                            disabled={editingStep || mutation.isPending}
-                            onClick={() => goToStep(item.id)}
-                          >
-                            {!guided && `${index + 1}. `}
-                            {item.title}
-                          </button>
+                {selectedIndex === overview.steps.length - 1 &&
+                  !active &&
+                  !workspace && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Setup review summary</CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        {!guided && (
                           <p className="text-sm">
-                            {guided
-                              ? setupStatus(item)
-                              : item.complete
-                                ? 'Reviewed'
-                                : item.latest?.state === 'SUBMITTED'
-                                  ? 'Awaiting review'
-                                  : item.latest?.state === 'DRAFT'
-                                    ? 'Draft saved'
-                                    : 'Not complete'}
+                            This summary covers inactive setup review.
+                            Completing it does not activate the book or
+                            accounting policies.
                           </p>
-                          {(!guided || item.id === selected.id) &&
-                            item.latest &&
-                            item.issues.length > 0 && (
-                              <ul className="list-disc pl-5 text-sm">
-                                {item.issues.map((issue, i) => (
-                                  <li key={i}>
-                                    {setupIssueText(issue, overview.steps)}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                        </div>
-                      ))}
-                    </CardContent>
-                  </Card>
-                )}
+                        )}
+                        {overview.steps.map((item, index) => (
+                          <div key={item.id} className="rounded border p-3">
+                            <button
+                              type="button"
+                              className="text-left font-semibold text-blue-700 underline"
+                              disabled={editingStep || mutation.isPending}
+                              onClick={() => goToStep(item.id)}
+                            >
+                              {!guided && `${index + 1}. `}
+                              {item.title}
+                            </button>
+                            <p className="text-sm">
+                              {guided
+                                ? setupStatus(item)
+                                : item.complete
+                                  ? 'Reviewed'
+                                  : item.latest?.state === 'SUBMITTED'
+                                    ? 'Awaiting review'
+                                    : item.latest?.state === 'DRAFT'
+                                      ? 'Draft saved'
+                                      : 'Not complete'}
+                            </p>
+                            {(!guided || item.id === selected.id) &&
+                              item.latest &&
+                              item.issues.length > 0 && (
+                                <ul className="list-disc pl-5 text-sm">
+                                  {item.issues.map((issue, i) => (
+                                    <li key={i}>
+                                      {setupIssueText(issue, overview.steps)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  )}
                 {selected.id === 'G04-01' && (
                   <section
                     className="rounded-md border p-4 space-y-3"
@@ -2162,7 +2588,10 @@ function BookSetup({
                 {['G04-05', 'G04-06', 'G04-07', 'G04-08'].includes(
                   selected.id,
                 ) && (
-                  <details className="rounded-md border p-4">
+                  <details
+                    className="rounded-md border p-4"
+                    open={workspace && !selected.complete ? true : undefined}
+                  >
                     <summary className="cursor-pointer font-semibold">
                       {selected.id === 'G04-05'
                         ? 'Register accounting sources'
@@ -2183,10 +2612,27 @@ function BookSetup({
                       guidedDates={
                         guided ? companyDetails.data?.subject.input : undefined
                       }
+                      workspace={workspace}
                     />
                   </details>
                 )}
-                {selected.id === 'G04-09' && (
+                {selected.id === 'G04-09' && workspace && (
+                  <BookActivationWizard
+                    scope={scope}
+                    identity={identity}
+                    overview={overview}
+                    permissions={permissions}
+                    busy={mutation.isPending || editingStep}
+                    run={run}
+                    onOpenSetup={() => goToStep(nextRequired.id)}
+                    suggestedStart={
+                      companyDetails.data?.subject.input.effectiveFrom ??
+                      undefined
+                    }
+                    compact="opening"
+                  />
+                )}
+                {selected.id === 'G04-09' && !workspace && (
                   <LedgerSetupDocuments
                     key={scope.bookId + '/opening'}
                     scope={scope}
@@ -2220,13 +2666,34 @@ function BookSetup({
                     permissions={permissions}
                     run={run}
                     guided={guided}
+                    workspace={workspace}
+                    primaryTzsPreset={eligible}
                     onEditingChange={(editing) => {
                       if (editing) setStep(selected.id);
                       setEditingStep(editing);
                     }}
                   />
                 )}
-                {selectedIndex === overview.steps.length - 1 && (
+                {selectedIndex === overview.steps.length - 1 &&
+                  workspace &&
+                  (overview.complete || active) && (
+                    <BookActivationWizard
+                      key={scope.bookId}
+                      scope={scope}
+                      identity={identity}
+                      overview={overview}
+                      permissions={permissions}
+                      busy={mutation.isPending || editingStep}
+                      run={run}
+                      onOpenSetup={() => goToStep(nextRequired.id)}
+                      suggestedStart={
+                        companyDetails.data?.subject.input.effectiveFrom ??
+                        undefined
+                      }
+                      compact="release"
+                    />
+                  )}
+                {selectedIndex === overview.steps.length - 1 && !workspace && (
                   <details
                     className="rounded-md border p-4"
                     open={
@@ -2346,7 +2813,7 @@ function ScopedSetup({
       <FirstFinanceBook
         identity={identity}
         created={(flow) => {
-          if (flow) openView(flow === 'standard' ? 'standard' : 'steps');
+          openView(flow === 'standard' ? 'standard' : 'workspace');
           void query.refetch();
         }}
       />
@@ -2365,6 +2832,7 @@ function ScopedSetup({
     !editingStep &&
     view !== 'standard' &&
     view !== 'guided' &&
+    view !== 'workspace' &&
     permissions.includes('finance-foundation:release') && (
       <BookManagement
         key={key(selected)}

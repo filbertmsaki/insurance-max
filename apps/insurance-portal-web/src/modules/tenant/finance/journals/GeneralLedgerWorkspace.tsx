@@ -638,6 +638,32 @@ function BookWorkspace({
                 value={reason}
                 change={Y}
               />
+              {data.readiness.deployment?.action !== 'ENABLE' &&
+                data.readiness.missingNative.some(
+                  (source) => !exclusions[source]?.trim(),
+                ) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      update.isPending ||
+                      !reason.trim() ||
+                      reason.trim().length > 1000
+                    }
+                    onClick={() =>
+                      X((current) => ({
+                        ...current,
+                        ...Object.fromEntries(
+                          data.readiness.missingNative
+                            .filter((source) => !current[source]?.trim())
+                            .map((source) => [source, reason.trim()]),
+                        ),
+                      }))
+                    }
+                  >
+                    Use decision reason for unfilled source exclusions
+                  </Button>
+                )}
               <Button
                 disabled={update.isPending || !reason || !evidence}
                 onClick={() =>

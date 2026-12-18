@@ -543,3 +543,32 @@ export function financialSnapshotValue(
 /** Excludes the pins to avoid a circular policy-hash/context-hash dependency. */
 export const currencyContextPolicyHash = (context: CurrencyContextInput) =>
   hash({ ...context, policyPins: [] });
+
+export function requiredCurrencyContextPolicies(context: CurrencyContextInput) {
+  return [
+    ...new Set([
+      'AP-01.01',
+      'AP-02.01',
+      'AP-03.01',
+      'AP-04.01',
+      'AP-05.01',
+      'AP-06.01',
+      'AP-06.02',
+      'AP-33.01',
+      'AP-20.01',
+      'AP-31.01',
+      'AP-32.01',
+      ...(Object.keys(context.currencyScales).some(
+        (code) => code !== context.functionalCurrency,
+      )
+        ? ['AP-20.04']
+        : []),
+      ...(context.allowedComponents.some(
+        (component) => component.sourceEventType === null,
+      )
+        ? ['AP-04.02']
+        : []),
+      ...context.allowedComponents.map((component) => component.policyCode),
+    ]),
+  ];
+}

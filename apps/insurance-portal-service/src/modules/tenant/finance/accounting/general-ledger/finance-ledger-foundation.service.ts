@@ -45,6 +45,7 @@ import {
   FoundationRateInput,
   FOUNDATION_CHECKS,
   currencyContextPolicyHash,
+  requiredCurrencyContextPolicies,
   convertLedgerLines,
   dateOnly,
   digest,
@@ -2431,30 +2432,7 @@ export class FinanceLedgerFoundationService {
     const [{ today }] = await c.manager.query(
       'SELECT statement_timestamp()::date::text today',
     );
-    const required = [
-      ...new Set([
-        'AP-01.01',
-        'AP-02.01',
-        'AP-03.01',
-        'AP-04.01',
-        'AP-05.01',
-        'AP-06.01',
-        'AP-06.02',
-        'AP-33.01',
-        ...(Object.keys(config.currencyScales).some(
-          (code) => code !== config.functionalCurrency,
-        )
-          ? ['AP-20.04']
-          : []),
-        'AP-20.01',
-        'AP-31.01',
-        'AP-32.01',
-        ...(config.allowedComponents.some((x) => x.sourceEventType === null)
-          ? ['AP-04.02']
-          : []),
-        ...config.allowedComponents.map((x) => x.policyCode),
-      ]),
-    ];
+    const required = requiredCurrencyContextPolicies(config);
     const found = new Set<string>();
     for (const pin of config.policyPins) {
       const [p] = await c.manager.query(

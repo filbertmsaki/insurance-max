@@ -43,6 +43,9 @@ vi.mock('../api', async (original) => ({
     configuration: vi.fn(),
     createConfiguration: vi.fn(),
     prepareInsurerPremiumPosting: vi.fn(),
+    prepareInsurerControls: vi.fn(),
+    decideSetupControls: vi.fn(),
+    premiumLedgerPlan: vi.fn(),
     decideConfiguration: vi.fn(),
     createSource: vi.fn(),
     sourceRead: vi.fn(),
@@ -82,7 +85,7 @@ const stepButton = (index: number) => {
   return button;
 };
 let client: QueryClient;
-const mount = (path = '/') =>
+const mount = (path = '/?view=steps') =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={client}>
@@ -100,6 +103,8 @@ beforeEach(() => {
   });
   vi.mocked(foundationReadApi.scopes).mockResolvedValue([scope]);
   api.overview.mockResolvedValue(makeOverview());
+  api.standard.mockResolvedValue(undefined as never);
+  vi.mocked(foundationReadApi.documents).mockResolvedValue([]);
   api.detail.mockResolvedValue(detail);
   api.create.mockResolvedValue({});
 });
@@ -361,7 +366,7 @@ describe('Scoped company setup workspace', () => {
         permissions: [...context.permissions, 'finance-foundation:release'],
       },
     });
-    mount();
+    mount('/?view=standard');
     expect(
       await screen.findByRole('list', { name: 'Accounting book setup steps' }),
     ).toBeInTheDocument();
@@ -482,7 +487,7 @@ describe('Scoped company setup workspace', () => {
         permissions: [...context.permissions, 'finance-foundation:release'],
       },
     });
-    mount();
+    mount('/');
     const steps = await screen.findByRole('list', {
       name: 'Accounting book setup steps',
     });
@@ -522,7 +527,7 @@ describe('Scoped company setup workspace', () => {
         permissions: [...context.permissions, SETUP_PREPARE],
       },
     });
-    mount();
+    mount('/?view=guided');
     const nav = await screen.findByRole('navigation', {
       name: 'Guided setup progress',
     });
@@ -562,6 +567,60 @@ describe('Scoped company setup workspace', () => {
     expect(
       screen.queryByText('Attach registration evidence.'),
     ).not.toBeInTheDocument();
+  });
+  it('opens the insurance workspace by default and only starts manual setup when selected', async () => {
+    const overview = makeOverview();
+    overview.inventory.book.business_profile = 'GENERAL_INSURER';
+    api.overview.mockResolvedValue(overview);
+    api.standard.mockResolvedValue({
+      available: true,
+      canPrepare: true,
+      canReview: false,
+      selfReview: false,
+      today: '2026-12-04',
+      companyIssues: [],
+      legalPurposes: [],
+      branches: [],
+      accounts: [],
+    });
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, SETUP_PREPARE],
+      },
+    });
+    mount('/');
+    expect(
+      await screen.findByRole('region', { name: 'Next action' }),
+    ).toHaveTextContent('Synthetic step 1');
+    expect(
+      screen.getByRole('button', { name: /^Confirm the company and book,/ }),
+    ).toHaveAttribute('aria-current', 'step');
+    expect(
+      screen.queryByRole('list', { name: 'Accounting book setup steps' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Manual journals only' }),
+    );
+    expect(
+      await screen.findByRole('list', { name: 'Accounting book setup steps' }),
+    ).toBeInTheDocument();
+  });
+  it('resumes the next incomplete server task and supports a business-named deep link', async () => {
+    const overview = makeOverview();
+    overview.steps[0].complete = true;
+    overview.steps[1].latest = { ...summary, state: 'SUBMITTED' };
+    overview.steps[1].issues = [];
+    api.overview.mockResolvedValue(overview);
+    const first = mount('/');
+    const next = await screen.findByRole('region', { name: 'Next action' });
+    expect(next).toHaveTextContent('Synthetic step 2');
+    expect(next).toHaveTextContent('Waiting for Finance reviewer');
+    first.unmount();
+    mount('/?task=accounts-and-dimensions');
+    expect(
+      await screen.findByRole('heading', { name: 'Synthetic step 6' }),
+    ).toBeInTheDocument();
   });
   it('guides users to refresh a draft after source records change', async () => {
     const overview = makeOverview();

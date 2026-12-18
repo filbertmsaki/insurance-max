@@ -70,6 +70,10 @@ it('creates the standard general insurer draft using the appointed roles and ent
   fill('Appointment reference', 'Board resolution 12');
   fill('Appointment ends before', '2027-06-01');
   fill('Journal approval limit (TZS)', '1000');
+  expect(
+    screen.getByRole('radio', { name: 'Insurance billing and collections' }),
+  ).toBeChecked();
+  fireEvent.click(screen.getByRole('radio', { name: 'Manual journals only' }));
   fireEvent.click(screen.getByRole('button', { name: 'Create draft book' }));
   await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
   expect(created).toHaveBeenCalledWith('standard');

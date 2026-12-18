@@ -24,6 +24,9 @@ import {
   LedgerEvidencePicker,
 } from './GuidedLedgerDraft';
 import { WizardFormSection } from './SetupWizard';
+import { usePremiumLedgerPlan } from './InsurerPolicyDraft';
+import { ExchangeRateDraft } from './ExchangeRateDraft';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 const paths: Record<FoundationDocumentKind, string> = {
   CURRENCY_CONTEXT: 'currency-contexts',
@@ -132,6 +135,7 @@ export function LedgerSetupDocuments({
   suggestedStart,
   embedded = false,
   mode,
+  workspace = false,
 }: {
   scope: FoundationScope;
   permissions: string[];
@@ -148,6 +152,7 @@ export function LedgerSetupDocuments({
   embedded?: boolean;
   /** Only list rehearsal or live versions. */
   mode?: 'VALIDATION' | 'LIVE';
+  workspace?: boolean;
 }) {
   const [open, setOpen] = useState(guided || embedded),
     [section, setSection] = useState<'current' | 'prepare' | 'decide' | null>(
@@ -163,6 +168,19 @@ export function LedgerSetupDocuments({
     template(kind, overview.inventory.company.id),
   );
   const [policyId, setPolicy] = useState('');
+  const premiumSettings =
+    workspace &&
+    kind === 'CURRENCY_CONTEXT' &&
+    overview.accountingBasis === 'IFRS' &&
+    ['INSURER', 'GENERAL_INSURER'].includes(
+      overview.inventory.book.business_profile,
+    );
+  const premiumPlan = usePremiumLedgerPlan(
+    scope,
+    identity,
+    overview,
+    premiumSettings,
+  );
   const client = useQueryClient(),
     key = [
       'finance-setup-ledger',
@@ -200,6 +218,20 @@ export function LedgerSetupDocuments({
     (step) =>
       overview.steps.find((item) => item.id === step && item.complete)?.latest,
   );
+  const reviewedPolicyChoices = useQuery({
+    queryKey: [
+      'finance-setup',
+      ...identity,
+      scope.tenantId,
+      scope.legalEntityId,
+      scope.bookId,
+      'reviewed-policy-choices',
+      policyReview?.id,
+      policyReview?.subjectHash,
+    ],
+    enabled: premiumSettings && !!policyReview,
+    queryFn: ({ signal }) => setupApi.detail(scope, policyReview!, signal),
+  });
   const loadBookSettings = useMutation({
     mutationFn: async () => {
       if (!basisReview || !chartReview)
@@ -343,7 +375,10 @@ export function LedgerSetupDocuments({
   const release = kind === 'RELEASE',
     ready = !!reason.trim() && !busy;
   const guidedPreparation =
-    guided && (kind === 'OPENING' || kind === 'RELEASE');
+    guided &&
+    (kind === 'OPENING' ||
+      kind === 'RELEASE' ||
+      (workspace && kind === 'B45_ACCEPTANCE'));
   const reviewHash =
     availableEvidence(overview).find((doc) => doc.version_id === proofId)
       ?.sha256_hash ?? proof.trim();
@@ -458,6 +493,7 @@ export function LedgerSetupDocuments({
       ready={guidedPreparation ? !busy : ready}
       suggestedStart={suggestedStart}
       initialMode={mode}
+      lockMode={workspace && !!mode}
       onCurrencySettings={
         guided && kind === 'OPENING' && kinds?.includes('CURRENCY_CONTEXT')
           ? () => selectKind('CURRENCY_CONTEXT')
@@ -473,7 +509,9 @@ export function LedgerSetupDocuments({
                 guidedPreparation
                   ? kind === 'OPENING'
                     ? 'Opening balance certificate prepared for review.'
-                    : 'Live release prepared for review.'
+                    : kind === 'B45_ACCEPTANCE'
+                      ? 'Rehearsal acceptance prepared for review.'
+                      : 'Live release prepared for review.'
                   : undefined,
               )
           : undefined
@@ -485,8 +523,76 @@ export function LedgerSetupDocuments({
       }
     />
   );
+  const plan = premiumPlan.data;
+  const reviewedDecisions =
+    reviewedPolicyChoices.data?.subject.input.answers.policyDecisions;
+  const reviewedPolicies = Array.isArray(reviewedDecisions)
+    ? (plan?.policies.filter((policy) =>
+        reviewedDecisions.some(
+          (item) =>
+            item?.policyVersionId === policy.id &&
+            item?.policyVersionHash === policy.hash,
+        ),
+      ) ?? [])
+    : [];
+  const missingPolicies =
+    plan?.required.filter(
+      (code) => !reviewedPolicies.some((policy) => policy.code === code),
+    ) ?? [];
+  const guidedContext = premiumSettings && canPrepare && (
+    <div className="space-y-3">
+      {premiumPlan.isError && (
+        <p role="alert" className="finance-form-error">
+          {getApiErrorMessage(premiumPlan.error)}
+        </p>
+      )}
+      {plan && (
+        <>
+          <p className="text-sm">
+            IFRS · {plan.context.functionalCurrency} · effective{' '}
+            {plan.context.effectiveFrom}. The reviewed chart and policies
+            support premium billing memoranda and premium cash collections.
+          </p>
+          {!!missingPolicies.length && (
+            <p className="text-sm">
+              Approve the required accounting policies in Finance setup to
+              finish preparing these settings.
+            </p>
+          )}
+          <Button
+            type="button"
+            disabled={!ready || !!missingPolicies.length || !policyReview}
+            onClick={() =>
+              post(
+                paths.CURRENCY_CONTEXT,
+                {
+                  input: {
+                    ...plan.context,
+                    policyPins: plan.required.map((code) => {
+                      const pin = reviewedPolicies.find(
+                        (policy) => policy.code === code,
+                      )!;
+                      return { id: pin.id, hash: pin.hash };
+                    }),
+                  },
+                  version: plan.context.version,
+                },
+                true,
+              )
+            }
+          >
+            Prepare reviewed premium ledger settings
+          </Button>
+        </>
+      )}
+    </div>
+  );
   const advanced = canPrepare && (
-    <details open={guided && kind === 'CURRENCY_CONTEXT' ? true : undefined}>
+    <details
+      open={
+        guided && !workspace && kind === 'CURRENCY_CONTEXT' ? true : undefined
+      }
+    >
       <summary>Advanced ledger settings</summary>
       <div className="grid gap-2">
         {kind === 'CURRENCY_CONTEXT' && (
@@ -610,6 +716,52 @@ export function LedgerSetupDocuments({
       overview.operating?.deployment?.releaseId === selectedId);
   const deploy = canDeploy && doc && exact.data && (
     <>
+      {workspace && policies.some((item) => item.state === 'APPROVED') && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            !ready || overview.operating?.activation?.releaseId !== selectedId
+          }
+          onClick={() =>
+            run(async () => {
+              try {
+                for (const item of policies.filter(
+                  (candidate) => candidate.state === 'APPROVED',
+                )) {
+                  await apiClient.post(
+                    '/tenant/finance/foundation/policies/' +
+                      item.id +
+                      '/decisions',
+                    {
+                      scope: {
+                        bookId: scope.bookId,
+                        legalEntityId: scope.legalEntityId,
+                      },
+                      action: 'ACTIVATE',
+                      subjectHash: item.definition_hash,
+                      evidenceHash: exact.data.payload.acceptanceHash,
+                      reason: reason.trim(),
+                    },
+                  );
+                }
+              } finally {
+                await client.invalidateQueries({
+                  queryKey: [
+                    'finance-setup',
+                    ...identity,
+                    scope.tenantId,
+                    scope.legalEntityId,
+                    scope.bookId,
+                  ],
+                });
+              }
+            })
+          }
+        >
+          Activate approved release policies
+        </Button>
+      )}
       {policies.length > 0 && (
         <>
           <label className="finance-field">
@@ -671,7 +823,9 @@ export function LedgerSetupDocuments({
               !ready ||
               (action === 'ENABLE'
                 ? overview.operating?.activation?.releaseId !== selectedId ||
-                  overview.operating?.deployment?.action === 'ENABLE'
+                  overview.operating?.deployment?.action === 'ENABLE' ||
+                  (workspace &&
+                    policies.some((item) => item.state === 'APPROVED'))
                 : overview.operating?.deployment?.action !== 'ENABLE' ||
                   overview.operating.deployment.releaseId !== selectedId)
             }
@@ -738,6 +892,17 @@ export function LedgerSetupDocuments({
           >
             {upload}
             {!guidedPreparation && reasonField}
+            {guidedContext}
+            {workspace && canPrepare && kind === 'EXCHANGE_RATE' && (
+              <ExchangeRateDraft
+                scope={scope}
+                overview={overview}
+                ready={ready}
+                submit={(input) =>
+                  post(paths.EXCHANGE_RATE, { input, version }, true)
+                }
+              />
+            )}
             {draft}
             {advanced}
           </WizardFormSection>

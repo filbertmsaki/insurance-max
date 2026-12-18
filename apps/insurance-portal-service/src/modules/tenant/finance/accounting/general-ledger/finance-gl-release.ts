@@ -29,7 +29,18 @@ export const glComponents = [
   'INTERBRANCH',
   'ALLOCATION',
   'REVALUATION',
-];
+] as const;
+const glComponentNames: Record<(typeof glComponents)[number], string> = {
+  MANUAL: 'manual journals',
+  RECURRING: 'recurring journals',
+  ACCRUAL: 'accruals',
+  ACCRUAL_SETTLEMENT: 'accrual settlements',
+  PREPAYMENT: 'prepayments',
+  PREPAYMENT_RELEASE: 'prepayment releases',
+  INTERBRANCH: 'interbranch journals',
+  ALLOCATION: 'allocations',
+  REVALUATION: 'currency revaluation',
+};
 
 export function standardManualSourceExclusions(cutoverDeclaration: string) {
   if (!candidateText(cutoverDeclaration, 800))
@@ -75,7 +86,7 @@ export async function glReadiness(m: EntityManager, b: ActivePostingBook) {
       else manualOnly = true;
     }
   }
-  for (const kind of manualOnly ? ['MANUAL'] : glComponents)
+  for (const kind of manualOnly ? (['MANUAL'] as const) : glComponents)
     if (
       !components.some(
         (c) =>
@@ -86,7 +97,11 @@ export async function glReadiness(m: EntityManager, b: ActivePostingBook) {
           ['ORDINARY', 'CASH'].includes(c.effect),
       )
     )
-      blockers.push('Review the FIN02_GL posting rule for ' + kind + '.');
+      blockers.push(
+        'Review the general ledger posting rule for ' +
+          glComponentNames[kind] +
+          '.',
+      );
   const missingNative = nativeComponents
     .filter(
       ({ event, kind, effect }) =>

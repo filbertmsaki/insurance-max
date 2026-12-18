@@ -19,6 +19,31 @@ export const guidedStages = [
   { title: 'Review and activate', steps: ['G04-10'] },
 ] as const;
 
+export const workspaceStages = [
+  {
+    title: 'Confirm the company and book',
+    steps: ['G04-01', 'G04-02', 'G04-03', 'G04-04'],
+  },
+  {
+    title: 'Prepare accounts and opening balances',
+    steps: ['G04-05', 'G04-06', 'G04-07', 'G04-08', 'G04-09'],
+  },
+  { title: 'Review and go live', steps: ['G04-10'] },
+] as const;
+
+export const setupTaskSlugs: Record<string, string> = {
+  'G04-01': 'company-and-products',
+  'G04-02': 'people-and-approvals',
+  'G04-03': 'accounting-basis-and-currencies',
+  'G04-04': 'financial-calendar',
+  'G04-05': 'accounting-sources',
+  'G04-06': 'accounts-and-dimensions',
+  'G04-07': 'posting-and-controls',
+  'G04-08': 'accounting-policies',
+  'G04-09': 'opening-balances',
+  'G04-10': 'review-and-release',
+};
+
 export const guidedEvidencePurpose: Record<string, string> = {
   'G04-02': 'APPOINTMENT',
   'G04-03': 'ACCOUNTING_ASSESSMENT',
@@ -80,6 +105,7 @@ export function guidedDraftDefaults(
   overview: SetupOverview,
   input: SetupInput,
   chart?: Record<string, unknown>,
+  primaryTzsPreset = true,
 ): Record<string, unknown> {
   const { inventory } = overview;
   const from = input.effectiveFrom;
@@ -117,14 +143,16 @@ export function guidedDraftDefaults(
           .map((product) => product.id),
       };
     case 'G04-03':
-      return {
-        bookRole: 'PRIMARY',
-        functionalCurrency: 'TZS',
-        presentationCurrencies: ['TZS'],
-        transactionCurrencies: ['TZS'],
-        currencyScales: { TZS: 2 },
-        roundingMode: 'REJECT_IMBALANCED',
-      };
+      return primaryTzsPreset
+        ? {
+            bookRole: 'PRIMARY',
+            functionalCurrency: 'TZS',
+            presentationCurrencies: ['TZS'],
+            transactionCurrencies: ['TZS'],
+            currencyScales: { TZS: 2 },
+            roundingMode: 'REJECT_IMBALANCED',
+          }
+        : {};
     case 'G04-02': {
       const preparers =
         overview.appointments?.filter(
@@ -143,12 +171,17 @@ export function guidedDraftDefaults(
           : {}),
       };
     }
-    case 'G04-04':
+    case 'G04-04': {
+      const timezone = inventory.company.operating_timezone;
       return {
         calendarCode: 'MONTHLY',
-        timezone:
-          inventory.company.operating_timezone || 'Africa/Dar_es_Salaam',
+        ...(typeof timezone === 'string' && timezone
+          ? { timezone }
+          : inventory.book.jurisdiction_code === 'TZ'
+            ? { timezone: 'Africa/Dar_es_Salaam' }
+            : {}),
       };
+    }
     case 'G04-05': {
       const sources = inventory.sourceMaps.filter(
         (row) =>
@@ -207,12 +240,16 @@ export function guidedDraftDefaults(
         }),
       };
     case 'G04-08': {
+      const profile =
+        inventory.book.business_profile === 'GENERAL_INSURER'
+          ? 'INSURER'
+          : inventory.book.business_profile;
       const current = new Map<
         string,
         SetupOverview['inventory']['policies'][number]
       >();
       for (const policy of inventory.policies) {
-        if (policy.profile !== 'INSURER') continue;
+        if (policy.profile !== profile) continue;
         if ((current.get(policy.policy_code)?.version ?? 0) < policy.version)
           current.set(policy.policy_code, policy);
       }

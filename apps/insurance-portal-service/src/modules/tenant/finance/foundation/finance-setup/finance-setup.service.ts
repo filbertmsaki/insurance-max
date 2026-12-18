@@ -1148,6 +1148,17 @@ export class FinanceSetupService {
               [...this.ids(actor, scope), actor.sourceCompanyId],
             )
           : [];
+        const journalApprovalRoles: { code: string; name: string }[] =
+          await m.query(
+            `SELECT DISTINCT a.role_code AS code, COALESCE(r.display_name, a.role_code) AS name
+           FROM finance_approval_mandates a LEFT JOIN roles r ON r.name=a.role_code
+             AND (r.company_id::text=$4 OR (r.company_id IS NULL AND r.scope='tenant_template'))
+           WHERE a.tenant_id=$1 AND a.legal_entity_id=$2 AND a.book_id=$3
+             AND a.state='ENABLED' AND a.revoked_at IS NULL
+             AND a.valid_from<=statement_timestamp() AND a.valid_to>statement_timestamp()
+           ORDER BY code, name`,
+            [...this.ids(actor, scope), actor.sourceCompanyId],
+          );
         return {
           scope: { tenantId: actor.tenantId, ...scope },
           viewerIdentity: {
@@ -1157,6 +1168,7 @@ export class FinanceSetupService {
           },
           inventory,
           appointments,
+          journalApprovalRoles,
           bookRole: assessment?.bookRole ?? null,
           functionalCurrency: assessment?.functionalCurrency ?? null,
           accountingBasis: assessment?.accountingBasis ?? null,
