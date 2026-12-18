@@ -5,7 +5,8 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { foundationReadApi, type FoundationScope } from '../foundation/api';
 import type { SetupOverview } from './api';
-import { availableEvidence, LedgerEvidencePicker } from './GuidedLedgerDraft';
+import { LedgerEvidencePicker } from './GuidedLedgerDraft';
+import { availableEvidence } from './guidedSetup';
 
 export function ExchangeRateDraft({
   scope,

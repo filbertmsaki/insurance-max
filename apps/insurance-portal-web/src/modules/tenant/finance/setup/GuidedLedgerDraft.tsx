@@ -13,18 +13,7 @@ import {
 } from '../foundation/api';
 import { setupApi, type SetupOverview } from './api';
 import { csvRows } from './chartCsvParser';
-
-export const acceptanceChecks = {
-  CURRENCY: 'Currency and exchange rates',
-  LEDGER_REPORTS: 'Trial balance and ledger reports',
-  SCOPE_ISOLATION: 'Company and book access',
-  PERIOD_FENCES: 'Accounting period controls',
-  MAKER_CHECKER: 'Preparation and approval controls',
-  SOURCE_IDENTITY: 'Source transaction identity',
-  AUDIT_IMMUTABILITY: 'Audit history protection',
-  SOURCE_COMPATIBILITY: 'Source system compatibility',
-  HISTORICAL_PROTECTION: 'Protection of historical balances',
-} as const;
+import { acceptanceChecks, availableEvidence } from './guidedSetup';
 
 export function LedgerEvidencePicker({
   label,
@@ -52,12 +41,6 @@ export function LedgerEvidencePicker({
         ))}
       </NativeSelect>
     </label>
-  );
-}
-
-export function availableEvidence(overview: SetupOverview) {
-  return overview.inventory.documents.filter(
-    (doc) => doc.status === 'AVAILABLE' && doc.version_status === 'AVAILABLE',
   );
 }
 

@@ -1,35 +1,13 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { getApiErrorMessage } from '@/lib/api-error';
 import type { FoundationScope } from '../foundation/api';
 import { setupApi, type SetupOverview } from './api';
-import { availableEvidence, LedgerEvidencePicker } from './GuidedLedgerDraft';
-
-export function usePremiumLedgerPlan(
-  scope: FoundationScope,
-  identity: string[],
-  overview: SetupOverview,
-  enabled: boolean,
-) {
-  return useQuery({
-    queryKey: [
-      'finance-setup',
-      ...identity,
-      scope.tenantId,
-      scope.legalEntityId,
-      scope.bookId,
-      'premium-ledger-plan',
-    ],
-    enabled:
-      enabled &&
-      overview.steps.some((step) => step.id === 'G04-07' && step.complete),
-    queryFn: ({ signal }) => setupApi.premiumLedgerPlan(scope, signal),
-    retry: false,
-  });
-}
+import { LedgerEvidencePicker } from './GuidedLedgerDraft';
+import { availableEvidence } from './guidedSetup';
+import { usePremiumLedgerPlan } from './use-premium-ledger-plan';
 
 export function InsurerPolicyDraft({
   scope,

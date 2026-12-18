@@ -7,21 +7,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import type { FoundationScope } from '../foundation/api';
 import { setupApi, type SetupOverview } from './api';
 
-export const controlNames: Record<string, string> = {
-  ACCOUNT_ROLES: 'Chart of accounts',
-  DIMENSIONS: 'Branches, products and reporting dimensions',
-  POSTING_RULES: 'Premium billing and collection rules',
-  TAX_RULES: 'Source tax rules',
-  CURRENCY_RULES: 'Currency and exchange rate controls',
-  SOURCE_ASSOCIATIONS: 'Company accounting source',
-  APPROVAL_RULES: 'Journal approval rules',
-  EVENT_CONTRACTS: 'Policy event contract',
-  EVENT_ROUTES: 'Policy event routing',
-  INTEGRATION_RULES: 'Integration retry settings',
-  EXCEPTION_RULES: 'Exception and replay settings',
-  QUOTATION_BILLING_RULES: 'Quotation billing controls',
-  RECEIVABLE_CONTROLS: 'Receivables and ageing controls',
-};
+import { controlNames } from './guidedSetup';
 
 export function InsurerControlDrafts({
   scope,

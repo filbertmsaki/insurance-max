@@ -1,6 +1,40 @@
 import { FINANCE_DOCUMENT_TYPES } from '@insurance-max/contracts';
 import type { SetupInput, SetupOverview } from './api';
 
+export const controlNames: Record<string, string> = {
+  ACCOUNT_ROLES: 'Chart of accounts',
+  DIMENSIONS: 'Branches, products and reporting dimensions',
+  POSTING_RULES: 'Premium billing and collection rules',
+  TAX_RULES: 'Source tax rules',
+  CURRENCY_RULES: 'Currency and exchange rate controls',
+  SOURCE_ASSOCIATIONS: 'Company accounting source',
+  APPROVAL_RULES: 'Journal approval rules',
+  EVENT_CONTRACTS: 'Policy event contract',
+  EVENT_ROUTES: 'Policy event routing',
+  INTEGRATION_RULES: 'Integration retry settings',
+  EXCEPTION_RULES: 'Exception and replay settings',
+  QUOTATION_BILLING_RULES: 'Quotation billing controls',
+  RECEIVABLE_CONTROLS: 'Receivables and ageing controls',
+};
+
+export const acceptanceChecks = {
+  CURRENCY: 'Currency and exchange rates',
+  LEDGER_REPORTS: 'Trial balance and ledger reports',
+  SCOPE_ISOLATION: 'Company and book access',
+  PERIOD_FENCES: 'Accounting period controls',
+  MAKER_CHECKER: 'Preparation and approval controls',
+  SOURCE_IDENTITY: 'Source transaction identity',
+  AUDIT_IMMUTABILITY: 'Audit history protection',
+  SOURCE_COMPATIBILITY: 'Source system compatibility',
+  HISTORICAL_PROTECTION: 'Protection of historical balances',
+} as const;
+
+export function availableEvidence(overview: SetupOverview) {
+  return overview.inventory.documents.filter(
+    (doc) => doc.status === 'AVAILABLE' && doc.version_status === 'AVAILABLE',
+  );
+}
+
 export const guidedStages = [
   {
     title: 'Company and dates',

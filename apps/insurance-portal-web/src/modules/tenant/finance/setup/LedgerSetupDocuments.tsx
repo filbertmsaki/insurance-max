@@ -17,14 +17,10 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { EvidenceUpload } from './EvidenceUpload';
-import {
-  acceptanceChecks,
-  availableEvidence,
-  GuidedLedgerDraft,
-  LedgerEvidencePicker,
-} from './GuidedLedgerDraft';
+import { GuidedLedgerDraft, LedgerEvidencePicker } from './GuidedLedgerDraft';
+import { acceptanceChecks, availableEvidence } from './guidedSetup';
 import { WizardFormSection } from './SetupWizard';
-import { usePremiumLedgerPlan } from './InsurerPolicyDraft';
+import { usePremiumLedgerPlan } from './use-premium-ledger-plan';
 import { ExchangeRateDraft } from './ExchangeRateDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
 

@@ -83,8 +83,8 @@ export function reviewedInsurerLedgerComponents(
         'Complete the reviewed finance journal and insurance measurement posting rules before preparing the ledger.',
       );
     return {
-      debitRoles: rule.debitRoles as string[],
-      creditRoles: rule.creditRoles as string[],
+      debitRoles: rule.debitRoles,
+      creditRoles: rule.creditRoles,
     };
   };
   const internal = glComponents.map((kind) => ({
