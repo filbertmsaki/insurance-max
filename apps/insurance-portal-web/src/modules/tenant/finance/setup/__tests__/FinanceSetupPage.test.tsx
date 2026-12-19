@@ -1060,12 +1060,63 @@ describe('Scoped company setup workspace', () => {
     expect(api.overview).not.toHaveBeenCalled();
     expect(foundationReadApi.scopes).not.toHaveBeenCalled();
   });
-  it('surfaces expired access without displaying invented completed steps', async () => {
-    api.overview.mockRejectedValue({ response: { status: 403 } });
+  it('reports an expired session when setup returns 401', async () => {
+    api.overview.mockRejectedValue({ response: { status: 401 } });
     mount();
     await screen.findByText('Finance setup could not be verified');
-    expect(screen.getByText(/Your access has expired/)).toBeInTheDocument();
+    expect(screen.getByText(/Your session has expired/)).toBeInTheDocument();
     expect(screen.queryByText(/0 of 10 steps/)).not.toBeInTheDocument();
+  });
+  it('keeps setup read-only when a company permission has no current preparer appointment for the book', async () => {
+    const overview = makeOverview();
+    overview.viewerIdentity.hasSetupPreparerAppointment = false;
+    api.overview.mockResolvedValue(overview);
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, SETUP_PREPARE],
+      },
+    });
+    mount('/');
+    expect(
+      await screen.findByText(
+        /You need a current Finance preparer appointment for this book/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'View status' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Save and submit for review' }),
+    ).not.toBeInTheDocument();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+  it('shows the appointment problem when the server rejects a setup submission', async () => {
+    api.create.mockRejectedValue({
+      response: {
+        status: 403,
+        data: { error: { code: 'FINANCE_PREPARER_APPOINTMENT_REQUIRED' } },
+      },
+    });
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, SETUP_PREPARE],
+      },
+    });
+    mount();
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Check and submit/ }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save and submit for review' }),
+    );
+    expect(
+      await screen.findByText(
+        /You need a current Finance preparer appointment for this book/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Changes saved.')).not.toBeInTheDocument();
   });
   it('prepares an explicitly incomplete draft without inventing company choices or dates', async () => {
     useAuthStore.setState({

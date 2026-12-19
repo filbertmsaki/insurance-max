@@ -80,6 +80,7 @@ import {
 } from './finance-setup.types';
 
 type Access = 'READ' | 'PREPARE_CONFIG' | 'REVIEW_CONFIG' | 'RELEASE';
+type SetupAppointment = Extract<Access, 'PREPARE_CONFIG' | 'REVIEW_CONFIG'>;
 // Written by Standard Book Setup after confirming the package, outside the public setup input.
 type StandardBookReview = {
   confirmationHash: string;
@@ -178,14 +179,23 @@ export class FinanceSetupService {
               `SELECT id FROM finance_foundation_authorities WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND subject_id=$4 AND natural_person_id=$5 AND capability=$6 AND revoked_at IS NULL AND valid_from<=statement_timestamp() AND (valid_to IS NULL OR valid_to>statement_timestamp()) FOR SHARE`,
               [...ids, access],
             )
-          : await m.query(
-              `SELECT id FROM finance_configuration_authorities WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3 AND subject_id=$4 AND natural_person_id=$5 AND permission=$6 AND state='ENABLED' AND revoked_at IS NULL AND valid_from<=statement_timestamp() AND (valid_to IS NULL OR valid_to>statement_timestamp()) FOR SHARE`,
-              [...ids, access],
-            );
-      if (authorities.length !== 1)
+          : await this.currentSetupAppointments(m, ids, [access]);
+      if (authorities.length !== 1) {
+        if (access === 'PREPARE_CONFIG' || access === 'REVIEW_CONFIG')
+          throw new ForbiddenException({
+            code:
+              access === 'PREPARE_CONFIG'
+                ? 'FINANCE_PREPARER_APPOINTMENT_REQUIRED'
+                : 'FINANCE_REVIEWER_APPOINTMENT_REQUIRED',
+            message:
+              access === 'PREPARE_CONFIG'
+                ? 'You need a current Finance preparer appointment for this book. Ask your company administrator to check your assignment.'
+                : 'You need a current Finance reviewer appointment for this book. Ask your company administrator to check your assignment.',
+          });
         throw new ForbiddenException(
-          'A unique current scoped setup authority is required.',
+          'Your account needs a current Finance appointment for this book.',
         );
+      }
       const result = await work(m, authorities[0].id);
       const table =
         access === 'READ' || access === 'RELEASE'
@@ -200,13 +210,34 @@ export class FinanceSetupService {
         [actor.identityBindingId],
       );
       if (current.length !== 1 || binding.length !== 1)
-        throw new ForbiddenException('Setup access expired before completion.');
+        throw new ForbiddenException({
+          code: 'FINANCE_SETUP_ACCESS_EXPIRED',
+          message:
+            'Your book access expired while this request was running. Ask your company administrator to check your appointment.',
+        });
       return result;
     });
   }
 
   private ids(actor: FoundationActor, scope: FinanceBookSelection) {
     return [actor.tenantId, scope.legalEntityId, scope.bookId];
+  }
+
+  private currentSetupAppointments(
+    m: EntityManager,
+    ids: string[],
+    permissions: SetupAppointment[],
+  ): Promise<{ id: string; permission: SetupAppointment }[]> {
+    return m.query(
+      `SELECT id, permission FROM finance_configuration_authorities
+       WHERE tenant_id=$1 AND legal_entity_id=$2 AND book_id=$3
+         AND subject_id=$4 AND natural_person_id=$5 AND permission=ANY($6::text[])
+         AND state='ENABLED' AND revoked_at IS NULL
+         AND valid_from<=statement_timestamp()
+         AND (valid_to IS NULL OR valid_to>statement_timestamp())
+       FOR SHARE`,
+      [...ids, permissions],
+    );
   }
 
   async inventory(
@@ -1327,12 +1358,25 @@ export class FinanceSetupService {
            ORDER BY code, name`,
             [...this.ids(actor, scope), actor.sourceCompanyId],
           );
+        const viewerAppointments = await this.currentSetupAppointments(
+          m,
+          [...this.ids(actor, scope), actor.subjectId, actor.naturalPersonId],
+          ['PREPARE_CONFIG', 'REVIEW_CONFIG'],
+        );
         return {
           scope: { tenantId: actor.tenantId, ...scope },
           viewerIdentity: {
             subjectId: actor.subjectId,
             naturalPersonId: actor.naturalPersonId,
             singleUserReview: await canSelfReviewBook(m, scope.bookId, actor),
+            hasSetupPreparerAppointment:
+              viewerAppointments.filter(
+                (item) => item.permission === 'PREPARE_CONFIG',
+              ).length === 1,
+            hasSetupReviewerAppointment:
+              viewerAppointments.filter(
+                (item) => item.permission === 'REVIEW_CONFIG',
+              ).length === 1,
           },
           inventory,
           suggestedSetupPeriod: {
@@ -1832,10 +1876,15 @@ export class FinanceSetupService {
         const maker =
           row.maker_subject_id === actor.subjectId ||
           row.maker_natural_person_id === actor.naturalPersonId;
+        if (submit && !maker)
+          throw new ForbiddenException({
+            code: 'FINANCE_DRAFT_PREPARER_REQUIRED',
+            message:
+              'The preparer who saved this draft can submit it. To submit your own version, edit the step and save a new draft.',
+          });
         if (
-          (submit && !maker) ||
-          (!submit &&
-            (await hasBookReviewConflict(m, scope.bookId, actor, row)))
+          !submit &&
+          (await hasBookReviewConflict(m, scope.bookId, actor, row))
         )
           throw new ForbiddenException(
             'Preparation and independent review require different natural persons.',

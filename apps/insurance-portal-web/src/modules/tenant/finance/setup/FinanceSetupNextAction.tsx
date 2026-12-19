@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import type { SetupOverview } from './api';
-import { SETUP_PREPARE, SETUP_REVIEW } from './api';
+import { setupAccess } from './setupAccess';
 
 export function FinanceSetupNextAction({
   overview,
@@ -37,12 +37,13 @@ export function FinanceSetupNextAction({
     (task.latest.makerSubjectId === overview.viewerIdentity.subjectId ||
       task.latest.makerNaturalPersonId ===
         overview.viewerIdentity.naturalPersonId);
+  const access = setupAccess(overview, permissions);
   const canAct = releasing
     ? permissions.includes('finance-foundation:release')
     : waiting
-      ? permissions.includes(SETUP_REVIEW) &&
+      ? access.canReview &&
         (!maker || !!overview.viewerIdentity.singleUserReview)
-      : permissions.includes(SETUP_PREPARE);
+      : access.canPrepare;
   const action = releasing
     ? 'Review the release'
     : waiting

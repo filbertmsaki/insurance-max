@@ -82,6 +82,40 @@ describe('FIN-01 first company through first live journals', () => {
           };
           const path = 'setup/standard';
           const query = new URLSearchParams(scope).toString();
+          expect(await call(maker, 'setup?' + query)).toMatchObject({
+            viewerIdentity: {
+              hasSetupPreparerAppointment: true,
+              hasSetupReviewerAppointment: false,
+            },
+          });
+          expect(await call(checker, 'setup?' + query)).toMatchObject({
+            viewerIdentity: {
+              hasSetupPreparerAppointment: false,
+              hasSetupReviewerAppointment: true,
+            },
+          });
+          expect(
+            await call(
+              checker,
+              'setup/versions',
+              {
+                scope,
+                input: {
+                  step: 'G04-01',
+                  version: 1,
+                  effectiveFrom: today,
+                  effectiveTo: until,
+                  answers: {},
+                  dependencies: [],
+                  evidence: [],
+                },
+                submitReason: 'Submit company details.',
+              },
+              403,
+            ),
+          ).toMatchObject({
+            error: { code: 'FINANCE_PREPARER_APPOINTMENT_REQUIRED' },
+          });
           const options = await call(maker, path + '?' + query);
           expect(options).toMatchObject({
             available: true,

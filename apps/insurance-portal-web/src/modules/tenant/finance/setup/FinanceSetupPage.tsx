@@ -21,7 +21,6 @@ import {
   POLICY_DECIDE,
   POLICY_PREPARE,
   SETUP_PREPARE,
-  SETUP_REVIEW,
   setupApi,
   type SetupOverview,
   type SetupInput,
@@ -62,6 +61,7 @@ import {
   WizardStepHeader,
 } from './SetupWizard';
 import { setupStatus } from './setupStatus';
+import { preparerAppointmentRequired, setupAccess } from './setupAccess';
 
 const financeSetupViews = [
   'workspace',
@@ -115,6 +115,16 @@ function setupIssueText(issue: string, steps: SetupOverview['steps']) {
     (id) => steps.find((step) => step.id === id)?.title ?? 'Earlier setup step',
   );
 }
+const financeAccessMessages: Record<string, string> = {
+  FINANCE_PREPARER_APPOINTMENT_REQUIRED: preparerAppointmentRequired,
+  FINANCE_REVIEWER_APPOINTMENT_REQUIRED:
+    'You need a current Finance reviewer appointment for this book. Ask your company administrator to check your assignment.',
+  FINANCE_SETUP_ACCESS_EXPIRED:
+    'Your book access expired while this request was running. Ask your company administrator to check your appointment.',
+  FINANCE_DRAFT_PREPARER_REQUIRED:
+    'The preparer who saved this draft can submit it. To submit your own version, edit the step and save a new draft.',
+};
+
 function ErrorBox({ error }: { error: unknown }) {
   const status = (error as { response?: { status?: number } })?.response
     ?.status;
@@ -124,11 +134,21 @@ function ErrorBox({ error }: { error: unknown }) {
         data?: {
           message?: unknown;
           issues?: unknown;
-          error?: { message?: unknown; details?: { issues?: unknown } };
+          code?: unknown;
+          error?: {
+            code?: unknown;
+            message?: unknown;
+            details?: { issues?: unknown };
+          };
         };
       };
     }
   )?.response?.data;
+  const code = payload?.error?.code ?? payload?.code;
+  const accessMessage =
+    typeof code === 'string' && Object.hasOwn(financeAccessMessages, code)
+      ? financeAccessMessages[code]
+      : 'Your account cannot perform this action for the selected book. Ask your company administrator to check your Finance permissions.';
   const message = payload?.error?.message ?? payload?.message;
   const details = payload?.error?.details?.issues ?? payload?.issues;
   const messages = [
@@ -145,11 +165,13 @@ function ErrorBox({ error }: { error: unknown }) {
     <Alert variant="destructive">
       <AlertTitle>Finance setup could not be verified</AlertTitle>
       <AlertDescription>
-        {status === 403
-          ? 'Your access has expired or does not permit this action. Refresh access or contact your company administrator.'
-          : status === 409
-            ? 'The setup version changed or needs more information. Refresh and resolve the listed requirements.'
-            : 'The request could not be verified. Refresh and review the required information before trying again.'}
+        {status === 401
+          ? 'Your session has expired. Sign in again to continue.'
+          : status === 403
+            ? accessMessage
+            : status === 409
+              ? 'The setup version changed or needs more information. Refresh and resolve the listed requirements.'
+              : 'The request could not be verified. Refresh and review the required information before trying again.'}
         {[400, 409, 422].includes(status ?? 0) && messages.length > 0 && (
           <ul className="mt-2 list-disc pl-5">
             {messages.map((m, i) => (
@@ -280,8 +302,13 @@ function StepEditor({
   const preview = useMutation({
     mutationFn: (input: SetupInput) => setupApi.preview(scope, input),
   });
-  const preparer = permissions.includes(SETUP_PREPARE),
-    reviewer = permissions.includes(SETUP_REVIEW);
+  const { canPrepare: preparer, canReview: reviewer } = setupAccess(
+    overview,
+    permissions,
+  );
+  const missingPreparerAppointment =
+    permissions.includes(SETUP_PREPARE) &&
+    overview.viewerIdentity.hasSetupPreparerAppointment === false;
   const saved = detail.data?.subject.input;
   const base =
     saved ??
@@ -449,7 +476,7 @@ function StepEditor({
   // is only locked once the preparer changes something.
   const autoEditing =
     preparer && !selected.latest && !(guided && prerequisites.isFetching);
-  const isEditing = editing || autoEditing;
+  const isEditing = editing || dirty || autoEditing;
   const input = draft ?? (autoEditing ? prepare(base) : base);
   const reviewedOpenings = (rehearsal.data ?? []).filter(
     (record) =>
@@ -626,10 +653,17 @@ function StepEditor({
       {preparer && !selected.latest && !isEditing && (
         <p role="status">Preparing this step from your earlier answers…</p>
       )}
-      {!preparer && !selected.latest && (
-        <p className="finance-form-surface text-sm text-[var(--color-text-muted)]">
-          This step has not been prepared yet.
+      {missingPreparerAppointment ? (
+        <p className="finance-form-surface text-sm">
+          {preparerAppointmentRequired}
         </p>
+      ) : (
+        !preparer &&
+        !selected.latest && (
+          <p className="finance-form-surface text-sm text-[var(--color-text-muted)]">
+            This step has not been prepared yet.
+          </p>
+        )
       )}
       {preparer && !isEditing && !!selected.latest && detail.data && (
         <div className="finance-form-surface flex flex-wrap items-center justify-between gap-3">
@@ -867,7 +901,7 @@ function StepEditor({
                 type="button"
                 variant="outline"
                 className="self-start"
-                disabled={preview.isPending}
+                disabled={!preparer || preview.isPending}
                 onClick={() => preview.mutate(submission)}
               >
                 {preview.isPending ? 'Checking…' : 'Check before submitting'}
@@ -888,10 +922,14 @@ function StepEditor({
                   {dirty ? 'Discard changes' : 'Cancel'}
                 </Button>
               )}
-              <Button variant="outline" onClick={() => saveDraft(false)}>
+              <Button
+                variant="outline"
+                disabled={!preparer}
+                onClick={() => saveDraft(false)}
+              >
                 Save draft
               </Button>
-              <Button onClick={() => saveDraft(true)}>
+              <Button disabled={!preparer} onClick={() => saveDraft(true)}>
                 Save and submit for review
               </Button>
             </div>
