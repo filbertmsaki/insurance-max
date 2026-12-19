@@ -27,6 +27,7 @@ export async function approveTestBook(
     singleUserReview?: boolean;
     usePremiumPostingTemplate?: boolean;
     useGuidedPremiumContext?: boolean;
+    withoutAttachments?: boolean;
   },
 ) {
   const {
@@ -52,6 +53,7 @@ export async function approveTestBook(
     operatingJourneys,
     singleUserReview,
     usePremiumPostingTemplate,
+    withoutAttachments,
   } = options;
   const insurer = profile === 'INSURER',
     basis = insurer ? 'IFRS' : 'STATUTORY';
@@ -167,17 +169,17 @@ export async function approveTestBook(
       effectiveTo: until,
       answers,
       dependencies: pins,
-      evidence: purposes.map((purpose) => ({ ...document, purpose })),
+      evidence: withoutAttachments
+        ? []
+        : purposes.map((purpose) => ({ ...document, purpose })),
     };
     const submitWithDraft = code === 'G04-01';
     if (submitWithDraft && singleUserReview) {
-      const incomplete = await call(maker, 'setup/preview', {
+      const preview = await call(maker, 'setup/preview', {
         scope,
         input: { ...body, evidence: [] },
       });
-      expect(incomplete.issues).toContain(
-        'Attach owned, available document-version evidence.',
-      );
+      expect(preview.issues).toEqual([]);
       expect(
         await call(maker, 'setup/preview', { scope, input: body }),
       ).toEqual({
@@ -420,7 +422,7 @@ export async function approveTestBook(
   await step('G04-05', {
     sourceMapIds: [map.map.id],
     cutoffDate: since,
-    populationEvidenceHash: evidenceHash,
+    ...(withoutAttachments ? {} : { populationEvidenceHash: evidenceHash }),
     reconciliationProcedure: reason,
   });
   const branches = await db.query(
@@ -1214,14 +1216,16 @@ export async function approveTestBook(
       decisionReferences: [],
       unresolvedDecisions: [],
       dependencyPolicyHashes: [],
-      evidenceReferences: [
-        'document:' +
-          document.documentId +
-          ':' +
-          document.id +
-          ':' +
-          evidenceHash,
-      ],
+      evidenceReferences: withoutAttachments
+        ? []
+        : [
+            'document:' +
+              document.documentId +
+              ':' +
+              document.id +
+              ':' +
+              evidenceHash,
+          ],
     };
     const p = await call(maker, 'setup/policies', {
       scope,
@@ -1232,12 +1236,12 @@ export async function approveTestBook(
     ctx.policyPins.push(pin);
     await post(maker, 'setup/policies/' + p.id + '/configure', {
       subjectHash: pin.hash,
-      evidenceHash,
+      ...(withoutAttachments ? {} : { evidenceHash }),
     });
     for (const action of ['VALIDATE', 'APPROVE'])
       await post(checker, 'setup/policies/' + p.id + '/inactive-decisions', {
         subjectHash: pin.hash,
-        evidenceHash,
+        ...(withoutAttachments ? {} : { evidenceHash }),
         action,
       });
   }
@@ -1262,23 +1266,6 @@ export async function approveTestBook(
         : deferred(x);
     }),
   });
-  await step('G04-09', {
-    environment: 'ISOLATED_COPY',
-    result: 'PASS',
-    checksPassed: 9,
-    paidInvoicesUnchanged: true,
-    existingAccessUnchanged: true,
-    policyActivations: 0,
-    bookActivations: 0,
-    sourceFinancialWrites: 0,
-    reconciliationEvidenceHash: evidenceHash,
-  });
-  const final = await step('G04-10', {
-    acceptedScope: 'INACTIVE_SETUP_REVIEW',
-    activationAuthorized: false,
-    completionStatement: reason,
-    remainingRestrictions: 'Independent book release required.',
-  });
   const ledgerDoc = async (path: string, input: any) => {
     const d = await post(maker, 'foundation/' + path, {
       input,
@@ -1286,7 +1273,7 @@ export async function approveTestBook(
     });
     await post(checker, 'foundation/documents/' + d.id + '/reviews', {
       subjectHash: d.subjectHash,
-      evidenceHash,
+      evidenceHash: withoutAttachments ? d.subjectHash : evidenceHash,
       decision: 'REVIEWED',
     });
     return d;
@@ -1329,7 +1316,7 @@ export async function approveTestBook(
                                 : '0',
     })),
     sourceReference: reason,
-    sourceEvidenceHash: evidenceHash,
+    ...(withoutAttachments ? {} : { sourceEvidenceHash: evidenceHash }),
     explicitZeroReason:
       (insurer && !reportingOnly) || cashOnly || closingYear
         ? null
@@ -1342,11 +1329,43 @@ export async function approveTestBook(
       from: since,
       to: until,
     },
-    evidenceHash,
+    evidenceHash: withoutAttachments ? context.subjectHash : evidenceHash,
   });
   const val = await ledgerDoc('openings', {
     ...openingInput,
     mode: 'VALIDATION',
+  });
+  const openingSourceHash = withoutAttachments
+    ? (
+        await call(
+          checker,
+          'foundation/documents/' +
+            val.id +
+            '?' +
+            query +
+            '&subjectHash=' +
+            val.subjectHash,
+        )
+      ).payload.sourceEvidenceHash
+    : evidenceHash;
+  await step('G04-09', {
+    environment: 'ISOLATED_COPY',
+    result: 'PASS',
+    checksPassed: 9,
+    paidInvoicesUnchanged: true,
+    existingAccessUnchanged: true,
+    policyActivations: 0,
+    bookActivations: 0,
+    sourceFinancialWrites: 0,
+    ...(withoutAttachments
+      ? { reviewedOpeningId: val.id, reviewedOpeningHash: val.subjectHash }
+      : { reconciliationEvidenceHash: evidenceHash }),
+  });
+  const final = await step('G04-10', {
+    acceptedScope: 'INACTIVE_SETUP_REVIEW',
+    activationAuthorized: false,
+    completionStatement: reason,
+    remainingRestrictions: 'Independent book release required.',
   });
   const accept = await ledgerDoc('acceptances', {
     ...contextPin,
@@ -1356,11 +1375,13 @@ export async function approveTestBook(
     to: until,
     checks: FOUNDATION_CHECKS.map((code) => ({
       code,
-      evidenceHash,
+      evidenceHash: withoutAttachments ? val.subjectHash : evidenceHash,
       reference: reason,
     })),
-    compatibilityEvidenceHash: evidenceHash,
-    historicalProtectionHash: evidenceHash,
+    compatibilityEvidenceHash: withoutAttachments
+      ? val.subjectHash
+      : evidenceHash,
+    historicalProtectionHash: openingSourceHash,
     scopeReference: reason,
   });
   // Date the insurer's cutover at the start of the prior month. Move the
@@ -1388,17 +1409,17 @@ export async function approveTestBook(
       acceptanceHash: accept.subjectHash,
       activeFrom: since,
       activeTo: until,
-      sourceReconciliationHash: evidenceHash,
+      sourceReconciliationHash: openingSourceHash,
       openingId: opening.id,
       openingHash: opening.subjectHash,
-      historicalProtectionHash: evidenceHash,
+      historicalProtectionHash: openingSourceHash,
       authorityReference: reason,
     },
   });
   cutoverClock?.mockRestore();
   await post(checker, 'foundation/releases/' + release.id + '/approval', {
     subjectHash: release.subjectHash,
-    evidenceHash,
+    evidenceHash: withoutAttachments ? release.subjectHash : evidenceHash,
   });
   const activate = () =>
     post(checker, 'setup/operating/activate', {

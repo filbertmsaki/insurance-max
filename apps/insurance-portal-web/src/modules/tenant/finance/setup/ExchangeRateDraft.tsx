@@ -4,23 +4,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { foundationReadApi, type FoundationScope } from '../foundation/api';
-import type { SetupOverview } from './api';
-import { LedgerEvidencePicker } from './GuidedLedgerDraft';
-import { availableEvidence } from './guidedSetup';
 
 export function ExchangeRateDraft({
   scope,
-  overview,
   ready,
   submit,
 }: {
   scope: FoundationScope;
-  overview: SetupOverview;
   ready: boolean;
   submit: (input: Record<string, unknown>) => void;
 }) {
   const [contextId, setContext] = useState('');
-  const [evidenceId, setEvidence] = useState('');
   const [fields, setFields] = useState({
     transactionCurrency: '',
     rate: '',
@@ -67,9 +61,6 @@ export function ExchangeRateDraft({
         (value): value is string => typeof value === 'string',
       )
     : [];
-  const evidence = availableEvidence(overview).find(
-    (item) => item.version_id === evidenceId,
-  );
   const textField = (key: keyof typeof fields) => ({
     value: fields[key],
     onChange: (
@@ -78,7 +69,6 @@ export function ExchangeRateDraft({
   });
   const canSave =
     context &&
-    evidence &&
     currencies.includes(fields.transactionCurrency) &&
     sources.includes(fields.source) &&
     fields.sourceReference.trim() &&
@@ -147,23 +137,16 @@ export function ExchangeRateDraft({
             Rate source reference
             <Input {...textField('sourceReference')} />
           </label>
-          <LedgerEvidencePicker
-            label="Supporting exchange rate document"
-            overview={overview}
-            value={evidenceId}
-            onChange={setEvidence}
-          />
           <Button
             type="button"
             disabled={!ready || !canSave}
             onClick={() => {
-              if (!context || !evidence) return;
+              if (!context) return;
               submit({
                 ...fields,
                 sourceReference: fields.sourceReference.trim(),
                 contextId: context.id,
                 contextHash: context.subject_hash,
-                evidenceHash: evidence.sha256_hash,
               });
             }}
           >

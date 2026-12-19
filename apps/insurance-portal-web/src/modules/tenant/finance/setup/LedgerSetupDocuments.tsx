@@ -16,9 +16,8 @@ import { setupApi, type SetupOverview, type SetupSummary } from './api';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { EvidenceUpload } from './EvidenceUpload';
-import { GuidedLedgerDraft, LedgerEvidencePicker } from './GuidedLedgerDraft';
-import { acceptanceChecks, availableEvidence } from './guidedSetup';
+import { GuidedLedgerDraft } from './GuidedLedgerDraft';
+import { acceptanceChecks } from './guidedSetup';
 import { WizardFormSection } from './SetupWizard';
 import { usePremiumLedgerPlan } from './use-premium-ledger-plan';
 import { ExchangeRateDraft } from './ExchangeRateDraft';
@@ -77,7 +76,6 @@ function template(kind: FoundationDocumentKind, company: string) {
       validTo: '',
       source: '',
       sourceReference: '',
-      evidenceHash: '',
     },
     OPENING: {
       ...context,
@@ -85,7 +83,6 @@ function template(kind: FoundationDocumentKind, company: string) {
       date: '',
       balances: [{ accountCode: '', signedBalance: '' }],
       sourceReference: '',
-      sourceEvidenceHash: '',
       explicitZeroReason: null,
     },
     B45_ACCEPTANCE: {
@@ -157,9 +154,7 @@ export function LedgerSetupDocuments({
     [kind, setKind] = useState<FoundationDocumentKind>(initialKind);
   const [id, setId] = useState(''),
     [version, setVersion] = useState(1),
-    [reason, setReason] = useState(''),
-    [proof, setProof] = useState('');
-  const [proofId, setProofId] = useState('');
+    [reason, setReason] = useState('');
   const [body, setBody] = useState(() =>
     template(kind, overview.inventory.company.id),
   );
@@ -304,7 +299,7 @@ export function LedgerSetupDocuments({
         assessmentEvidenceHash:
           accounting.evidence.find(
             (evidence) => evidence.purpose === 'ACCOUNTING_ASSESSMENT',
-          )?.hash ?? '',
+          )?.hash ?? basisReview.subjectHash,
         usePremiumTemplate,
       };
     },
@@ -375,9 +370,6 @@ export function LedgerSetupDocuments({
     (kind === 'OPENING' ||
       kind === 'RELEASE' ||
       (workspace && kind === 'B45_ACCEPTANCE'));
-  const reviewHash =
-    availableEvidence(overview).find((doc) => doc.version_id === proofId)
-      ?.sha256_hash ?? proof.trim();
   const ownDocument =
     exact.data &&
     (exact.data.maker_subject_id === overview.viewerIdentity.subjectId ||
@@ -399,8 +391,6 @@ export function LedgerSetupDocuments({
   const selectKind = (type: FoundationDocumentKind) => {
     setKind(type);
     setId('');
-    setProof('');
-    setProofId('');
     setBody(template(type, overview.inventory.company.id));
   };
   const kindSelect = !(embedded && kinds?.length === 1) && (
@@ -467,15 +457,6 @@ export function LedgerSetupDocuments({
       Ledger decision reason
       <Input value={reason} onChange={(e) => setReason(e.target.value)} />
     </label>
-  );
-  const upload = (permissions.includes('documents:upload') ||
-    permissions.includes('documents:register')) && (
-    <details>
-      <summary className="cursor-pointer font-medium">
-        Add a supporting document
-      </summary>
-      <EvidenceUpload scope={scope} identity={identity} canUpload />
-    </details>
   );
   const canDraft =
     (canPrepare || (canReview && kind === 'B45_ACCEPTANCE')) &&
@@ -637,17 +618,27 @@ export function LedgerSetupDocuments({
           disabled={
             !ready || !parsed || !Number.isInteger(version) || version < 1
           }
-          onClick={() =>
+          onClick={() => {
+            if (!parsed) return;
             post(
               paths[kind],
               {
                 input:
-                  kind === 'CURRENCY_CONTEXT' ? { ...parsed, version } : parsed,
+                  kind === 'CURRENCY_CONTEXT'
+                    ? {
+                        ...parsed,
+                        version,
+                        assessmentEvidenceHash:
+                          ('assessmentEvidenceHash' in parsed &&
+                            parsed.assessmentEvidenceHash) ||
+                          basisReview?.subjectHash,
+                      }
+                    : parsed,
                 version,
               },
               true,
-            )
-          }
+            );
+          }}
         >
           Prepare evidence
         </Button>
@@ -662,25 +653,8 @@ export function LedgerSetupDocuments({
     reviewAllowed;
   const decision = canDecide && doc && (
     <>
-      <LedgerEvidencePicker
-        label="Supporting document for this decision"
-        overview={overview}
-        value={proofId}
-        onChange={setProofId}
-      />
-      <details>
-        <summary>Use an external evidence reference</summary>
-        <label className="finance-field">
-          Evidence SHA-256
-          <Input
-            value={proof}
-            maxLength={64}
-            onChange={(e) => setProof(e.target.value)}
-          />
-        </label>
-      </details>
       <Button
-        disabled={!ready || !/^[a-f0-9]{64}$/.test(reviewHash)}
+        disabled={!ready}
         onClick={() =>
           post(
             release
@@ -688,7 +662,7 @@ export function LedgerSetupDocuments({
               : 'documents/' + selectedId + '/reviews',
             {
               subjectHash: doc.subject_hash,
-              evidenceHash: reviewHash,
+              evidenceHash: doc.subject_hash,
               ...(release ? {} : { decision: 'REVIEWED' }),
             },
           )
@@ -886,13 +860,11 @@ export function LedgerSetupDocuments({
             collapsible
             onOpen={() => setSection('prepare')}
           >
-            {upload}
             {!guidedPreparation && reasonField}
             {guidedContext}
             {workspace && canPrepare && kind === 'EXCHANGE_RATE' && (
               <ExchangeRateDraft
                 scope={scope}
-                overview={overview}
                 ready={ready}
                 submit={(input) =>
                   post(paths.EXCHANGE_RATE, { input, version }, true)
@@ -943,7 +915,6 @@ export function LedgerSetupDocuments({
           {kindSelect}
           {existing}
           {reasonField}
-          {upload}
           {draft && (
             <details open={guided || undefined}>
               <summary className="cursor-pointer font-medium">

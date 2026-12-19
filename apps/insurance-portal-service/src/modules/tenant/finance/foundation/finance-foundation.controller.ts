@@ -20,7 +20,6 @@ import {
   CurrencyContextInput,
   FoundationAcceptInput,
   FoundationMode,
-  FoundationRateInput,
 } from '../accounting/general-ledger/finance-ledger-foundation.types';
 import { FinancePolicyService } from '../governance/accounting-policies/finance-policy.service';
 import { FinancePermissions } from '../governance/finance-permissions/finance.permissions';
@@ -279,7 +278,7 @@ export class FinanceFoundationController {
     @Body()
     b: {
       scope: FinanceBookSelection;
-      input: FoundationRateInput;
+      input: Parameters<FinanceLedgerFoundationService['prepareRate']>[2];
       version: number;
       reason: string;
     },

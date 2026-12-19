@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,36 +14,7 @@ import {
 } from '../foundation/api';
 import { setupApi, type SetupOverview } from './api';
 import { csvRows } from './chartCsvParser';
-import { acceptanceChecks, availableEvidence } from './guidedSetup';
-
-export function LedgerEvidencePicker({
-  label,
-  overview,
-  value,
-  onChange,
-}: {
-  label: string;
-  overview: SetupOverview;
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  return (
-    <label className="finance-field">
-      {label}
-      <NativeSelect
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">Select a supporting document</option>
-        {availableEvidence(overview).map((doc) => (
-          <option key={doc.version_id} value={doc.version_id}>
-            {doc.title ?? 'Supporting document'} (version {doc.version_number})
-          </option>
-        ))}
-      </NativeSelect>
-    </label>
-  );
-}
+import { acceptanceChecks } from './guidedSetup';
 
 const postingAccounts = z
   .object({
@@ -173,11 +145,8 @@ export function GuidedLedgerDraft({
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [zeroReason, setZeroReason] = useState('');
   const [reference, setReference] = useState('');
-  const [evidenceId, setEvidence] = useState('');
-  const [checkIds, setChecks] = useState<Record<string, string>>({});
+  const [confirmedChecks, setChecks] = useState<Record<string, boolean>>({});
   const [importMessage, setImportMessage] = useState('');
-  const documents = availableEvidence(overview);
-  const evidence = documents.find((doc) => doc.version_id === evidenceId);
   const contextList = useQuery({
     queryKey: [...key, 'CURRENCY_CONTEXT'],
     queryFn: ({ signal }) =>
@@ -227,7 +196,7 @@ export function GuidedLedgerDraft({
     (openings.length === 1 ? openings[0] : undefined);
   const openingDetail = useQuery({
     queryKey: [...key, 'detail', opening?.id, opening?.subject_hash],
-    enabled: (kind === 'RELEASE' || copyingRehearsal) && !!opening,
+    enabled: !!opening,
     queryFn: ({ signal }) =>
       foundationReadApi.document(scope, opening!, signal),
   });
@@ -257,14 +226,8 @@ export function GuidedLedgerDraft({
     endChoice ?? (typeof reviewedThrough === 'string' ? reviewedThrough : '');
   const chartKey = chart?.id ?? '';
   const rehearsal = rehearsalOpening.safeParse(openingDetail.data?.payload);
-  const rehearsalEvidence = documents.find(
-    (doc) =>
-      rehearsal.success &&
-      doc.sha256_hash === rehearsal.data.sourceEvidenceHash,
-  );
   const canCopy = !!(
     copyingRehearsal &&
-    rehearsalEvidence &&
     rehearsal.success &&
     rehearsal.data.contextHash === context?.subject_hash &&
     rehearsal.data.date === from &&
@@ -276,7 +239,7 @@ export function GuidedLedgerDraft({
     )
   );
   function copyRehearsal() {
-    if (!canCopy || !rehearsal.success || !rehearsalEvidence) return;
+    if (!canCopy || !rehearsal.success) return;
     const { balances, explicitZeroReason, sourceReference } = rehearsal.data;
     const zero = balances.every(
       ({ signedBalance }) => !/[1-9]/.test(signedBalance),
@@ -291,12 +254,9 @@ export function GuidedLedgerDraft({
         ]),
       ),
     }));
-    setEvidence(rehearsalEvidence.version_id);
     setReference(sourceReference);
     setZeroReason(explicitZeroReason ?? '');
-    setImportMessage(
-      'Copied the reviewed rehearsal balances and evidence for your review.',
-    );
+    setImportMessage('Copied the reviewed rehearsal balances.');
   }
   const balanceRows = (accounts.data ?? []).map((account) => ({
     accountCode: account.code,
@@ -378,20 +338,13 @@ export function GuidedLedgerDraft({
       );
     }
   }
-  const checks = Object.keys(acceptanceChecks).flatMap((code) => {
-    const doc = documents.find((item) => item.version_id === checkIds[code]);
-    return doc
-      ? [
-          {
-            code,
-            evidenceHash: doc.sha256_hash,
-            reference:
-              doc.title?.trim() ||
-              'Supporting document version ' + doc.version_id,
-          },
-        ]
-      : [];
-  });
+  const historicalProtectionHash =
+    openingDetail.data?.payload.sourceEvidenceHash;
+  const checks = Object.entries(acceptanceChecks).flatMap(([code, label]) =>
+    confirmedChecks[code] && opening
+      ? [{ code, reference: label, evidenceHash: opening.subject_hash }]
+      : [],
+  );
   const start = kind === 'RELEASE' ? (opening?.document_key ?? '') : from;
   const prepare = () => {
     if (!context || !submit) return;
@@ -399,15 +352,32 @@ export function GuidedLedgerDraft({
       contextId: context.id,
       contextHash: context.subject_hash,
     };
-    if (kind === 'OPENING' && evidence) {
+    if (kind === 'OPENING') {
+      const zeroExplanation =
+        balanceSource === 'ZERO' ? zeroReason.trim() : null;
+      const original = copyingRehearsal && rehearsal.success && rehearsal.data;
+      const copiedOpening =
+        original &&
+        original.sourceReference === reference.trim() &&
+        original.explicitZeroReason === zeroExplanation &&
+        original.balances.length === balanceRows.length &&
+        balanceRows.every(({ accountCode, signedBalance }) =>
+          original.balances.some(
+            (row) =>
+              row.accountCode === accountCode &&
+              row.signedBalance === signedBalance,
+          ),
+        );
       submit({
         ...contextPin,
         mode,
         date: from,
         balances: balanceRows,
         sourceReference: reference.trim(),
-        sourceEvidenceHash: evidence.sha256_hash,
-        explicitZeroReason: balanceSource === 'ZERO' ? zeroReason.trim() : null,
+        ...(copiedOpening && {
+          sourceEvidenceHash: original.sourceEvidenceHash,
+        }),
+        explicitZeroReason: zeroExplanation,
       });
     }
     if (!opening) return;
@@ -426,9 +396,7 @@ export function GuidedLedgerDraft({
         compatibilityEvidenceHash: checks.find(
           (check) => check.code === 'SOURCE_COMPATIBILITY',
         )?.evidenceHash,
-        historicalProtectionHash: checks.find(
-          (check) => check.code === 'HISTORICAL_PROTECTION',
-        )?.evidenceHash,
+        historicalProtectionHash,
       });
     }
     if (
@@ -457,13 +425,13 @@ export function GuidedLedgerDraft({
     !reference.trim() ||
     (kind !== 'OPENING' && (!opening || to <= start)) ||
     (kind === 'OPENING' &&
-      (!evidence ||
-        !balanceRows.length ||
+      (!balanceRows.length ||
         balanceRows.some((row) => !signedBalance.test(row.signedBalance)) ||
         !!balanceIssue ||
         (balanceSource === 'ZERO' && !zeroReason.trim()))) ||
     (kind === 'B45_ACCEPTANCE' &&
-      checks.length !== Object.keys(acceptanceChecks).length) ||
+      (checks.length !== Object.keys(acceptanceChecks).length ||
+        typeof historicalProtectionHash !== 'string')) ||
     (kind === 'RELEASE' && (!acceptanceDetail.data || !openingDetail.data));
 
   return (
@@ -572,13 +540,8 @@ export function GuidedLedgerDraft({
                 disabled={!canCopy}
                 onClick={copyRehearsal}
               >
-                Copy reviewed balances and evidence
+                Copy reviewed balances
               </Button>
-              {rehearsal.success && !rehearsalEvidence && (
-                <p role="status">
-                  The supporting reconciliation document is unavailable.
-                </p>
-              )}
             </div>
           )}
           <label className="finance-field">
@@ -681,42 +644,37 @@ export function GuidedLedgerDraft({
               The chart linked to these settings is unavailable in this book.
             </p>
           )}
-          <LedgerEvidencePicker
-            label="Reconciled opening balance evidence"
-            overview={overview}
-            value={evidenceId}
-            onChange={setEvidence}
-          />
         </>
       )}
-      {kind === 'B45_ACCEPTANCE' &&
-        Object.entries(acceptanceChecks).map(([code, label]) => (
-          <LedgerEvidencePicker
-            key={code}
-            label={label}
-            overview={overview}
-            value={checkIds[code] ?? ''}
-            onChange={(id) => setChecks({ ...checkIds, [code]: id })}
-          />
-        ))}
+      {kind === 'B45_ACCEPTANCE' && (
+        <fieldset className="finance-form-section space-y-2">
+          <legend>Confirm the rehearsal checks</legend>
+          {Object.entries(acceptanceChecks).map(([code, label]) => (
+            <label key={code} className="flex items-center gap-2">
+              <Checkbox
+                checked={confirmedChecks[code] ?? false}
+                onCheckedChange={(checked) =>
+                  setChecks((current) => ({
+                    ...current,
+                    [code]: checked === true,
+                  }))
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {kind === 'B45_ACCEPTANCE' && openValidationPeriod && (
         <Button
           type="button"
           variant="outline"
-          disabled={
-            !ready ||
-            !from ||
-            to <= from ||
-            !checks.find((check) => check.code === 'PERIOD_FENCES')
-          }
+          disabled={!ready || !context || !from || to <= from}
           onClick={() => {
-            const periodProof = checks.find(
-              (check) => check.code === 'PERIOD_FENCES',
-            );
-            if (periodProof)
+            if (context)
               openValidationPeriod(
                 { code: 'REHEARSAL-' + from, mode: 'VALIDATION', from, to },
-                periodProof.evidenceHash,
+                context.subject_hash,
               );
           }}
         >

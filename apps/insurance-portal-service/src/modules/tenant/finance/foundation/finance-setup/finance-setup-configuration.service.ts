@@ -540,7 +540,7 @@ export class FinanceSetupConfigurationService {
       'READ',
       FinancePermissions.FOUNDATION_READ,
       async (m) => {
-        const { inventory, inputs } = await this.setup.reviewedInputs(
+        const { inventory, inputs, reviews } = await this.setup.reviewedInputs(
           m,
           actor,
           scope,
@@ -594,10 +594,6 @@ export class FinanceSetupConfigurationService {
           (accounting.evidence.length === 1
             ? accounting.evidence[0]
             : undefined);
-        if (!assessmentEvidence)
-          throw new ConflictException(
-            'Select the supporting evidence for the reviewed accounting and currency assessment.',
-          );
         const context = normalizeCurrencyContext({
           schema: 'FINANCE_CURRENCY_CONTEXT_V1',
           version: (latest?.version ?? 0) + 1,
@@ -620,7 +616,7 @@ export class FinanceSetupConfigurationService {
             ...reviewedInsurerLedgerComponents(postingDetail.payload),
           ],
           assessmentReference: answers.functionalCurrencyRationale,
-          assessmentEvidenceHash: assessmentEvidence.hash,
+          assessmentEvidenceHash: assessmentEvidence?.hash ?? reviews[0].hash,
         } as unknown as CurrencyContextInput);
         const contextHash = currencyContextPolicyHash(context);
         const required = requiredCurrencyContextPolicies(context);
@@ -1831,19 +1827,32 @@ export class FinanceSetupConfigurationService {
           throw new ConflictException(
             'Company policy profile must match the actual legal entity.',
           );
-        if (definition.evidenceReferences?.length)
-          await this.policyEvidence(
-            m,
-            a,
-            s,
-            definition,
-            undefined,
-            standardAssessment,
-          );
+        let prepared = definition;
+        if (
+          definition.evidenceReferences === undefined ||
+          (Array.isArray(definition.evidenceReferences) &&
+            definition.evidenceReferences.length === 0)
+        ) {
+          const {
+            reviews: [assessment],
+          } = await this.setup.reviewedInputs(m, a, s, ['G04-03']);
+          prepared = {
+            ...definition,
+            evidenceReferences: [standardBookAssessmentReference(assessment)],
+          };
+        }
+        await this.policyEvidence(
+          m,
+          a,
+          s,
+          prepared,
+          undefined,
+          standardAssessment,
+        );
         return new FinancePolicyService(m).prepare(
           { tenantId: a.tenantId, ...s },
           a,
-          definition,
+          prepared,
         );
       },
     );
@@ -1873,7 +1882,7 @@ export class FinanceSetupConfigurationService {
     id: string,
     hash: string,
     action: 'CONFIGURE' | 'VALIDATE' | 'APPROVE' | 'NOT_APPLICABLE',
-    evidenceHash: string,
+    evidenceHash: unknown,
     reason: string,
     standardAssessment?: { id: string; hash: string },
   ) {
@@ -1883,7 +1892,7 @@ export class FinanceSetupConfigurationService {
       ) ||
       !setupUuid(id) ||
       !setupHash(hash) ||
-      !setupHash(evidenceHash) ||
+      (evidenceHash !== undefined && !setupHash(evidenceHash)) ||
       !setupText(reason)
     )
       throw new BadRequestException(
@@ -1910,12 +1919,12 @@ export class FinanceSetupConfigurationService {
           throw new ForbiddenException(
             'Exact owned policy version is unavailable.',
           );
-        await this.policyEvidence(
+        const reviewHash = await this.policyEvidence(
           m,
           a,
           s,
           policy.definition,
-          evidenceHash,
+          typeof evidenceHash === 'string' ? evidenceHash : undefined,
           standardAssessment,
         );
         return new FinancePolicyService(m).transition(
@@ -1924,7 +1933,7 @@ export class FinanceSetupConfigurationService {
           id,
           hash,
           action,
-          evidenceHash,
+          reviewHash,
           reason,
         );
       },
@@ -1940,13 +1949,23 @@ export class FinanceSetupConfigurationService {
     standardAssessment?: { id: string; hash: string },
   ) {
     if (
-      standardAssessment &&
       definition.evidenceReferences?.length === 1 &&
-      definition.evidenceReferences[0] ===
-        standardBookAssessmentReference(standardAssessment) &&
-      (!evidenceHash || evidenceHash === standardAssessment.hash)
-    )
-      return;
+      typeof definition.evidenceReferences[0] === 'string' &&
+      definition.evidenceReferences[0].startsWith('setup:')
+    ) {
+      const assessment =
+        standardAssessment ??
+        (await this.setup.reviewedInputs(m, a, s, ['G04-03'])).reviews[0];
+      if (
+        definition.evidenceReferences[0] !==
+          standardBookAssessmentReference(assessment) ||
+        (evidenceHash && evidenceHash !== assessment.hash)
+      )
+        throw new ConflictException(
+          'The reviewed accounting settings changed. Prepare a policy version for the current settings.',
+        );
+      return assessment.hash;
+    }
     if (
       !Array.isArray(definition.evidenceReferences) ||
       !definition.evidenceReferences.length
@@ -1984,5 +2003,6 @@ export class FinanceSetupConfigurationService {
       throw new ConflictException(
         'The decision must identify attached owned policy evidence.',
       );
+    return evidenceHash ?? references[0].hash;
   }
 }

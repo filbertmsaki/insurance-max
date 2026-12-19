@@ -581,7 +581,7 @@ describe('FIN-01 first company through first live journals', () => {
   );
 
   it(
-    'prepares an insurer premium posting draft and posts approved premium cash',
+    'completes insurer setup without attachments and posts approved premium cash',
     () =>
       withNewCompany(
         async (session) => {
@@ -601,6 +601,8 @@ describe('FIN-01 first company through first live journals', () => {
             profile: 'INSURER',
             singleUserReview: true,
             usePremiumPostingTemplate: true,
+            useGuidedPremiumContext: true,
+            withoutAttachments: true,
           });
           expect(
             (await call(checker, 'setup?' + book.query)).viewerIdentity,

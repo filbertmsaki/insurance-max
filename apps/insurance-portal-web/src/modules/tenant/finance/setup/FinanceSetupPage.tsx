@@ -25,14 +25,12 @@ import {
   setupApi,
   type SetupOverview,
   type SetupInput,
-  type SetupEvidence,
 } from './api';
 import { SetupFields, SetupField } from './SetupFields';
 import { ChartDraftEditor } from './ChartDraftEditor';
 import { BookManagement } from './BookManagement';
 import { FirstFinanceBook } from './FirstFinanceBook';
 import { StandardBookSetup } from './StandardBookSetup';
-import { downloadSetupEvidence } from './downloadSetupEvidence';
 import { BookActivationWizard } from './BookActivationWizard';
 import { FinanceBookReadiness } from './FinanceBookReadiness';
 import { FinanceSetupNextAction } from './FinanceSetupNextAction';
@@ -43,7 +41,6 @@ import { OperatingControlInputs } from './OperatingControlInputs';
 import { HistoricalJournalArchive } from './HistoricalJournalArchive';
 import { OperatingPostings } from './OperatingPostings';
 import { CompanyLegalRecords } from './CompanyLegalRecords';
-import { EvidenceUpload } from './EvidenceUpload';
 import { OperatingBook } from './OperatingBook';
 import { LedgerSetupDocuments } from './LedgerSetupDocuments';
 import { AllocationReview } from './AllocationReview';
@@ -54,7 +51,6 @@ import {
   companySetupPeriod,
   controlNames,
   guidedDraftDefaults,
-  guidedEvidencePurpose,
   guidedStages,
   setupTaskSlugs,
   workspaceStages,
@@ -70,6 +66,7 @@ import { setupStatus } from './setupStatus';
 const financeSetupViews = [
   'workspace',
   'standard',
+  'insurance',
   'guided',
   'steps',
   'operating',
@@ -151,7 +148,7 @@ function ErrorBox({ error }: { error: unknown }) {
         {status === 403
           ? 'Your access has expired or does not permit this action. Refresh access or contact your company administrator.'
           : status === 409
-            ? 'The version or supporting evidence changed, or required setup information is missing. Refresh and resolve the listed requirements.'
+            ? 'The setup version changed or needs more information. Refresh and resolve the listed requirements.'
             : 'The request could not be verified. Refresh and review the required information before trying again.'}
         {[400, 409, 422].includes(status ?? 0) && messages.length > 0 && (
           <ul className="mt-2 list-disc pl-5">
@@ -196,202 +193,9 @@ function Values({ value }: { value: unknown }) {
     </span>
   );
 }
-function Evidence({
-  overview,
-  value,
-  change,
-  disabled,
-  scope,
-  identity,
-  canUpload,
-  showUpload,
-  guidedPurpose,
-}: {
-  overview: SetupOverview;
-  value: SetupEvidence[];
-  change: (v: SetupEvidence[]) => void;
-  disabled: boolean;
-  scope: FoundationScope;
-  identity: string[];
-  canUpload: boolean;
-  showUpload: boolean;
-  guidedPurpose?: string;
-}) {
-  const [selectedDocument, setDocument] = useState(''),
-    [purposes, setPurposes] = useState<string[]>(
-      guidedPurpose ? [guidedPurpose] : [],
-    );
-  const [downloadError, setDownloadError] = useState(false),
-    [downloading, setDownloading] = useState(false);
-  const download = async (e: SetupEvidence) => {
-    setDownloadError(false);
-    setDownloading(true);
-    try {
-      await downloadSetupEvidence(scope, e);
-    } catch {
-      setDownloadError(true);
-    } finally {
-      setDownloading(false);
-    }
-  };
-  const available = overview.inventory.documents.filter(
-    (d) => d.status === 'AVAILABLE' && d.version_status === 'AVAILABLE',
-  );
-  return (
-    <fieldset className="min-w-0 space-y-3">
-      <legend className="sr-only">Supporting evidence</legend>
-      {downloadError && (
-        <p role="alert" className="finance-form-error">
-          The exact evidence file is unavailable or has changed. Refresh the
-          supporting document before reviewing.
-        </p>
-      )}
-      {value.map((e, i) => (
-        <div
-          key={e.id + '/' + e.purpose}
-          className="flex flex-wrap items-center gap-2 text-sm"
-        >
-          <span>
-            {e.purpose} —{' '}
-            {available.find((d) => d.version_id === e.id)?.title ??
-              'Recorded document'}{' '}
-            / {e.hash.slice(0, 12)}…
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={downloading}
-            onClick={() => void download(e)}
-          >
-            Download evidence {i + 1}
-          </Button>
-          {!disabled && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => change(value.filter((_, j) => j !== i))}
-            >
-              Remove evidence {i + 1}
-            </Button>
-          )}
-        </div>
-      ))}
-      {!available.length && (
-        <p className="text-sm text-amber-800">
-          Upload a supporting document, then select it and its purpose below.
-        </p>
-      )}
-      {!disabled && showUpload && (
-        <EvidenceUpload
-          scope={scope}
-          identity={identity}
-          canUpload={canUpload}
-        />
-      )}
-      {!disabled && available.length > 0 && (
-        <>
-          <label className="finance-field">
-            Available company evidence
-            <NativeSelect
-              containerClassName="finance-select"
-              value={selectedDocument}
-              onChange={(e) => setDocument(e.target.value)}
-            >
-              <option value="">Select a document…</option>
-              {available.map((d) => (
-                <option key={d.version_id} value={d.version_id}>
-                  {d.title ?? 'Document'} / version {d.version_number}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-          <label className="finance-field">
-            Evidence purpose
-            <NativeSelect
-              containerClassName="finance-select"
-              multiple={guidedPurpose === ''}
-              value={guidedPurpose === '' ? purposes : (purposes[0] ?? '')}
-              onChange={(e) =>
-                setPurposes(
-                  Array.from(
-                    e.target.selectedOptions,
-                    (option) => option.value,
-                  ).filter(Boolean),
-                )
-              }
-            >
-              <option value="">Select purpose…</option>
-              {[
-                'LICENCE',
-                'TIN',
-                'REGISTRATION',
-                'BPRA_REGISTRATION',
-                'MAINLAND_VAT',
-                'ZANZIBAR_VAT',
-                'ZTN',
-                'ASSOCIATION',
-                'LICENCE_APPLICABILITY',
-                'TIRA_MAINTENANCE',
-                'TIRA_ACCREDITATION',
-                'HOME_LICENCE',
-                'HOME_GOOD_STANDING',
-                'TAX_APPLICABILITY',
-                'APPOINTMENT',
-                'ACCOUNTING_ASSESSMENT',
-                'CALENDAR',
-                'POPULATION',
-                'CHART',
-                'CONFIGURATION',
-                'POLICY_REVIEW',
-                'RECONCILIATION',
-                'COMPLETION',
-              ].map((p) => (
-                <option key={p} value={p}>
-                  {label(p)}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!selectedDocument || !purposes.length}
-            onClick={() => {
-              const d = available.find(
-                (x) => x.version_id === selectedDocument,
-              );
-              if (d)
-                change([
-                  ...value,
-                  ...purposes
-                    .filter(
-                      (purpose) =>
-                        !value.some(
-                          (e) => e.id === d.version_id && e.purpose === purpose,
-                        ),
-                    )
-                    .map((purpose) => ({
-                      id: d.version_id,
-                      documentId: d.id,
-                      hash: d.sha256_hash,
-                      purpose,
-                    })),
-                ]);
-            }}
-          >
-            Attach selected evidence
-          </Button>
-        </>
-      )}
-    </fieldset>
-  );
-}
 const formSections = [
   'When it applies',
   'Details',
-  'Supporting evidence',
   'Check and submit',
 ] as const;
 const plural = (count: number, one: string, many = one + 's') =>
@@ -458,30 +262,9 @@ function StepEditor({
       scope.bookId,
       'OPENING',
     ],
-    enabled: workspace && selected.id === 'G04-09',
+    enabled: selected.id === 'G04-09',
     queryFn: ({ signal }) =>
       foundationReadApi.documents(scope, 'OPENING', signal),
-  });
-  const reviewedOpenings = (rehearsal.data ?? []).filter(
-    (record) => record.mode === 'VALIDATION' && record.state === 'REVIEWED',
-  );
-  const [rehearsalId, setRehearsalId] = useState('');
-  const reviewedOpening =
-    reviewedOpenings.find((record) => record.id === rehearsalId) ??
-    (reviewedOpenings.length === 1 ? reviewedOpenings[0] : undefined);
-  const reviewedReconciliation = useQuery({
-    queryKey: [
-      'finance-setup-ledger',
-      scope.tenantId,
-      scope.legalEntityId,
-      scope.bookId,
-      'detail',
-      reviewedOpening?.id,
-      reviewedOpening?.subject_hash,
-    ],
-    enabled: !!reviewedOpening,
-    queryFn: ({ signal }) =>
-      foundationReadApi.document(scope, reviewedOpening!, signal),
   });
   const premiumPlan = usePremiumLedgerPlan(
     scope,
@@ -639,6 +422,7 @@ function StepEditor({
               reviewerBindingId: ownAppointment.binding_id,
             }
           : from.answers,
+      evidence: [],
       version: (selected.latest?.version ?? 0) + 1,
       dependencies: overview.steps
         .slice(0, index)
@@ -667,6 +451,27 @@ function StepEditor({
     preparer && !selected.latest && !(guided && prerequisites.isFetching);
   const isEditing = editing || autoEditing;
   const input = draft ?? (autoEditing ? prepare(base) : base);
+  const reviewedOpenings = (rehearsal.data ?? []).filter(
+    (record) =>
+      record.mode === 'VALIDATION' &&
+      record.state === 'REVIEWED' &&
+      record.document_key === input.effectiveFrom,
+  );
+  const reviewedOpening =
+    reviewedOpenings.find(
+      (record) => record.id === input.answers.reviewedOpeningId,
+    ) ?? (reviewedOpenings.length === 1 ? reviewedOpenings[0] : undefined);
+  const submission =
+    selected.id === 'G04-09' && reviewedOpening
+      ? {
+          ...input,
+          answers: {
+            ...input.answers,
+            reviewedOpeningId: reviewedOpening.id,
+            reviewedOpeningHash: reviewedOpening.subject_hash,
+          },
+        }
+      : input;
   const openSection = section ?? (guided || input.effectiveFrom ? 1 : 0);
   const updateDraft = (value: SetupInput) => {
     preview.reset();
@@ -700,11 +505,11 @@ function StepEditor({
       if (submit)
         await setupApi.create(
           scope,
-          input,
+          submission,
           changeReason,
           changeReason || 'Submitted for setup review.',
         );
-      else await setupApi.create(scope, input, changeReason);
+      else await setupApi.create(scope, submission, changeReason);
       close();
     });
   const datesInvalid =
@@ -721,13 +526,6 @@ function StepEditor({
         </Button>
       </div>
     );
-  const reconciliation = overview.inventory.documents.filter(
-    (document) =>
-      document.status === 'AVAILABLE' &&
-      document.version_status === 'AVAILABLE' &&
-      document.sha256_hash ===
-        reviewedReconciliation.data?.payload.sourceEvidenceHash,
-  );
   const loadPolicyDecisions = () => {
     const plan = premiumPlan.data;
     if (!plan || !deferralReason.trim()) return;
@@ -957,72 +755,41 @@ function StepEditor({
               change={(answers) => updateDraft({ ...input, answers })}
               overview={overview}
               disabled={!isEditing}
-              evidence={input.evidence}
-              changeWithEvidence={(answers, evidence) =>
-                updateDraft({ ...input, answers, evidence })
-              }
-              scope={scope}
-              identity={identity}
-              canUploadEvidence={
-                permissions.includes('documents:upload') ||
-                permissions.includes('documents:register')
-              }
               guidedStart={guided ? (input.effectiveFrom ?? '') : undefined}
             />
-            {workspace &&
-              isEditing &&
-              selected.id === 'G04-09' &&
-              !!reviewedOpenings.length && (
-                <div className="finance-form-section space-y-3">
-                  {reviewedOpenings.length > 1 && (
-                    <label className="finance-field">
-                      Reviewed rehearsal opening
-                      <NativeSelect
-                        value={rehearsalId}
-                        onChange={(event) => setRehearsalId(event.target.value)}
-                      >
-                        <option value="">
-                          Select the rehearsal for this cutover
-                        </option>
-                        {reviewedOpenings.map((record) => (
-                          <option key={record.id} value={record.id}>
-                            {record.document_key} · version {record.version}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </label>
-                  )}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={reconciliation.length !== 1}
-                    onClick={() => {
-                      const [document] = reconciliation;
-                      if (!document) return;
-                      updateDraft({
-                        ...input,
-                        answers: {
-                          ...input.answers,
-                          reconciliationEvidenceHash: document.sha256_hash,
-                        },
-                        evidence: [
-                          ...input.evidence.filter(
-                            (item) => item.purpose !== 'RECONCILIATION',
-                          ),
-                          {
-                            id: document.version_id,
-                            documentId: document.id,
-                            hash: document.sha256_hash,
-                            purpose: 'RECONCILIATION',
-                          },
-                        ],
-                      });
-                    }}
-                  >
-                    Use reconciliation evidence from the reviewed rehearsal
-                  </Button>
-                </div>
-              )}
+            {isEditing && selected.id === 'G04-09' && (
+              <label className="finance-field">
+                Reviewed rehearsal opening
+                <NativeSelect
+                  disabled={!reviewedOpenings.length}
+                  value={reviewedOpening?.id ?? ''}
+                  onChange={(event) => {
+                    const record = reviewedOpenings.find(
+                      ({ id }) => id === event.target.value,
+                    );
+                    updateDraft({
+                      ...input,
+                      answers: {
+                        ...input.answers,
+                        reviewedOpeningId: record?.id ?? null,
+                        reviewedOpeningHash: record?.subject_hash ?? null,
+                      },
+                    });
+                  }}
+                >
+                  <option value="">
+                    {reviewedOpenings.length
+                      ? 'Select the rehearsal for this cutover'
+                      : 'Prepare and review the opening balances above'}
+                  </option>
+                  {reviewedOpenings.map((record) => (
+                    <option key={record.id} value={record.id}>
+                      {record.document_key} / version {record.version}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+            )}
             {workspace &&
               isEditing &&
               selected.id === 'G04-08' &&
@@ -1060,41 +827,10 @@ function StepEditor({
               )}
             {next(2)}
           </WizardFormSection>
-          <WizardFormSection
-            index={guided ? 2 : 3}
-            title={formSections[2]}
-            summary={
-              input.evidence.length
-                ? `${plural(input.evidence.length, 'document')} attached`
-                : 'No evidence attached yet'
-            }
-            done={input.evidence.length > 0}
-            open={isOpen(2)}
-            collapsible={isEditing}
-            onOpen={() => setSection(2)}
-          >
-            <Evidence
-              scope={scope}
-              overview={overview}
-              value={input.evidence}
-              change={(evidence) => updateDraft({ ...input, evidence })}
-              disabled={!isEditing}
-              identity={identity}
-              canUpload={
-                permissions.includes('documents:upload') ||
-                permissions.includes('documents:register')
-              }
-              showUpload={!['G04-05', 'G04-09'].includes(selected.id)}
-              guidedPurpose={
-                guided ? (guidedEvidencePurpose[selected.id] ?? '') : undefined
-              }
-            />
-            {next(3)}
-          </WizardFormSection>
           {isEditing && (
             <WizardFormSection
-              index={guided ? 3 : 4}
-              title={formSections[3]}
+              index={guided ? 2 : 3}
+              title={formSections[2]}
               summary={
                 preview.data
                   ? preview.data.length
@@ -1103,9 +839,9 @@ function StepEditor({
                   : 'Check your answers, then submit them for review'
               }
               done={!!preview.data && !preview.data.length}
-              open={isOpen(3)}
+              open={isOpen(2)}
               collapsible
-              onOpen={() => setSection(3)}
+              onOpen={() => setSection(2)}
             >
               <p className="text-sm text-[var(--color-text-muted)]">
                 Check finds anything still missing without saving. Submitting
@@ -1132,7 +868,7 @@ function StepEditor({
                 variant="outline"
                 className="self-start"
                 disabled={preview.isPending}
-                onClick={() => preview.mutate(input)}
+                onClick={() => preview.mutate(submission)}
               >
                 {preview.isPending ? 'Checking…' : 'Check before submitting'}
               </Button>
@@ -1301,8 +1037,7 @@ function Configurations({
     ),
     [from, setFrom] = useState(guidedDates?.effectiveFrom ?? ''),
     [to, setTo] = useState(guidedDates?.effectiveTo ?? ''),
-    [policyId, setPolicyId] = useState(''),
-    [evidenceHash, setEvidenceHash] = useState('');
+    [policyId, setPolicyId] = useState('');
   const row = overview.inventory.configurations.find((c) => c.id === selected);
   const detail = useQuery({
     ...readOptions,
@@ -1337,9 +1072,6 @@ function Configurations({
     enabled: !!policy,
     queryFn: ({ signal }) => setupApi.policy(scope, policy!, signal),
   });
-  const availableEvidence = overview.inventory.documents.filter(
-    (d) => d.status === 'AVAILABLE' && d.version_status === 'AVAILABLE',
-  );
   const showPremiumTemplate =
     (!guidedTask || guidedTask === 'G04-07') &&
     overview.accountingBasis === 'IFRS' &&
@@ -1412,10 +1144,7 @@ function Configurations({
                 overview={overview}
                 identity={identity}
                 run={run}
-                open={(id, hash) => {
-                  setPolicyId(id);
-                  if (hash) setEvidenceHash(hash);
-                }}
+                open={setPolicyId}
               />
             )}
           {showPremiumTemplate && (canPrepare || workspace) && (
@@ -1836,21 +1565,6 @@ function Configurations({
                 </NativeSelect>
               </label>
               <label className="finance-field">
-                Decision evidence
-                <NativeSelect
-                  containerClassName="finance-select"
-                  value={evidenceHash}
-                  onChange={(e) => setEvidenceHash(e.target.value)}
-                >
-                  <option value="">Select available evidence…</option>
-                  {availableEvidence.map((d) => (
-                    <option key={d.version_id} value={d.sha256_hash}>
-                      {d.title ?? 'Document'} / v{d.version_number}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </label>
-              <label className="finance-field">
                 Policy decision reason
                 <Textarea
                   value={reason}
@@ -1898,14 +1612,13 @@ function Configurations({
                       key={action}
                       className="mr-2"
                       variant="outline"
-                      disabled={!reason.trim() || !evidenceHash}
+                      disabled={!reason.trim()}
                       onClick={() =>
                         run(() =>
                           setupApi.decidePolicy(
                             scope,
                             policy,
                             action,
-                            evidenceHash,
                             reason.trim(),
                           ),
                         )
@@ -1988,21 +1701,20 @@ function BookSetup({
   const showStandard =
     canCheckStandard &&
     !!(standard.data?.available || standard.data?.standardActive);
+  const insuranceWorkspace = view === 'workspace' || view === 'insurance';
+  const hasDetailedSetup = overview?.steps.some((item) => !!item.latest);
   const normalSetup = eligible ? 'guided' : 'steps';
-  const tab =
-    view === 'workspace'
-      ? showStandard &&
-        standard.data?.submitted &&
-        !standard.data.standardActive
+  const tab = insuranceWorkspace
+    ? showStandard && standard.data?.submitted && !standard.data.standardActive
+      ? 'standard'
+      : 'guided'
+    : view === 'standard'
+      ? showStandard
         ? 'standard'
-        : 'guided'
-      : view === 'standard'
-        ? showStandard
-          ? 'standard'
-          : normalSetup
-        : view === 'guided' && !eligible
-          ? 'steps'
-          : view;
+        : normalSetup
+      : view === 'guided' && !eligible
+        ? 'steps'
+        : view;
   const companyReview = query.data?.steps[0]?.latest;
   const companyDetails = useQuery({
     ...readOptions,
@@ -2026,8 +1738,59 @@ function BookSetup({
     standard.isPending
   )
     return <p role="status">Loading standard book setup…</p>;
+  if (
+    view === 'workspace' &&
+    showStandard &&
+    standard.data?.available &&
+    standard.data.canPrepare &&
+    !standard.data.submitted &&
+    !hasDetailedSetup &&
+    !Object.values(setupTaskSlugs).includes(params.get('task') ?? '') &&
+    !editingStep
+  )
+    return (
+      <section
+        aria-labelledby="finance-setup-choice"
+        className="finance-form-surface space-y-4"
+      >
+        <h2 id="finance-setup-choice" className="text-lg font-semibold">
+          What will this book support?
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="finance-form-section flex flex-col items-start gap-2">
+            <h3 className="font-semibold">Manual journals</h3>
+            <p className="text-sm text-muted-foreground">
+              Confirm company details, enter opening balances, then review and
+              activate. The starter book sets up the TZS chart of accounts,
+              monthly periods, and journal numbering.
+            </p>
+            <Button
+              type="button"
+              className="mt-auto"
+              onClick={() => setTab('standard')}
+            >
+              Start quick setup
+            </Button>
+          </div>
+          <div className="finance-form-section flex flex-col items-start gap-2">
+            <h3 className="font-semibold">Insurance billing and collections</h3>
+            <p className="text-sm text-muted-foreground">
+              Set up automatic posting for insurance billing and collections.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-auto"
+              onClick={() => setTab('insurance')}
+            >
+              Set up insurance posting
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
   const guided = tab === 'guided';
-  const workspace = view === 'workspace' && guided;
+  const workspace = insuranceWorkspace && guided;
   const advanced = tab !== 'standard' && !guided;
   const active = guided && !!overview.operating?.activation?.current;
   const live =
@@ -2259,21 +2022,22 @@ function BookSetup({
               <Button
                 variant="outline"
                 disabled={editingStep || mutation.isPending}
-                onClick={() => setTab('workspace')}
+                onClick={() => setTab('insurance')}
               >
                 Set up insurance posting
               </Button>
             )}
           {workspace &&
             showStandard &&
-            !active &&
-            !overview.steps.some((item) => item.latest) && (
+            standard.data?.available &&
+            standard.data.canPrepare &&
+            !active && (
               <Button
                 variant="outline"
                 disabled={editingStep || mutation.isPending}
                 onClick={() => setTab('standard')}
               >
-                Manual journals only
+                Quick setup for manual journals
               </Button>
             )}
           {workspace &&
@@ -2796,7 +2560,7 @@ function ScopedSetup({
       <FirstFinanceBook
         identity={identity}
         created={(flow) => {
-          openView(flow === 'standard' ? 'standard' : 'workspace');
+          openView(flow === 'standard' ? 'standard' : 'insurance');
           void query.refetch();
         }}
       />
@@ -2816,6 +2580,7 @@ function ScopedSetup({
     view !== 'standard' &&
     view !== 'guided' &&
     view !== 'workspace' &&
+    view !== 'insurance' &&
     permissions.includes('finance-foundation:release') && (
       <BookManagement
         key={key(selected)}

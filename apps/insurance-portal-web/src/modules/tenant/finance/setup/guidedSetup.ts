@@ -29,12 +29,6 @@ export const acceptanceChecks = {
   HISTORICAL_PROTECTION: 'Protection of historical balances',
 } as const;
 
-export function availableEvidence(overview: SetupOverview) {
-  return overview.inventory.documents.filter(
-    (doc) => doc.status === 'AVAILABLE' && doc.version_status === 'AVAILABLE',
-  );
-}
-
 export const guidedStages = [
   {
     title: 'Company and dates',
@@ -76,18 +70,6 @@ export const setupTaskSlugs: Record<string, string> = {
   'G04-08': 'accounting-policies',
   'G04-09': 'opening-balances',
   'G04-10': 'review-and-release',
-};
-
-export const guidedEvidencePurpose: Record<string, string> = {
-  'G04-02': 'APPOINTMENT',
-  'G04-03': 'ACCOUNTING_ASSESSMENT',
-  'G04-04': 'CALENDAR',
-  'G04-05': 'POPULATION',
-  'G04-06': 'CHART',
-  'G04-07': 'CONFIGURATION',
-  'G04-08': 'POLICY_REVIEW',
-  'G04-09': 'RECONCILIATION',
-  'G04-10': 'COMPLETION',
 };
 
 export function companySetupPeriod(

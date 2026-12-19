@@ -328,7 +328,9 @@ export class FinanceLedgerFoundationService {
   async prepareRate(
     actor: FoundationActor,
     scope: FinanceBookSelection,
-    input: FoundationRateInput,
+    input: Omit<FoundationRateInput, 'evidenceHash'> & {
+      evidenceHash?: string;
+    },
     version: number,
     reason: string,
   ) {
@@ -337,7 +339,9 @@ export class FinanceLedgerFoundationService {
     digest(input.contextHash);
     dateOnly(input.rateDate);
     dateOnly(input.validTo);
-    digest(input.evidenceHash);
+    const evidenceHash =
+      input.evidenceHash === undefined ? hash(input) : input.evidenceHash;
+    digest(evidenceHash);
     fixedRate(input.rate);
     return this.command(actor, scope, 'PREPARE', reason, async (c) => {
       const context = await this.reviewed(
@@ -366,7 +370,7 @@ export class FinanceLedgerFoundationService {
         input.transactionCurrency + ':' + input.rateDate + ':' + input.source,
         version,
         context.id,
-        { ...input, functionalCurrency: p.functionalCurrency },
+        { ...input, evidenceHash, functionalCurrency: p.functionalCurrency },
       );
     });
   }
@@ -548,7 +552,7 @@ export class FinanceLedgerFoundationService {
       date: string;
       balances: { accountCode: string; signedBalance: string }[];
       sourceReference: string;
-      sourceEvidenceHash: string;
+      sourceEvidenceHash?: string;
       explicitZeroReason: string | null;
     },
     version: number | undefined,
@@ -557,7 +561,8 @@ export class FinanceLedgerFoundationService {
     input = JSON.parse(canonicalFinanceJson(input));
     uuid(input.contextId);
     digest(input.contextHash);
-    digest(input.sourceEvidenceHash);
+    if (input.sourceEvidenceHash !== undefined)
+      digest(input.sourceEvidenceHash);
     modeOnly(input.mode);
     dateOnly(input.date);
     if (
@@ -608,6 +613,17 @@ export class FinanceLedgerFoundationService {
         context.id,
         {
           ...input,
+          sourceEvidenceHash:
+            input.sourceEvidenceHash ??
+            hash({
+              contextHash: input.contextHash,
+              date: input.date,
+              balances: [...input.balances].sort((a, b) =>
+                a.accountCode.localeCompare(b.accountCode),
+              ),
+              sourceReference: input.sourceReference,
+              explicitZeroReason: input.explicitZeroReason ?? null,
+            }),
           functionalCurrency: config.functionalCurrency,
           coveredLedgerHash: hash(covered),
         },
@@ -1687,7 +1703,7 @@ export class FinanceLedgerFoundationService {
       FOUNDATION_CHECKS.some((k) => !input.checks.some((x) => x.code === k))
     )
       foundationFail(
-        'Enter the acceptance scope and attach evidence for every required check.',
+        'Enter the acceptance scope and record every required check.',
       );
     input.checks.forEach((x) => {
       digest(x.evidenceHash);

@@ -50,7 +50,7 @@ export function OperatingBook({
           {!overview.complete
             ? 'Complete and review the setup steps to continue.'
             : overview.completionMeaning === 'DEMONSTRATION_ONLY'
-              ? 'Complete the setup with company evidence before activation.'
+              ? 'Complete the company setup reviews before activation.'
               : !releases.length
                 ? 'Prepare and approve a live release first.'
                 : 'Select the approved release and enter a reason to activate the book.'}

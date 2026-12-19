@@ -926,7 +926,6 @@ export const setupApi = {
     s: FoundationScope,
     row: SetupOverview['inventory']['policies'][number],
     action: 'CONFIGURE' | 'VALIDATE' | 'APPROVE' | 'NOT_APPLICABLE',
-    evidenceHash: string,
     reason: string,
   ) {
     return (
@@ -936,7 +935,6 @@ export const setupApi = {
           scope: scopeParams(s),
           subjectHash: row.definition_hash,
           ...(action === 'CONFIGURE' ? {} : { action }),
-          evidenceHash,
           reason,
         },
       )

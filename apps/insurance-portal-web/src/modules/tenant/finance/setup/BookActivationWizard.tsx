@@ -53,8 +53,7 @@ const activationSteps: LedgerStep[] = [
   {
     key: 'acceptance',
     title: 'Acceptance',
-    description:
-      'Record the acceptance checks and supporting evidence for the rehearsal period.',
+    description: 'Confirm the acceptance checks for the rehearsal period.',
     kinds: ['B45_ACCEPTANCE'],
   },
   {
@@ -293,7 +292,7 @@ export function BookActivationWizard({
               <Alert variant="warning">
                 <AlertTitle>Demonstration evidence only</AlertTitle>
                 <AlertDescription>
-                  Complete the setup with company evidence before activation.
+                  Complete the company setup reviews before activation.
                 </AlertDescription>
               </Alert>
             )}

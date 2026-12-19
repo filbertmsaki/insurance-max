@@ -5,8 +5,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { getApiErrorMessage } from '@/lib/api-error';
 import type { FoundationScope } from '../foundation/api';
 import { setupApi, type SetupOverview } from './api';
-import { LedgerEvidencePicker } from './GuidedLedgerDraft';
-import { availableEvidence } from './guidedSetup';
 import { usePremiumLedgerPlan } from './use-premium-ledger-plan';
 
 export function InsurerPolicyDraft({
@@ -20,15 +18,11 @@ export function InsurerPolicyDraft({
   overview: SetupOverview;
   identity: string[];
   run: (work: () => Promise<unknown>) => void;
-  open: (id: string, evidenceHash?: string) => void;
+  open: (id: string) => void;
 }) {
   const plan = usePremiumLedgerPlan(scope, identity, overview, true);
   const [code, setCode] = useState('');
-  const [evidenceId, setEvidence] = useState('');
   const [treatment, setTreatment] = useState('');
-  const evidence = availableEvidence(overview).find(
-    (item) => item.version_id === evidenceId,
-  );
   const data = plan.data;
   const options = overview.catalog.policies.filter((item) =>
     data?.required.includes(item.id),
@@ -95,7 +89,7 @@ export function InsurerPolicyDraft({
             <Button
               type="button"
               variant="outline"
-              onClick={() => open(current.id, evidence?.sha256_hash)}
+              onClick={() => open(current.id)}
             >
               Open recorded policy
             </Button>
@@ -114,17 +108,10 @@ export function InsurerPolicyDraft({
                     onChange={(event) => setTreatment(event.target.value)}
                   />
                 </label>
-                <LedgerEvidencePicker
-                  label="Approved company policy evidence"
-                  overview={overview}
-                  value={evidenceId}
-                  onChange={setEvidence}
-                />
                 <Button
                   type="button"
-                  disabled={!treatment.trim() || !evidence}
+                  disabled={!treatment.trim()}
                   onClick={() => {
-                    if (!evidence) return;
                     run(async () => {
                       const saved = await setupApi.createPolicy(scope, {
                         schema: 'FINANCE_POLICY_V1',
@@ -148,11 +135,8 @@ export function InsurerPolicyDraft({
                         decisionReferences: [],
                         unresolvedDecisions: [],
                         dependencyPolicyHashes: [],
-                        evidenceReferences: [
-                          `document:${evidence.id}:${evidence.version_id}:${evidence.sha256_hash}`,
-                        ],
                       });
-                      if (saved?.id) open(saved.id, evidence.sha256_hash);
+                      if (saved?.id) open(saved.id);
                     });
                   }}
                 >

@@ -118,21 +118,11 @@ afterEach(() => {
   });
 });
 
-it('copies reviewed balances for the same cutover day into a live opening draft', async () => {
+it('copies reviewed balances into a live opening draft without supporting documents', async () => {
   const overview = makeOverview();
   const date = '2026-12-11';
   const hash = 'a'.repeat(64);
-  const document = {
-    id: uuid(152),
-    version_id: uuid(153),
-    document_id: uuid(151),
-    title: 'Reconciled trial balance',
-    sha256_hash: hash,
-    version_number: 1,
-    status: 'AVAILABLE',
-    version_status: 'AVAILABLE',
-  };
-  overview.inventory.documents.push(document);
+  overview.inventory.documents = [];
   const chart = {
     id: uuid(154),
     kind: 'ACCOUNT_ROLES',
@@ -235,7 +225,7 @@ it('copies reviewed balances for the same cutover day into a live opening draft'
     target: { value: 'LIVE' },
   });
   const copy = await screen.findByRole('button', {
-    name: 'Copy reviewed balances and evidence',
+    name: 'Copy reviewed balances',
   });
   await waitFor(() => expect(copy).toBeEnabled());
   fireEvent.click(copy);
@@ -515,7 +505,7 @@ describe('Scoped company setup workspace', () => {
     product.version_status = 'PUBLISHED';
     product.effective_to = '2027-03-01';
     api.overview.mockResolvedValue(overview);
-    api.preview.mockResolvedValue(['Attach registration evidence.']);
+    api.preview.mockResolvedValue(['Confirm the company registration status.']);
     useAuthStore.setState({
       authorizationContext: {
         ...context,
@@ -551,7 +541,7 @@ describe('Scoped company setup workspace', () => {
       screen.getByRole('button', { name: 'Check before submitting' }),
     );
     expect(
-      await screen.findByText('Attach registration evidence.'),
+      await screen.findByText('Confirm the company registration status.'),
     ).toBeInTheDocument();
     expect(api.preview).toHaveBeenCalledWith(
       scope,
@@ -559,6 +549,7 @@ describe('Scoped company setup workspace', () => {
         effectiveFrom: '2026-12-04',
         effectiveTo: '2027-03-01',
         answers: { productIds: [product.id] },
+        evidence: [],
       }),
     );
     expect(api.create).not.toHaveBeenCalled();
@@ -568,47 +559,77 @@ describe('Scoped company setup workspace', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /^Check and submit/ }));
     expect(
-      screen.queryByText('Attach registration evidence.'),
+      screen.queryByText('Confirm the company registration status.'),
     ).not.toBeInTheDocument();
   });
-  it('opens the insurance workspace by default and only starts manual setup when selected', async () => {
-    const overview = makeOverview();
-    overview.inventory.book.business_profile = 'GENERAL_INSURER';
-    api.overview.mockResolvedValue(overview);
-    api.standard.mockResolvedValue({
-      available: true,
-      canPrepare: true,
-      canReview: false,
-      selfReview: false,
-      today: '2026-12-04',
-      companyIssues: [],
-      legalPurposes: [],
-      branches: [],
-      accounts: [],
-    });
-    useAuthStore.setState({
-      authorizationContext: {
-        ...context,
-        permissions: [...context.permissions, SETUP_PREPARE],
-      },
-    });
-    mount('/');
-    expect(
-      await screen.findByRole('region', { name: 'Next action' }),
-    ).toHaveTextContent('Synthetic step 1');
-    expect(
-      screen.getByRole('button', { name: /^Confirm the company and book,/ }),
-    ).toHaveAttribute('aria-current', 'step');
-    expect(
-      screen.queryByRole('list', { name: 'Accounting book setup steps' }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Manual journals only' }),
-    );
-    expect(
-      await screen.findByRole('list', { name: 'Accounting book setup steps' }),
-    ).toBeInTheDocument();
-  });
+  it.each(['quick setup', 'insurance posting'])(
+    'offers %s from the setup choice for an eligible book',
+    async (path) => {
+      const overview = makeOverview();
+      overview.inventory.book.business_profile = 'GENERAL_INSURER';
+      api.overview.mockResolvedValue(overview);
+      api.standard.mockResolvedValue({
+        available: true,
+        canPrepare: true,
+        canReview: false,
+        selfReview: false,
+        today: '2026-12-04',
+        companyIssues: [],
+        legalPurposes: [],
+        branches: [],
+        accounts: [],
+      });
+      useAuthStore.setState({
+        authorizationContext: {
+          ...context,
+          permissions: [...context.permissions, SETUP_PREPARE],
+        },
+      });
+      mount('/');
+      const choice = await screen.findByRole('region', {
+        name: 'What will this book support?',
+      });
+      expect(within(choice).getByText('Manual journals')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('navigation', { name: 'Guided setup progress' }),
+      ).not.toBeInTheDocument();
+      if (path === 'quick setup') {
+        fireEvent.click(
+          within(choice).getByRole('button', { name: 'Start quick setup' }),
+        );
+        expect(
+          await screen.findByRole('list', {
+            name: 'Accounting book setup steps',
+          }),
+        ).toBeInTheDocument();
+        return;
+      }
+      fireEvent.click(
+        within(choice).getByRole('button', {
+          name: 'Set up insurance posting',
+        }),
+      );
+      expect(
+        await screen.findByRole('region', { name: 'Next action' }),
+      ).toHaveTextContent('Synthetic step 1');
+      expect(
+        screen.getByRole('button', { name: /^Confirm the company and book,/ }),
+      ).toHaveAttribute('aria-current', 'step');
+      expect(
+        screen.queryByRole('list', { name: 'Accounting book setup steps' }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Quick setup for manual journals',
+        }),
+      );
+      expect(
+        await screen.findByRole('list', {
+          name: 'Accounting book setup steps',
+        }),
+      ).toBeInTheDocument();
+    },
+  );
   it('carries the company review period into subsequent guided drafts', async () => {
     const overview = makeOverview();
     overview.suggestedSetupPeriod = {
@@ -808,8 +829,9 @@ describe('Scoped company setup workspace', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Next: Details' }));
     expect(
-      screen.getByRole('button', { name: 'Next: Supporting evidence' }),
+      screen.getByRole('button', { name: 'Next: Check and submit' }),
     ).toBeInTheDocument();
+    expect(screen.queryByText('Supporting evidence')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /^When it applies/ }),
     ).toHaveTextContent('From 2026-12-05 until 2027-12-01');

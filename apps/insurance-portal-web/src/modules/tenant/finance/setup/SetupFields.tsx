@@ -5,10 +5,8 @@ import {
   FINANCE_METHOD_CODES,
 } from '@insurance-max/contracts';
 import { Button } from '@/components/ui/button';
-import type { SetupEvidence, SetupOverview } from './api';
-import type { FoundationScope } from '../foundation/api';
+import type { SetupOverview } from './api';
 import { ProductScopeSelector } from './ProductScopeSelector';
-import { EvidenceUpload } from './EvidenceUpload';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
@@ -525,11 +523,6 @@ export function SetupFields({
   change,
   overview,
   disabled,
-  evidence,
-  changeWithEvidence,
-  scope,
-  identity,
-  canUploadEvidence,
   guidedStart,
 }: {
   step: string;
@@ -537,11 +530,6 @@ export function SetupFields({
   change: (a: Values) => void;
   overview: SetupOverview;
   disabled: boolean;
-  evidence: SetupEvidence[];
-  changeWithEvidence: (a: Values, evidence: SetupEvidence[]) => void;
-  scope: FoundationScope;
-  identity: string[];
-  canUploadEvidence: boolean;
   guidedStart?: string;
 }) {
   const a = answers,
@@ -597,85 +585,6 @@ export function SetupFields({
           ))}
         </NativeSelect>
       </label>
-    );
-  };
-  const evidenceChoice = (key: string, title: string) => {
-    const documents = overview.inventory.documents.filter(
-      (d) => d.status === 'AVAILABLE' && d.version_status === 'AVAILABLE',
-    );
-    const purpose =
-      key === 'populationEvidenceHash' ? 'POPULATION' : 'RECONCILIATION';
-    const selectedEvidence = [...evidence]
-      .reverse()
-      .find((e) => e.purpose === purpose && e.hash === a[key]);
-    const selectedDocument =
-      documents.find(
-        (d) =>
-          d.version_id === selectedEvidence?.id && d.sha256_hash === a[key],
-      ) ?? documents.find((d) => d.sha256_hash === a[key]);
-    return (
-      <div className="space-y-2">
-        <label className="finance-field">
-          {title}
-          <NativeSelect
-            containerClassName="finance-select"
-            disabled={disabled || !documents.length}
-            value={selectedDocument?.version_id ?? ''}
-            onChange={(event) => {
-              const doc = documents.find(
-                (d) => d.version_id === event.target.value,
-              );
-              const next = doc
-                ? [
-                    ...evidence.filter(
-                      (e) => e.id !== doc.version_id || e.purpose !== purpose,
-                    ),
-                    {
-                      id: doc.version_id,
-                      documentId: doc.id,
-                      hash: doc.sha256_hash,
-                      purpose,
-                    },
-                  ]
-                : evidence;
-              changeWithEvidence(
-                { ...a, [key]: doc?.sha256_hash ?? null },
-                next,
-              );
-            }}
-          >
-            <option value="">
-              {documents.length
-                ? 'Select an evidence document…'
-                : 'No evidence documents available'}
-            </option>
-            {documents.map((doc) => (
-              <option key={doc.version_id} value={doc.version_id}>
-                {doc.title ?? 'Document'} / version {doc.version_number}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
-        {typeof a[key] === 'string' && a[key] && !selectedDocument && (
-          <p className="text-sm text-amber-800">
-            The previously selected evidence is no longer available. Upload or
-            select a current document.
-          </p>
-        )}
-        {!documents.length && (
-          <p className="text-sm text-amber-800">
-            No available supporting documents for this company or book. Upload
-            the reconciliation evidence to make it available here.
-          </p>
-        )}
-        {!disabled && (
-          <EvidenceUpload
-            scope={scope}
-            identity={identity}
-            canUpload={canUploadEvidence}
-          />
-        )}
-      </div>
     );
   };
   return (
@@ -918,10 +827,6 @@ export function SetupFields({
             ))}
           </fieldset>
           {f('cutoffDate', 'Source inventory cutoff', 'date')}
-          {evidenceChoice(
-            'populationEvidenceHash',
-            'Source population evidence',
-          )}
           {f(
             'reconciliationProcedure',
             'Source population and open-item reconciliation',
@@ -1251,10 +1156,6 @@ export function SetupFields({
             </>
           )}
           {f('checksPassed', 'Actual checks passed', 'number')}
-          {evidenceChoice(
-            'reconciliationEvidenceHash',
-            'Reconciliation evidence',
-          )}
         </>
       )}
       {step === 'G04-10' && (

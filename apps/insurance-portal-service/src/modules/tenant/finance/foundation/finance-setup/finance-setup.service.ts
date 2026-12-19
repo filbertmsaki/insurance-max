@@ -373,6 +373,7 @@ export class FinanceSetupService {
     const inventory = await this.inventory(m, actor, scope);
     const latest = await this.latest(m, actor, scope);
     const inputs: FinanceSetupInput[] = [];
+    const reviews: { id: string; hash: string }[] = [];
     for (const step of steps) {
       const row = latest.find((item) => item.step === step);
       if (row?.state !== 'REVIEWED_INACTIVE')
@@ -406,8 +407,58 @@ export class FinanceSetupService {
           'Refresh the company, accounting basis, and chart reviews before preparing premium posting.',
         );
       inputs.push(input);
+      reviews.push({ id: reviewed.id, hash: reviewed.subject_hash });
     }
-    return { inventory, inputs };
+    return { inventory, inputs, reviews };
+  }
+
+  private populationReviewHash(input: FinanceSetupInput) {
+    const { sourceMapIds, cutoffDate, reconciliationProcedure } = input.answers;
+    return financeConfigurationHash({
+      sourceMapIds: sourceMapIds ?? null,
+      cutoffDate: cutoffDate ?? null,
+      reconciliationProcedure: reconciliationProcedure ?? null,
+    });
+  }
+
+  private async reviewedOpeningHash(
+    m: EntityManager,
+    actor: FoundationActor,
+    scope: FinanceBookSelection,
+    input: FinanceSetupInput,
+  ): Promise<string | undefined> {
+    const { reviewedOpeningId, reviewedOpeningHash } = input.answers;
+    if (!setupUuid(reviewedOpeningId) || !setupHash(reviewedOpeningHash))
+      return undefined;
+    const [opening] = await m.query(
+      `SELECT d.payload->>'sourceEvidenceHash' AS hash
+       FROM finance_foundation_documents d
+       JOIN finance_foundation_decisions e ON e.document_id=d.id AND e.subject_hash=d.subject_hash AND e.state='REVIEWED'
+       WHERE d.tenant_id=$1 AND d.legal_entity_id=$2 AND d.book_id=$3
+         AND d.kind='OPENING' AND d.mode='VALIDATION' AND d.id=$4 AND d.subject_hash=$5
+         AND d.payload->>'date'=$6 FOR SHARE OF d,e`,
+      [
+        ...this.ids(actor, scope),
+        reviewedOpeningId,
+        reviewedOpeningHash,
+        input.effectiveFrom,
+      ],
+    );
+    return opening?.hash;
+  }
+
+  private async completeReviewReferences(
+    m: EntityManager,
+    actor: FoundationActor,
+    scope: FinanceBookSelection,
+    input: FinanceSetupInput,
+  ) {
+    if (input.evidence.length) return;
+    if (input.step === 'G04-05')
+      input.answers.populationEvidenceHash = this.populationReviewHash(input);
+    if (input.step === 'G04-09')
+      input.answers.reconciliationEvidenceHash =
+        (await this.reviewedOpeningHash(m, actor, scope, input)) ?? null;
   }
 
   private async issues(
@@ -433,11 +484,8 @@ export class FinanceSetupService {
         naturalPersonId: sameBinding.natural_person_id,
       })),
     );
-    const issues = setupAnswerIssues(
-      input,
-      singleUserReview,
-      !standardBookReview,
-    );
+    const requireDocuments = !standardBookReview && input.evidence.length > 0;
+    const issues = setupAnswerIssues(input, singleUserReview, requireDocuments);
     const need = (ok: unknown, message: string) => {
       if (!ok) issues.push(message);
     };
@@ -526,7 +574,7 @@ export class FinanceSetupService {
               inventory.company,
               inventory.tanzaniaSource,
               input,
-              !standardBookReview,
+              requireDocuments,
             ),
           );
         else issues.push('The Tanzania company master is unavailable.');
@@ -581,7 +629,8 @@ export class FinanceSetupService {
           );
         for (const purpose of ['LICENCE', 'TIN', 'REGISTRATION'])
           need(
-            input.evidence.some((e) => e.purpose === purpose),
+            !requireDocuments ||
+              input.evidence.some((e) => e.purpose === purpose),
             `Attach ${purpose.toLowerCase()} evidence.`,
           );
       }
@@ -936,8 +985,11 @@ export class FinanceSetupService {
                 profile &&
                 profile.mainlandVat !== 'REGISTERED' &&
                 profile.zanzibarVat !== 'REGISTERED' &&
-                input.evidence.some((e) => e.purpose === 'TAX_APPLICABILITY'),
-              'An empty source tax catalogue requires a reviewed company without own products, no registered VAT and supporting tax applicability evidence.',
+                (!requireDocuments ||
+                  input.evidence.some(
+                    (e) => e.purpose === 'TAX_APPLICABILITY',
+                  )),
+              'An empty source tax catalogue requires a reviewed company without own products or registered VAT.',
             );
           }
           try {
@@ -985,15 +1037,14 @@ export class FinanceSetupService {
       }
     }
     if (input.step === 'G04-08') {
-      const assessment =
-        standardBookReview &&
-        latest.find(
-          (row) =>
-            row.step === 'G04-03' &&
-            row.state === 'REVIEWED_INACTIVE' &&
+      const assessment = latest.find(
+        (row) =>
+          row.step === 'G04-03' &&
+          row.state === 'REVIEWED_INACTIVE' &&
+          (!standardBookReview ||
             row.subject.standardBookReview?.confirmationHash ===
-              standardBookReview.confirmationHash,
-        );
+              standardBookReview.confirmationHash),
+      );
       const assessmentReference =
         assessment &&
         standardBookAssessmentReference({
@@ -1112,10 +1163,19 @@ export class FinanceSetupService {
         input.step === 'G04-05'
           ? a.populationEvidenceHash
           : a.reconciliationEvidenceHash;
+      const recordedHash =
+        standardBookReview?.confirmationHash ??
+        (!input.evidence.length
+          ? input.step === 'G04-05'
+            ? this.populationReviewHash(input)
+            : await this.reviewedOpeningHash(m, actor, scope, input)
+          : undefined);
       need(
         input.evidence.some((e) => e.hash === hash) ||
-          (standardBookReview && standardBookReview.confirmationHash === hash),
-        'Reconciliation/population hash must reference attached owned evidence.',
+          (!!recordedHash && recordedHash === hash),
+        input.step === 'G04-05'
+          ? 'Review the recorded population and reconciliation details.'
+          : 'Select the reviewed rehearsal opening for this cutover.',
       );
     }
     if (input.step === 'G04-10') {
@@ -1580,6 +1640,7 @@ export class FinanceSetupService {
       async (m) => {
         const inventory = await this.inventory(m, actor, scope);
         completeSetupDefaults(input, inventory.book.jurisdiction_code);
+        await this.completeReviewReferences(m, actor, scope, input);
         return { issues: await this.issues(m, actor, scope, input, inventory) };
       },
     );
@@ -1635,6 +1696,8 @@ export class FinanceSetupService {
           );
         const inventory = await this.inventory(m, actor, scope);
         completeSetupDefaults(input, inventory.book.jurisdiction_code);
+        if (!standardBookReview)
+          await this.completeReviewReferences(m, actor, scope, input);
         const sourceSnapshot = this.sourceSnapshot(input, inventory);
         const subject = {
           schema: 'FINANCE_SETUP_V1',
