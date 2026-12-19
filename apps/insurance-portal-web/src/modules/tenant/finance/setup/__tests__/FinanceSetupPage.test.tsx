@@ -519,6 +519,13 @@ describe('Scoped company setup workspace', () => {
   it('offers three stages and checks the company draft before submitting it', async () => {
     const overview = makeOverview();
     overview.inventory.book.business_profile = 'GENERAL_INSURER';
+    overview.suggestedSetupPeriod = {
+      effectiveFrom: '2026-12-04',
+      effectiveTo: '2027-06-01',
+    };
+    const product = overview.inventory.products[0];
+    product.version_status = 'PUBLISHED';
+    product.effective_to = '2027-03-01';
     api.overview.mockResolvedValue(overview);
     api.preview.mockResolvedValue(['Attach registration evidence.']);
     useAuthStore.setState({
@@ -543,10 +550,14 @@ describe('Scoped company setup workspace', () => {
     expect(
       screen.getByRole('button', { name: 'Advanced settings' }),
     ).toBeInTheDocument();
-    // An unprepared step opens straight into its form.
-    fireEvent.change(screen.getByLabelText('Setup starts on'), {
-      target: { value: '2026-12-04' },
-    });
+    expect(screen.queryByText('Setup dates')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Effective from')).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Company review ends before'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /SYNTHETIC PRODUCT/ }),
+    );
     fireEvent.click(screen.getByRole('button', { name: /^Check and submit/ }));
     fireEvent.click(
       screen.getByRole('button', { name: 'Check before submitting' }),
@@ -556,13 +567,17 @@ describe('Scoped company setup workspace', () => {
     ).toBeInTheDocument();
     expect(api.preview).toHaveBeenCalledWith(
       scope,
-      expect.objectContaining({ effectiveFrom: '2026-12-04' }),
+      expect.objectContaining({
+        effectiveFrom: '2026-12-04',
+        effectiveTo: '2027-03-01',
+        answers: { productIds: [product.id] },
+      }),
     );
     expect(api.create).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /^Setup dates/ }));
-    fireEvent.change(screen.getByLabelText('Setup starts on'), {
-      target: { value: '2026-12-05' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /SYNTHETIC PRODUCT/ }),
+    );
     fireEvent.click(screen.getByRole('button', { name: /^Check and submit/ }));
     expect(
       screen.queryByText('Attach registration evidence.'),
@@ -605,6 +620,57 @@ describe('Scoped company setup workspace', () => {
     expect(
       await screen.findByRole('list', { name: 'Accounting book setup steps' }),
     ).toBeInTheDocument();
+  });
+  it('carries the company review period into subsequent guided drafts', async () => {
+    const overview = makeOverview();
+    overview.suggestedSetupPeriod = {
+      effectiveFrom: '2026-12-10',
+      effectiveTo: '2027-06-01',
+    };
+    const company = { ...summary, state: 'REVIEWED_INACTIVE' as const };
+    overview.steps[0] = {
+      ...overview.steps[0],
+      complete: true,
+      latest: company,
+      issues: [],
+    };
+    api.overview.mockResolvedValue(overview);
+    api.detail.mockResolvedValue({
+      ...detail,
+      state: 'REVIEWED_INACTIVE',
+      subject: {
+        ...detail.subject,
+        input: {
+          ...detail.subject.input,
+          effectiveFrom: '2026-12-04',
+          effectiveTo: '2027-03-01',
+        },
+      },
+    });
+    useAuthStore.setState({
+      authorizationContext: {
+        ...context,
+        permissions: [...context.permissions, SETUP_PREPARE],
+      },
+    });
+    mount('/');
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Check and submit/ }),
+    );
+    expect(screen.queryByLabelText('Effective from')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() =>
+      expect(api.create).toHaveBeenCalledWith(
+        scope,
+        expect.objectContaining({
+          step: 'G04-02',
+          effectiveFrom: '2026-12-04',
+          effectiveTo: '2027-03-01',
+          dependencies: [{ id: company.id, hash: company.subjectHash }],
+        }),
+        '',
+      ),
+    );
   });
   it('resumes the next incomplete server task and supports a business-named deep link', async () => {
     const overview = makeOverview();

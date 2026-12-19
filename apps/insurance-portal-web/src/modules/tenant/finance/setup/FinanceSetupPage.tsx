@@ -51,6 +51,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import {
+  companySetupPeriod,
   controlNames,
   guidedDraftDefaults,
   guidedEvidencePurpose,
@@ -595,6 +596,22 @@ function StepEditor({
       return typeof cash?.accountCode === 'string' ? cash.accountCode : null;
     },
   });
+  const withGuidedPeriod = (input: SetupInput): SetupInput => {
+    if (!guided) return input;
+    if (selected.id === 'G04-01')
+      return {
+        ...input,
+        ...companySetupPeriod(overview, saved, input.answers.productIds),
+      };
+    const companyPeriod = prerequisites.data?.interval;
+    return companyPeriod
+      ? {
+          ...input,
+          effectiveFrom: companyPeriod.effectiveFrom,
+          effectiveTo: companyPeriod.effectiveTo,
+        }
+      : input;
+  };
   // Builds the next version of this step from the saved answers, carrying
   // earlier reviewed steps forward as dependencies.
   const prepare = (from: SetupInput): SetupInput => {
@@ -610,14 +627,8 @@ function StepEditor({
               person.membership_status === 'active',
           )
         : undefined;
-    const next = {
+    const next = withGuidedPeriod({
       ...from,
-      effectiveFrom: saved
-        ? from.effectiveFrom
-        : (prerequisites.data?.interval?.effectiveFrom ?? null),
-      effectiveTo: saved
-        ? from.effectiveTo
-        : (prerequisites.data?.interval?.effectiveTo ?? null),
       answers:
         ownAppointment &&
         !from.answers.preparerBindingId &&
@@ -634,7 +645,7 @@ function StepEditor({
         .flatMap((s) =>
           s.latest ? [{ id: s.latest.id, hash: s.latest.subjectHash }] : [],
         ),
-    };
+    });
     return guided && !saved
       ? {
           ...next,
@@ -656,10 +667,10 @@ function StepEditor({
     preparer && !selected.latest && !(guided && prerequisites.isFetching);
   const isEditing = editing || autoEditing;
   const input = draft ?? (autoEditing ? prepare(base) : base);
-  const openSection = section ?? (input.effectiveFrom ? 1 : 0);
+  const openSection = section ?? (guided || input.effectiveFrom ? 1 : 0);
   const updateDraft = (value: SetupInput) => {
     preview.reset();
-    setDraft(value);
+    setDraft(withGuidedPeriod(value));
     // Keep the preparer on the section they are working in.
     if (section === null) setSection(openSection);
     if (!dirty) {
@@ -835,110 +846,81 @@ function StepEditor({
       )}
       {(isEditing || detail.data) && (
         <div className="space-y-3">
-          <WizardFormSection
-            index={1}
-            title={
-              guided && selected.id === 'G04-01'
-                ? 'Setup dates'
-                : formSections[0]
-            }
-            summary={
-              input.effectiveFrom
-                ? `From ${input.effectiveFrom}${input.effectiveTo ? ` until ${input.effectiveTo}` : ', no end date'}`
-                : 'No dates entered yet'
-            }
-            done={!!input.effectiveFrom && !datesInvalid}
-            open={isOpen(0)}
-            collapsible={isEditing}
-            onOpen={() => setSection(0)}
-          >
-            {isEditing && (
-              <p className="text-sm text-[var(--color-text-muted)]">
-                Choose the dates these answers apply to.
-              </p>
-            )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <SetupField
-                spec={{
-                  key: 'effective-from',
-                  label:
-                    guided && selected.id === 'G04-01'
-                      ? 'Setup starts on'
-                      : 'Effective from',
-                  type: 'date',
-                }}
-                value={input.effectiveFrom}
-                disabled={!isEditing}
-                change={(v) => {
-                  setDateError(false);
-                  updateDraft({
-                    ...input,
-                    effectiveFrom: typeof v === 'string' && v ? v : null,
-                  });
-                }}
-              />
-              <SetupField
-                spec={{
-                  key: 'effective-to',
-                  label:
-                    guided && selected.id === 'G04-01'
-                      ? 'Company review ends before'
-                      : 'Ends before — optional',
-                  type: 'date',
-                }}
-                value={input.effectiveTo}
-                disabled={!isEditing}
-                change={(v) => {
-                  setDateError(false);
-                  updateDraft({
-                    ...input,
-                    effectiveTo: typeof v === 'string' && v ? v : null,
-                  });
-                }}
-              />
-            </div>
-            {dateError && (
-              <p role="alert" className="finance-form-error">
-                The end date must be after the start date.
-              </p>
-            )}
-            {guided && isEditing && selected.id === 'G04-01' && (
-              <Button
-                type="button"
-                variant="outline"
-                className="self-start"
-                disabled={
-                  !input.effectiveFrom || !input.effectiveTo || datesInvalid
-                }
-                onClick={() =>
-                  updateDraft({
-                    ...input,
-                    answers: {
-                      ...input.answers,
-                      ...guidedDraftDefaults(overview, input),
-                    },
-                  })
-                }
-              >
-                Select products active for these dates
-              </Button>
-            )}
-            {isEditing && (
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    if (datesInvalid) setDateError(true);
-                    else setSection(1);
+          {!guided && (
+            <WizardFormSection
+              index={1}
+              title={formSections[0]}
+              summary={
+                input.effectiveFrom
+                  ? `From ${input.effectiveFrom}${input.effectiveTo ? ` until ${input.effectiveTo}` : ', no end date'}`
+                  : 'No dates entered yet'
+              }
+              done={!!input.effectiveFrom && !datesInvalid}
+              open={isOpen(0)}
+              collapsible={isEditing}
+              onOpen={() => setSection(0)}
+            >
+              {isEditing && (
+                <p className="text-sm text-[var(--color-text-muted)]">
+                  Choose the dates these answers apply to.
+                </p>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SetupField
+                  spec={{
+                    key: 'effective-from',
+                    label: 'Effective from',
+                    type: 'date',
                   }}
-                >
-                  Next: {formSections[1]}
-                </Button>
+                  value={input.effectiveFrom}
+                  disabled={!isEditing}
+                  change={(v) => {
+                    setDateError(false);
+                    updateDraft({
+                      ...input,
+                      effectiveFrom: typeof v === 'string' && v ? v : null,
+                    });
+                  }}
+                />
+                <SetupField
+                  spec={{
+                    key: 'effective-to',
+                    label: 'Ends before — optional',
+                    type: 'date',
+                  }}
+                  value={input.effectiveTo}
+                  disabled={!isEditing}
+                  change={(v) => {
+                    setDateError(false);
+                    updateDraft({
+                      ...input,
+                      effectiveTo: typeof v === 'string' && v ? v : null,
+                    });
+                  }}
+                />
               </div>
-            )}
-          </WizardFormSection>
+              {dateError && (
+                <p role="alert" className="finance-form-error">
+                  The end date must be after the start date.
+                </p>
+              )}
+              {isEditing && (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      if (datesInvalid) setDateError(true);
+                      else setSection(1);
+                    }}
+                  >
+                    Next: {formSections[1]}
+                  </Button>
+                </div>
+              )}
+            </WizardFormSection>
+          )}
           <WizardFormSection
-            index={2}
+            index={guided ? 1 : 2}
             title={formSections[1]}
             summary={
               answerCount
@@ -1079,7 +1061,7 @@ function StepEditor({
             {next(2)}
           </WizardFormSection>
           <WizardFormSection
-            index={3}
+            index={guided ? 2 : 3}
             title={formSections[2]}
             summary={
               input.evidence.length
@@ -1111,7 +1093,7 @@ function StepEditor({
           </WizardFormSection>
           {isEditing && (
             <WizardFormSection
-              index={4}
+              index={guided ? 3 : 4}
               title={formSections[3]}
               summary={
                 preview.data

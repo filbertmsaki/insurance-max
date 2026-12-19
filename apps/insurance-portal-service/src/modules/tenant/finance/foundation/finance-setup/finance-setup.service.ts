@@ -1131,6 +1131,58 @@ export class FinanceSetupService {
         );
         const assessment = latest.find((row) => row.step === 'G04-03')?.subject
           .input.answers;
+        const [dates]: {
+          today: string;
+          fallbackEnd: string;
+          appointmentEnd: string | null;
+        }[] = await m.query(
+          `WITH company_zone AS (
+             SELECT COALESCE((SELECT name FROM pg_timezone_names WHERE name=$4),$5) AS zone
+           ), book_day AS (
+             SELECT zone,(statement_timestamp() AT TIME ZONE zone)::date AS today FROM company_zone
+           )
+           SELECT today::text,(today + interval '1 year')::date::text AS "fallbackEnd",
+             (SELECT min((LEAST(a.valid_to,i.valid_to) AT TIME ZONE book_day.zone)::date)::text
+                FROM finance_configuration_authorities a
+                JOIN finance_foundation_identity_bindings i USING (tenant_id,legal_entity_id,book_id,subject_id,natural_person_id)
+                WHERE a.tenant_id=$1 AND a.legal_entity_id=$2 AND a.book_id=$3
+                  AND a.state='ENABLED' AND a.permission IN ('PREPARE_CONFIG','REVIEW_CONFIG')
+                  AND a.revoked_at IS NULL AND a.valid_from<=statement_timestamp()
+                  AND (a.valid_to IS NULL OR a.valid_to>statement_timestamp())
+                  AND i.revoked_at IS NULL AND i.valid_from<=statement_timestamp()
+                  AND (i.valid_to IS NULL OR i.valid_to>statement_timestamp())
+             ) AS "appointmentEnd"
+           FROM book_day`,
+          [
+            ...this.ids(actor, scope),
+            inventory.company.operating_timezone,
+            inventory.book.jurisdiction_code === 'TZ'
+              ? 'Africa/Dar_es_Salaam'
+              : 'UTC',
+          ],
+        );
+        const profile = inventory.tanzaniaSource?.profile;
+        const inclusiveEnds =
+          profile?.licensing === 'OUTSIDE_REGULATED_ACTIVITY'
+            ? []
+            : [
+                inventory.legalIdentifiers.expiresOn,
+                ...(profile?.licensing === 'REGULATED' &&
+                profile.licenceCycle === 'ANNUAL_MAINTENANCE'
+                  ? [profile.maintenanceThrough]
+                  : []),
+              ];
+        const ends = [
+          dates.appointmentEnd,
+          ...inclusiveEnds
+            .filter(isFinanceDate)
+            .map((date) =>
+              new Date(Date.parse(date + 'T00:00:00Z') + 86400000)
+                .toISOString()
+                .slice(0, 10),
+            ),
+        ].filter(isFinanceDate);
+        const effectiveTo = ends.sort()[0] ?? dates.fallbackEnd;
         const appointments = ['INSURER', 'GENERAL_INSURER'].includes(
           inventory.book.business_profile,
         )
@@ -1167,6 +1219,10 @@ export class FinanceSetupService {
             singleUserReview: await canSelfReviewBook(m, scope.bookId, actor),
           },
           inventory,
+          suggestedSetupPeriod: {
+            effectiveFrom: dates.today,
+            effectiveTo: effectiveTo > dates.today ? effectiveTo : null,
+          },
           appointments,
           journalApprovalRoles,
           bookRole: assessment?.bookRole ?? null,

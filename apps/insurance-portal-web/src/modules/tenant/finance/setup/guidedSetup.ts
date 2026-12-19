@@ -90,6 +90,44 @@ export const guidedEvidencePurpose: Record<string, string> = {
   'G04-10': 'COMPLETION',
 };
 
+export function companySetupPeriod(
+  overview: SetupOverview,
+  saved: SetupInput | undefined,
+  productIds: unknown,
+): Pick<SetupInput, 'effectiveFrom' | 'effectiveTo'> {
+  const suggested = overview.suggestedSetupPeriod;
+  const period =
+    saved?.effectiveFrom &&
+    saved.effectiveTo &&
+    (!suggested || saved.effectiveTo > suggested.effectiveFrom)
+      ? saved
+      : suggested;
+  const effectiveFrom = period?.effectiveFrom ?? saved?.effectiveFrom ?? null;
+  const productEnds = Array.isArray(productIds)
+    ? overview.inventory.products.flatMap((product) =>
+        productIds.includes(product.id) &&
+        typeof product.effective_to === 'string'
+          ? [product.effective_to]
+          : [],
+      )
+    : [];
+  const effectiveTo =
+    period?.effectiveTo && (!suggested || suggested.effectiveTo)
+      ? [
+          period.effectiveTo,
+          suggested?.effectiveTo ?? period.effectiveTo,
+          ...productEnds,
+        ].sort()[0]
+      : null;
+  return {
+    effectiveFrom,
+    effectiveTo:
+      effectiveFrom && effectiveTo && effectiveTo > effectiveFrom
+        ? effectiveTo
+        : null,
+  };
+}
+
 export function monthlyPeriods(endYear: number, fiscalYearEnd: unknown) {
   const match =
     typeof fiscalYearEnd === 'string'

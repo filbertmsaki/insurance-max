@@ -235,6 +235,12 @@ const overview = z.object({
     )
     .optional(),
   bookRole: z.unknown().optional(),
+  suggestedSetupPeriod: z
+    .object({
+      effectiveFrom: z.string(),
+      effectiveTo: z.string().nullable(),
+    })
+    .optional(),
   journalApprovalRoles: z
     .array(z.object({ code: z.string(), name: z.string() }))
     .optional(),

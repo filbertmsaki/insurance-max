@@ -191,7 +191,7 @@ export function GuidedLedgerDraft({
     (contexts.length === 1 ? contexts[0] : undefined);
   const contextDetail = useQuery({
     queryKey: [...key, 'detail', context?.id, context?.subject_hash],
-    enabled: kind === 'OPENING' && !!context,
+    enabled: kind !== 'RELEASE' && !!context,
     queryFn: ({ signal }) =>
       foundationReadApi.document(scope, context!, signal),
   });
@@ -202,7 +202,7 @@ export function GuidedLedgerDraft({
   );
   const accounts = useQuery({
     queryKey: [...key, 'chart', chart?.id, chart?.release_hash],
-    enabled: !!chart,
+    enabled: kind === 'OPENING' && !!chart,
     queryFn: async ({ signal }) =>
       postingAccounts.parse(
         (await setupApi.configuration(scope, chart!, signal)).payload,
@@ -249,7 +249,10 @@ export function GuidedLedgerDraft({
     queryFn: ({ signal }) =>
       foundationReadApi.document(scope, acceptance!, signal),
   });
-  const reviewedThrough = acceptanceDetail.data?.payload.to;
+  const reviewedThrough =
+    kind === 'RELEASE'
+      ? acceptanceDetail.data?.payload.to
+      : contextDetail.data?.payload.effectiveTo;
   const to =
     endChoice ?? (typeof reviewedThrough === 'string' ? reviewedThrough : '');
   const chartKey = chart?.id ?? '';

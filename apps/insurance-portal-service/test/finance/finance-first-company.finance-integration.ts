@@ -688,16 +688,22 @@ describe('FIN-01 first company through first live journals', () => {
               ),
             },
           });
-          expect(
-            (await call(checker, 'setup?' + book.query)).operating.readiness,
-          ).toMatchObject({
-            premiumBilling: { state: 'READY' },
-            collections: { state: 'READY' },
-            collectionFunding: {
-              state: 'ACTION_REQUIRED',
-              action: 'CASH_ACCOUNTS',
+          expect(await call(checker, 'setup?' + book.query)).toMatchObject({
+            suggestedSetupPeriod: {
+              effectiveFrom: session.today,
+              effectiveTo: session.until,
             },
-            measurement: { state: 'ACTION_REQUIRED' },
+            operating: {
+              readiness: {
+                premiumBilling: { state: 'READY' },
+                collections: { state: 'READY' },
+                collectionFunding: {
+                  state: 'ACTION_REQUIRED',
+                  action: 'CASH_ACCOUNTS',
+                },
+                measurement: { state: 'ACTION_REQUIRED' },
+              },
+            },
           });
           const invoice = await call(checker, 'invoices', {
             ...book.feeInput,
