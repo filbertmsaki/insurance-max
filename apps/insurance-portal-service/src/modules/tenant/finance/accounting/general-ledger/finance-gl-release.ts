@@ -197,11 +197,12 @@ export async function recordGlDeployment(
   input: {
     action: 'ENABLE' | 'PAUSE';
     releaseId: string;
-    evidence: Evidence;
+    evidence: Evidence | null;
     excludedSources?: Record<string, string>;
     previousSequence: string | null;
   },
   reason: string,
+  standardBookReview?: { id: string; hash: string },
 ) {
   if (
     !input ||
@@ -211,7 +212,21 @@ export async function recordGlDeployment(
     throw new ConflictException(
       'Refresh the active book release before this decision.',
     );
-  await ownedEvidence(m, b, input.evidence);
+  if (standardBookReview) {
+    if (input.action !== 'ENABLE' || !isStandardManualLedger(b.context))
+      throw new ConflictException(
+        'Use an approved standard book setup to enable manual posting.',
+      );
+  } else {
+    if (!input.evidence)
+      throw new ConflictException(
+        'Select the supporting document for this rollout decision.',
+      );
+    await ownedEvidence(m, b, input.evidence);
+  }
+  const evidence = standardBookReview
+    ? { setupReview: standardBookReview }
+    : { document: input.evidence };
   const [release] = await m.query(
     'SELECT maker_subject_id,maker_natural_person_id FROM finance_foundation_documents WHERE id=$1',
     [b.release_id],
@@ -231,9 +246,11 @@ export async function recordGlDeployment(
       prior.reviewer_subject_id !== a.subjectId ||
       prior.reviewer_person_id !== a.naturalPersonId ||
       prior.reason !== reason ||
-      financeConfigurationHash({ document: input.evidence, exclusions: ex }) !==
+      financeConfigurationHash({ ...evidence, exclusions: ex }) !==
         financeConfigurationHash({
-          document: prior.evidence.document,
+          ...(standardBookReview
+            ? { setupReview: prior.evidence.setupReview ?? null }
+            : { document: prior.evidence.document ?? null }),
           exclusions: prior.evidence.exclusions,
         })
     )
@@ -269,7 +286,7 @@ export async function recordGlDeployment(
       a.subjectId,
       a.naturalPersonId,
       {
-        document: input.evidence,
+        ...evidence,
         exclusions: ex,
         readiness: {
           counts: r.counts,

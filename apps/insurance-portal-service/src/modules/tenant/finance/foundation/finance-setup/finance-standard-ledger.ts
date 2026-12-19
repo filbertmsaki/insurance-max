@@ -239,17 +239,27 @@ export const standardManualPolicySummary: readonly {
   treatment,
 }));
 
+export function standardBookAssessmentReference(assessment: PolicyPin) {
+  return `setup:${assessment.id}:${assessment.hash}`;
+}
+
 export function standardManualPolicyDefinitions(
   context: StandardManualLedgerContext,
-  evidence: { documentId: string; versionId: string; hash: string },
+  evidence: { documentId: string; versionId: string; hash: string } | PolicyPin,
 ): FinancePolicyDefinition[] {
   if (!isStandardManualLedger(context))
     throw new BadRequestException('Use the prepared TZS manual ledger scope.');
-  uuid(evidence.documentId);
-  uuid(evidence.versionId);
   digest(evidence.hash);
   const contextHash = currencyContextPolicyHash(context);
-  const evidenceReference = `document:${evidence.documentId}:${evidence.versionId}:${evidence.hash}`;
+  let evidenceReference: string;
+  if ('documentId' in evidence) {
+    uuid(evidence.documentId);
+    uuid(evidence.versionId);
+    evidenceReference = `document:${evidence.documentId}:${evidence.versionId}:${evidence.hash}`;
+  } else {
+    uuid(evidence.id);
+    evidenceReference = standardBookAssessmentReference(evidence);
+  }
   return manualPolicyTreatments.map(([policyCode, description, treatment]) =>
     policyDefinition({
       schema: 'FINANCE_POLICY_V1',

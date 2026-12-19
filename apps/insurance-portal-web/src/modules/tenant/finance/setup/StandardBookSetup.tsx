@@ -1,14 +1,13 @@
 import { Radio } from '@/components/ui/radio';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { getApiErrorMessage } from '@/lib/api-error';
 import type { FoundationScope } from '../foundation/api';
 import { CompanyLegalRecords } from './CompanyLegalRecords';
-import { EvidenceUpload } from './EvidenceUpload';
 import { downloadSetupEvidence } from './downloadSetupEvidence';
 import {
   setupApi,
@@ -58,46 +57,10 @@ const bookLabel = 'Manual TZS accounting book';
 const amountPattern = '-?(?:0|[1-9][0-9]{0,25})(?:\\.[0-9]{1,2})?';
 const signedAmount = new RegExp('^' + amountPattern + '$');
 
-type Document = SetupOverview['inventory']['documents'][number];
-
-function EvidenceChoice({
-  label,
-  documents,
-  value,
-  onChange,
-  required = true,
-}: {
-  label: string;
-  documents: Document[];
-  value: string;
-  onChange: (value: string) => void;
-  required?: boolean;
-}) {
-  return (
-    <label className="finance-field">
-      {label}
-      <NativeSelect
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        required={required}
-      >
-        <option value="">Select a document</option>
-        {documents.map((document) => (
-          <option key={document.version_id} value={document.version_id}>
-            {document.title ?? 'Supporting document'} · v
-            {document.version_number}
-          </option>
-        ))}
-      </NativeSelect>
-    </label>
-  );
-}
-
 export function StandardBookSetup({
   scope,
   overview,
   settings,
-  identity,
   permissions,
   editing,
   onEditingChange,
@@ -106,7 +69,6 @@ export function StandardBookSetup({
   scope: FoundationScope;
   overview: SetupOverview;
   settings: StandardSetup;
-  identity: string[];
   permissions: string[];
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
@@ -120,15 +82,6 @@ export function StandardBookSetup({
   );
   const [yearEndChoice, setYearEndChoice] = useState(initial?.yearEndMonth);
   const [branchChoice, setBranchChoice] = useState(initial?.branchId ?? '');
-  const [legalDocuments, setLegalDocuments] = useState<Record<string, string>>(
-    initial?.legalDocuments ?? {},
-  );
-  const [approvalDocument, setApprovalDocument] = useState(
-    initial?.approvalDocument ?? '',
-  );
-  const [openingDocument, setOpeningDocument] = useState(
-    initial?.openingDocument ?? '',
-  );
   const [openingMode, setOpeningMode] = useState<
     StandardBookInput['opening']['mode'] | ''
   >(initial?.opening.mode ?? '');
@@ -152,36 +105,6 @@ export function StandardBookSetup({
       document.status === 'AVAILABLE' &&
       document.version_status === 'AVAILABLE',
   );
-  const hasDocument = (id: string) =>
-    documents.some((document) => document.version_id === id);
-  const companyReview = overview.steps.find(
-    (item) => item.id === 'G04-01' && item.complete,
-  )?.latest;
-  const companyEvidence = useQuery({
-    queryKey: [
-      'finance-setup',
-      ...identity,
-      scope.tenantId,
-      scope.legalEntityId,
-      scope.bookId,
-      'company-evidence',
-      companyReview?.id,
-      companyReview?.subjectHash,
-    ],
-    enabled:
-      settings.available &&
-      !initial &&
-      companyReview?.state === 'REVIEWED_INACTIVE',
-    queryFn: ({ signal }) => setupApi.detail(scope, companyReview!, signal),
-  });
-  function legalDocument(purpose: string) {
-    if (purpose in legalDocuments) return legalDocuments[purpose];
-    return (
-      companyEvidence.data?.subject.input.evidence.find(
-        (item) => item.purpose === purpose && hasDocument(item.id),
-      )?.id ?? ''
-    );
-  }
   const defaultBranch =
     settings.branches.length === 1 ? settings.branches[0] : undefined;
   const branchId =
@@ -203,14 +126,6 @@ export function StandardBookSetup({
           ...(cutoverDate && { cutoverDate }),
           yearEndMonth,
           branchId,
-          legalDocuments: Object.fromEntries(
-            settings.legalPurposes.map((purpose) => [
-              purpose,
-              legalDocument(purpose),
-            ]),
-          ),
-          approvalDocument,
-          openingDocument,
           opening,
         }
       : null;
@@ -291,12 +206,6 @@ export function StandardBookSetup({
     !!reportingEntity &&
     reportingEntity.legal_name.trim().toUpperCase() !==
       overview.inventory.company.name.trim().toUpperCase();
-  const completedDocuments =
-    settings.legalPurposes.every((purpose) =>
-      hasDocument(legalDocument(purpose)),
-    ) &&
-    hasDocument(approvalDocument) &&
-    hasDocument(openingDocument);
   const canConfirmCompany =
     !!branchId &&
     !!yearEndMonth &&
@@ -307,7 +216,6 @@ export function StandardBookSetup({
   const canCheck =
     !!input &&
     canConfirmCompany &&
-    completedDocuments &&
     !!settings.authorization &&
     (openingMode === 'ZERO'
       ? !!zeroReason.trim()
@@ -317,24 +225,17 @@ export function StandardBookSetup({
   const cutoverInFuture = !!settings.today && cutoverDate > settings.today;
   const stepDescriptions = [
     'Confirm the company records, then choose when the book starts. This TZS book is for manual journals; automatic insurance posting and statutory reporting need a separate setup.',
-    'Attach the supporting documents, then record the balances the book opens with.',
+    'Record the balances the book opens with.',
     settings.selfReview
       ? 'Check the package, then activate the accounting book.'
       : 'Check the package, then submit it to the release officer for review.',
   ];
-  // Each step opens on the first section that still needs attention.
-  const sectionFor = (target: number) =>
-    target === 0
-      ? settings.companyIssues.length || nameDiffers
-        ? 0
-        : 1
-      : completedDocuments
-        ? 1
-        : 0;
-  const [section, setSection] = useState(() => sectionFor(0));
+  const companySection = () =>
+    settings.companyIssues.length || nameDiffers ? 0 : 1;
+  const [section, setSection] = useState(companySection);
   const goStep = (target: number) => {
     setStep(target);
-    setSection(sectionFor(target));
+    if (target === 0) setSection(companySection());
   };
 
   const downloadTemplate = () => {
@@ -555,31 +456,40 @@ export function StandardBookSetup({
                   )?.name ?? 'Branch unavailable'}
                 </dd>
               </div>
-              <div>
-                <dt className="font-medium">Opening evidence</dt>
-                <dd>
-                  {evidence(submitted.input.openingDocument, 'RECONCILIATION')}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium">Approval evidence</dt>
-                <dd>
-                  {evidence(submitted.input.approvalDocument, 'COMPLETION')}
-                </dd>
-              </div>
-            </dl>
-            <ul
-              className="list-disc space-y-1 pl-5 text-sm"
-              aria-label="Company evidence"
-            >
-              {Object.entries(submitted.input.legalDocuments).map(
-                ([purpose, id]) => (
-                  <li key={purpose}>
-                    {purposeLabel(purpose)} · {evidence(id, purpose)}
-                  </li>
-                ),
+              {submitted.input.openingDocument && (
+                <div>
+                  <dt className="font-medium">Opening evidence</dt>
+                  <dd>
+                    {evidence(
+                      submitted.input.openingDocument,
+                      'RECONCILIATION',
+                    )}
+                  </dd>
+                </div>
               )}
-            </ul>
+              {submitted.input.approvalDocument && (
+                <div>
+                  <dt className="font-medium">Approval evidence</dt>
+                  <dd>
+                    {evidence(submitted.input.approvalDocument, 'COMPLETION')}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {submitted.input.legalDocuments && (
+              <ul
+                className="list-disc space-y-1 pl-5 text-sm"
+                aria-label="Company evidence"
+              >
+                {Object.entries(submitted.input.legalDocuments).map(
+                  ([purpose, id]) => (
+                    <li key={purpose}>
+                      {purposeLabel(purpose)} · {evidence(id, purpose)}
+                    </li>
+                  ),
+                )}
+              </ul>
+            )}
             {opening.mode === 'ZERO' ? (
               <p>Zero opening balances. {opening.reason}</p>
             ) : (
@@ -608,8 +518,7 @@ export function StandardBookSetup({
           )}
           {overdue && (
             <p role="alert">
-              The cutover date has passed. Submit a package with a new date and
-              matching evidence.
+              The cutover date has passed. Submit a package with a new date.
             </p>
           )}
           {download.isError && (
@@ -665,13 +574,6 @@ export function StandardBookSetup({
       </p>
     );
 
-  const requiredDocuments = settings.legalPurposes.length + 2;
-  const selectedDocuments =
-    settings.legalPurposes.filter((purpose) =>
-      hasDocument(legalDocument(purpose)),
-    ).length +
-    Number(hasDocument(approvalDocument)) +
-    Number(hasDocument(openingDocument));
   const enteredBalances = balances.filter(({ signedBalance }) =>
     signedAmount.test(signedBalance),
   ).length;
@@ -864,217 +766,115 @@ export function StandardBookSetup({
               </WizardFormSection>
             )}
             {step === 1 && (
-              <>
-                <WizardFormSection
-                  index={1}
-                  title="Supporting evidence"
-                  summary={`${selectedDocuments} of ${requiredDocuments} documents selected`}
-                  done={completedDocuments}
-                  open={section === 0}
-                  collapsible
-                  onOpen={() => setSection(0)}
-                >
-                  <details>
-                    <summary className="cursor-pointer font-medium">
-                      Upload supporting documents
-                    </summary>
-                    <div className="mt-2">
-                      <EvidenceUpload
-                        scope={scope}
-                        identity={identity}
-                        canUpload={
-                          permissions.includes('documents:upload') ||
-                          permissions.includes('documents:register')
-                        }
-                      />
+              <WizardFormSection
+                index={1}
+                title="Opening balances"
+                summary={
+                  openingMode === 'ZERO'
+                    ? 'All balances are zero'
+                    : openingMode === 'BALANCES'
+                      ? `${enteredBalances} of ${settings.accounts.length} accounts entered`
+                      : 'Choose how the book opens'
+                }
+                done={
+                  openingMode === 'ZERO'
+                    ? !!zeroReason.trim()
+                    : openingMode === 'BALANCES' &&
+                      enteredBalances === settings.accounts.length
+                }
+                open
+                collapsible={false}
+                onOpen={() => undefined}
+              >
+                <div className="flex flex-wrap gap-4">
+                  <label>
+                    <Radio
+                      className="finance-choice-control"
+                      name="standard-opening"
+                      checked={openingMode === 'ZERO'}
+                      onChange={() => setOpeningMode('ZERO')}
+                      required
+                    />{' '}
+                    All balances are zero
+                  </label>
+                  <label>
+                    <Radio
+                      className="finance-choice-control"
+                      name="standard-opening"
+                      checked={openingMode === 'BALANCES'}
+                      onChange={() => setOpeningMode('BALANCES')}
+                      required
+                    />{' '}
+                    I have a reconciled trial balance
+                  </label>
+                </div>
+                {openingMode === 'ZERO' && (
+                  <label className="finance-field">
+                    Why are all opening balances zero?
+                    <Input
+                      required
+                      maxLength={2000}
+                      value={zeroReason}
+                      onChange={(event) => setZeroReason(event.target.value)}
+                    />
+                  </label>
+                )}
+                {openingMode === 'BALANCES' && (
+                  <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                      Use positive amounts for debits and negative amounts for
+                      credits.
+                    </p>
+                    <div className="flex flex-wrap items-end gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={downloadTemplate}
+                      >
+                        Download CSV template
+                      </Button>
+                      <label className="finance-field">
+                        Import opening balances
+                        <Input
+                          type="file"
+                          accept=".csv,text/csv"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) void importBalances(file);
+                            event.target.value = '';
+                          }}
+                        />
+                      </label>
                     </div>
-                  </details>
-                  {settings.legalPurposes.length > 1 && (
-                    <EvidenceChoice
-                      label="Use one file covering all listed company records"
-                      documents={documents}
-                      value={
-                        settings.legalPurposes.every(
-                          (purpose) =>
-                            legalDocument(purpose) ===
-                            legalDocument(settings.legalPurposes[0]),
-                        )
-                          ? legalDocument(settings.legalPurposes[0])
-                          : ''
-                      }
-                      onChange={(version) =>
-                        setLegalDocuments(
-                          Object.fromEntries(
-                            settings.legalPurposes.map((purpose) => [
-                              purpose,
-                              version,
-                            ]),
-                          ),
-                        )
-                      }
-                      required={false}
-                    />
-                  )}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {settings.legalPurposes.map((purpose) => (
-                      <EvidenceChoice
-                        key={purpose}
-                        label={purposeLabel(purpose)}
-                        documents={documents}
-                        value={legalDocument(purpose)}
-                        onChange={(version) =>
-                          setLegalDocuments((current) => ({
-                            ...current,
-                            [purpose]: version,
-                          }))
-                        }
-                      />
-                    ))}
-                    <EvidenceChoice
-                      label="Approved manual bookkeeping package"
-                      documents={documents}
-                      value={approvalDocument}
-                      onChange={setApprovalDocument}
-                    />
-                    <EvidenceChoice
-                      label="Opening balance evidence"
-                      documents={documents}
-                      value={openingDocument}
-                      onChange={setOpeningDocument}
-                    />
-                  </div>
-                  {openingDocument && openingDocument !== approvalDocument && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="self-start"
-                      onClick={() => setApprovalDocument(openingDocument)}
-                    >
-                      Use the opening document for setup approval too
-                    </Button>
-                  )}
-                  <p className="text-sm text-muted-foreground">
-                    Attach the company approval of the manual bookkeeping scope
-                    and safeguards. Opening evidence must show the reconciled
-                    balances or justify zero balances, identify the source and
-                    record how historical data will be retained.
-                  </p>
-                  <div className="flex justify-end">
-                    <Button type="button" onClick={() => setSection(1)}>
-                      Next: Opening balances
-                    </Button>
-                  </div>
-                </WizardFormSection>
-                <WizardFormSection
-                  index={2}
-                  title="Opening balances"
-                  summary={
-                    openingMode === 'ZERO'
-                      ? 'All balances are zero'
-                      : openingMode === 'BALANCES'
-                        ? `${enteredBalances} of ${settings.accounts.length} accounts entered`
-                        : 'Choose how the book opens'
-                  }
-                  done={
-                    openingMode === 'ZERO'
-                      ? !!zeroReason.trim()
-                      : openingMode === 'BALANCES' &&
-                        enteredBalances === settings.accounts.length
-                  }
-                  open={section === 1}
-                  collapsible
-                  onOpen={() => setSection(1)}
-                >
-                  <div className="flex flex-wrap gap-4">
-                    <label>
-                      <Radio
-                        className="finance-choice-control"
-                        name="standard-opening"
-                        checked={openingMode === 'ZERO'}
-                        onChange={() => setOpeningMode('ZERO')}
-                        required
-                      />{' '}
-                      All balances are zero
-                    </label>
-                    <label>
-                      <Radio
-                        className="finance-choice-control"
-                        name="standard-opening"
-                        checked={openingMode === 'BALANCES'}
-                        onChange={() => setOpeningMode('BALANCES')}
-                        required
-                      />{' '}
-                      I have a reconciled trial balance
-                    </label>
-                  </div>
-                  {openingMode === 'ZERO' && (
-                    <label className="finance-field">
-                      Why are all opening balances zero?
-                      <Input
-                        required
-                        maxLength={2000}
-                        value={zeroReason}
-                        onChange={(event) => setZeroReason(event.target.value)}
-                      />
-                    </label>
-                  )}
-                  {openingMode === 'BALANCES' && (
-                    <div className="space-y-3">
-                      <p className="text-sm text-muted-foreground">
-                        Use positive amounts for debits and negative amounts for
-                        credits.
+                    {csvMessage && (
+                      <p role="status" className="text-sm">
+                        {csvMessage}
                       </p>
-                      <div className="flex flex-wrap items-end gap-3">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={downloadTemplate}
-                        >
-                          Download CSV template
-                        </Button>
-                        <label className="finance-field">
-                          Import opening balances
-                          <Input
-                            type="file"
-                            accept=".csv,text/csv"
-                            onChange={(event) => {
-                              const file = event.target.files?.[0];
-                              if (file) void importBalances(file);
-                              event.target.value = '';
-                            }}
-                          />
-                        </label>
+                    )}
+                    <details>
+                      <summary>Enter or edit opening amounts</summary>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                        {settings.accounts.map(({ code, name }) => (
+                          <label className="finance-field" key={code}>
+                            {code} · {name}
+                            <Input
+                              inputMode="decimal"
+                              pattern={amountPattern}
+                              value={amounts[code] ?? ''}
+                              onChange={(event) =>
+                                setAmounts((current) => ({
+                                  ...current,
+                                  [code]: event.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                        ))}
                       </div>
-                      {csvMessage && (
-                        <p role="status" className="text-sm">
-                          {csvMessage}
-                        </p>
-                      )}
-                      <details>
-                        <summary>Enter or edit opening amounts</summary>
-                        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                          {settings.accounts.map(({ code, name }) => (
-                            <label className="finance-field" key={code}>
-                              {code} · {name}
-                              <Input
-                                inputMode="decimal"
-                                pattern={amountPattern}
-                                value={amounts[code] ?? ''}
-                                onChange={(event) =>
-                                  setAmounts((current) => ({
-                                    ...current,
-                                    [code]: event.target.value,
-                                  }))
-                                }
-                              />
-                            </label>
-                          ))}
-                        </div>
-                      </details>
-                    </div>
-                  )}
-                </WizardFormSection>
-              </>
+                    </details>
+                  </div>
+                )}
+              </WizardFormSection>
             )}
             {check.isError && JSON.stringify(check.variables) === inputKey && (
               <p role="alert" className="finance-form-error">

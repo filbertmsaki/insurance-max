@@ -52,8 +52,10 @@ import {
 } from './finance-setup-tax';
 import {
   isStandardManualLedger,
+  standardBookAssessmentReference,
   STANDARD_MANUAL_LEDGER,
 } from './finance-standard-ledger';
+import type { StandardBookInput } from './finance-standard-book-input';
 import {
   setupLegalIdentifiers,
   setupProductCoversInterval,
@@ -78,11 +80,16 @@ import {
 } from './finance-setup.types';
 
 type Access = 'READ' | 'PREPARE_CONFIG' | 'REVIEW_CONFIG' | 'RELEASE';
+// Written by Standard Book Setup after confirming the package, outside the public setup input.
+type StandardBookReview = {
+  confirmationHash: string;
+  opening?: StandardBookInput['opening'];
+};
 type Row = {
   id: string;
   step: string;
   version: number;
-  subject: Record<string, any>;
+  subject: Record<string, any> & { standardBookReview?: StandardBookReview };
   subject_hash: string;
   canonical_subject: string;
   maker_subject_id: string;
@@ -384,7 +391,16 @@ export class FinanceSetupService {
         input.purpose !== 'COMPANY_SETUP' ||
         financeConfigurationHash(this.sourceSnapshot(input, inventory)) !==
           reviewed.subject.sourceHash ||
-        (await this.issues(m, actor, scope, input, inventory)).length
+        (
+          await this.issues(
+            m,
+            actor,
+            scope,
+            input,
+            inventory,
+            reviewed.subject.standardBookReview,
+          )
+        ).length
       )
         throw new ConflictException(
           'Refresh the company, accounting basis, and chart reviews before preparing premium posting.',
@@ -400,6 +416,7 @@ export class FinanceSetupService {
     scope: FinanceBookSelection,
     input: FinanceSetupInput,
     inventory: Awaited<ReturnType<FinanceSetupService['inventory']>>,
+    standardBookReview?: StandardBookReview,
     checkDependencies = true,
   ) {
     const a = input.answers;
@@ -416,7 +433,11 @@ export class FinanceSetupService {
         naturalPersonId: sameBinding.natural_person_id,
       })),
     );
-    const issues = setupAnswerIssues(input, singleUserReview);
+    const issues = setupAnswerIssues(
+      input,
+      singleUserReview,
+      !standardBookReview,
+    );
     const need = (ok: unknown, message: string) => {
       if (!ok) issues.push(message);
     };
@@ -475,8 +496,17 @@ export class FinanceSetupService {
           `${row.step} has stale prerequisite versions.`,
         );
         need(
-          (await this.issues(m, actor, scope, previousInput, inventory, false))
-            .length === 0,
+          (
+            await this.issues(
+              m,
+              actor,
+              scope,
+              previousInput,
+              inventory,
+              row.subject.standardBookReview,
+              false,
+            )
+          ).length === 0,
           `${row.step} supporting evidence or configuration is no longer complete.`,
         );
       }
@@ -496,6 +526,7 @@ export class FinanceSetupService {
               inventory.company,
               inventory.tanzaniaSource,
               input,
+              !standardBookReview,
             ),
           );
         else issues.push('The Tanzania company master is unavailable.');
@@ -954,6 +985,21 @@ export class FinanceSetupService {
       }
     }
     if (input.step === 'G04-08') {
+      const assessment =
+        standardBookReview &&
+        latest.find(
+          (row) =>
+            row.step === 'G04-03' &&
+            row.state === 'REVIEWED_INACTIVE' &&
+            row.subject.standardBookReview?.confirmationHash ===
+              standardBookReview.confirmationHash,
+        );
+      const assessmentReference =
+        assessment &&
+        standardBookAssessmentReference({
+          id: assessment.id,
+          hash: assessment.subject_hash,
+        });
       if (Array.isArray(a.policyDecisions))
         for (const decision of a.policyDecisions.filter(setupObject)) {
           if (decision.disposition === 'DEFERRED') continue;
@@ -992,6 +1038,8 @@ export class FinanceSetupService {
           if (policy)
             for (const reference of policy.definition.evidenceReferences ??
               []) {
+              if (assessmentReference && reference === assessmentReference)
+                continue;
               const match = /^document:([^:]+):([^:]+):([a-f0-9]{64})$/.exec(
                 reference,
               );
@@ -1065,7 +1113,8 @@ export class FinanceSetupService {
           ? a.populationEvidenceHash
           : a.reconciliationEvidenceHash;
       need(
-        input.evidence.some((e) => e.hash === hash),
+        input.evidence.some((e) => e.hash === hash) ||
+          (standardBookReview && standardBookReview.confirmationHash === hash),
         'Reconciliation/population hash must reference attached owned evidence.',
       );
     }
@@ -1111,7 +1160,14 @@ export class FinanceSetupService {
                 dependencies: [],
                 evidence: [],
               });
-          const issues = await this.issues(m, actor, scope, input, inventory);
+          const issues = await this.issues(
+            m,
+            actor,
+            scope,
+            input,
+            inventory,
+            row?.subject.standardBookReview,
+          );
           if (
             row &&
             financeConfigurationHash(this.sourceSnapshot(input, inventory)) !==
@@ -1295,6 +1351,7 @@ export class FinanceSetupService {
           scope,
           setupInput(final.subject.input),
           inventory,
+          final.subject.standardBookReview,
         );
         for (const row of rows)
           await this.exact(m, actor, scope, row.id, row.subject_hash);
@@ -1534,6 +1591,7 @@ export class FinanceSetupService {
     value: unknown,
     reason: unknown,
     submitReason?: unknown,
+    standardBookReview?: StandardBookReview,
   ) {
     const input = setupInput(value);
     if (submitReason !== undefined && !setupText(submitReason))
@@ -1586,6 +1644,7 @@ export class FinanceSetupService {
           makerSubjectId: actor.subjectId,
           makerNaturalPersonId: actor.naturalPersonId,
           input,
+          ...(standardBookReview && { standardBookReview }),
           sourceSnapshot,
           sourceHash: financeConfigurationHash(sourceSnapshot),
         };
@@ -1617,7 +1676,14 @@ export class FinanceSetupService {
           authority,
           auditReason,
         );
-        const issues = await this.issues(m, actor, scope, input, inventory);
+        const issues = await this.issues(
+          m,
+          actor,
+          scope,
+          input,
+          inventory,
+          standardBookReview,
+        );
         const submitted = !issues.length && typeof submitReason === 'string';
         if (submitted) {
           await this.event(
@@ -1724,7 +1790,14 @@ export class FinanceSetupService {
         const input = setupInput(row.subject.input),
           inventory = await this.inventory(m, actor, scope);
         if (action !== 'REJECT') {
-          const issues = await this.issues(m, actor, scope, input, inventory);
+          const issues = await this.issues(
+            m,
+            actor,
+            scope,
+            input,
+            inventory,
+            row.subject.standardBookReview,
+          );
           if (
             financeConfigurationHash(this.sourceSnapshot(input, inventory)) !==
             row.subject.sourceHash

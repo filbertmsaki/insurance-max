@@ -391,18 +391,7 @@ describe('Scoped company setup workspace', () => {
       fill('Branch', uuid(150));
     }
     fireEvent.click(next);
-    fill('Use one file covering all listed company records', uuid(140));
-    fill('Approved manual bookkeeping package', uuid(141));
-    fill('Opening balance evidence', uuid(142));
-    expect(
-      screen.getByRole('button', { name: /^Supporting evidence/ }),
-    ).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Next: Opening balances' }),
-    );
-    expect(
-      screen.getByRole('button', { name: /^Supporting evidence/ }),
-    ).toHaveTextContent('4 of 4 documents selected');
+    expect(screen.queryByText('Supporting evidence')).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('radio', { name: 'All balances are zero' }),
     );
@@ -415,7 +404,6 @@ describe('Scoped company setup workspace', () => {
       await screen.findByRole('button', { name: activationName }),
     ).toBeEnabled();
     expect(api.activateStandard).not.toHaveBeenCalled();
-    // Returning to a step with complete evidence reopens the balances section.
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     fill(
       'Why are all opening balances zero?',
@@ -439,9 +427,6 @@ describe('Scoped company setup workspace', () => {
         cutoverDate: '2026-12-04',
         yearEndMonth: 6,
         branchId: uuid(150),
-        legalDocuments: { REGISTRATION: uuid(140), TIN: uuid(140) },
-        approvalDocument: uuid(141),
-        openingDocument: uuid(142),
         opening: {
           mode: 'ZERO',
           reason: 'New book with reconciled zero balances',
@@ -507,6 +492,9 @@ describe('Scoped company setup workspace', () => {
         'The appointed release officer has your package for review.',
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('list', { name: 'Company evidence' }),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Update submission' }));
     expect(
       screen.getByRole('heading', { name: 'Company and dates' }),

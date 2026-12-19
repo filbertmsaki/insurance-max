@@ -346,9 +346,9 @@ const standardBookInput = z.object({
   cutoverDate: z.string().optional(),
   yearEndMonth: z.number().int().min(1).max(12),
   branchId: z.string().uuid(),
-  legalDocuments: z.record(z.string(), z.string().uuid()),
-  approvalDocument: z.string().uuid(),
-  openingDocument: z.string().uuid(),
+  legalDocuments: z.record(z.string(), z.string().uuid()).optional(),
+  approvalDocument: z.string().uuid().optional(),
+  openingDocument: z.string().uuid().optional(),
   opening: z.discriminatedUnion('mode', [
     z.object({ mode: z.literal('ZERO'), reason: z.string() }),
     z.object({

@@ -67,6 +67,7 @@ import {
   reviewedInsurerLedgerComponents,
 } from './finance-insurer-premium-template';
 import { buildStandardFinanceConfigurations } from './finance-standard-configurations';
+import { standardBookAssessmentReference } from './finance-standard-ledger';
 
 @Injectable()
 export class FinanceSetupConfigurationService {
@@ -1803,6 +1804,7 @@ export class FinanceSetupConfigurationService {
     a: FoundationActor,
     s: FinanceBookSelection,
     definition: FinancePolicyDefinition,
+    standardAssessment?: { id: string; hash: string },
   ) {
     if (!setupObject(definition))
       throw new BadRequestException(
@@ -1830,7 +1832,14 @@ export class FinanceSetupConfigurationService {
             'Company policy profile must match the actual legal entity.',
           );
         if (definition.evidenceReferences?.length)
-          await this.policyEvidence(m, a, s, definition);
+          await this.policyEvidence(
+            m,
+            a,
+            s,
+            definition,
+            undefined,
+            standardAssessment,
+          );
         return new FinancePolicyService(m).prepare(
           { tenantId: a.tenantId, ...s },
           a,
@@ -1866,6 +1875,7 @@ export class FinanceSetupConfigurationService {
     action: 'CONFIGURE' | 'VALIDATE' | 'APPROVE' | 'NOT_APPLICABLE',
     evidenceHash: string,
     reason: string,
+    standardAssessment?: { id: string; hash: string },
   ) {
     if (
       !['CONFIGURE', 'VALIDATE', 'APPROVE', 'NOT_APPLICABLE'].includes(
@@ -1900,7 +1910,14 @@ export class FinanceSetupConfigurationService {
           throw new ForbiddenException(
             'Exact owned policy version is unavailable.',
           );
-        await this.policyEvidence(m, a, s, policy.definition, evidenceHash);
+        await this.policyEvidence(
+          m,
+          a,
+          s,
+          policy.definition,
+          evidenceHash,
+          standardAssessment,
+        );
         return new FinancePolicyService(m).transition(
           { tenantId: a.tenantId, ...s },
           a,
@@ -1920,7 +1937,16 @@ export class FinanceSetupConfigurationService {
     s: FinanceBookSelection,
     definition: FinancePolicyDefinition,
     evidenceHash?: string,
+    standardAssessment?: { id: string; hash: string },
   ) {
+    if (
+      standardAssessment &&
+      definition.evidenceReferences?.length === 1 &&
+      definition.evidenceReferences[0] ===
+        standardBookAssessmentReference(standardAssessment) &&
+      (!evidenceHash || evidenceHash === standardAssessment.hash)
+    )
+      return;
     if (
       !Array.isArray(definition.evidenceReferences) ||
       !definition.evidenceReferences.length

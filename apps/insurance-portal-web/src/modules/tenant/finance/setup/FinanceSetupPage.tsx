@@ -2305,7 +2305,6 @@ function BookSetup({
               scope={scope}
               overview={overview}
               settings={standard.data}
-              identity={identity}
               permissions={permissions}
               editing={editingStep}
               onEditingChange={setEditingStep}

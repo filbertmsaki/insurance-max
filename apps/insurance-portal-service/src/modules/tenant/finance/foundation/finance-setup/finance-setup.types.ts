@@ -158,6 +158,7 @@ export function setupInput(value: unknown): FinanceSetupInput {
 export function setupAnswerIssues(
   input: FinanceSetupInput,
   singleUserReview = false,
+  requireDocuments = true,
 ): string[] {
   const a = input.answers,
     issues: string[] = [];
@@ -166,7 +167,7 @@ export function setupAnswerIssues(
   };
   need(isFinanceDate(input.effectiveFrom), 'Choose the actual effective date.');
   need(
-    input.evidence.length > 0,
+    !requireDocuments || input.evidence.length > 0,
     'Attach owned, available document-version evidence.',
   );
   switch (input.step) {

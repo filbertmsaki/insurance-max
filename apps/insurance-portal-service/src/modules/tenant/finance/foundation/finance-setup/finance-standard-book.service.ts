@@ -359,9 +359,10 @@ export class FinanceStandardBookService {
     if (!source.branches.some((branch) => branch.id === input.branchId))
       issues.push('Choose an active company branch for manual journals.');
     const document = (
-      id: string,
+      id: string | undefined,
       purpose: string,
     ): SetupEvidence | undefined => {
+      if (!id) return undefined;
       const row = inventory.documents.find(
         (d: any) =>
           d.version_id === id &&
@@ -372,30 +373,36 @@ export class FinanceStandardBookService {
         ? { id, documentId: row.id, hash: row.sha256_hash, purpose }
         : undefined;
     };
+    const attached = input.legalDocuments !== undefined;
     const legal = source.legalPurposes.flatMap((purpose) => {
-      const reference = document(input.legalDocuments[purpose], purpose);
+      const reference = document(input.legalDocuments?.[purpose], purpose);
       return reference ? [reference] : [];
     });
     const approval = document(input.approvalDocument, 'COMPLETION');
     const opening = document(input.openingDocument, 'RECONCILIATION');
-    if (!approval)
+    if (attached && !approval)
       issues.push(
         'Select the company’s approved manual bookkeeping package document.',
       );
-    if (!opening)
+    if (attached && !opening)
       issues.push('Select the signed opening balance and cutover evidence.');
     if (inventory.tanzaniaSource)
       issues.push(
-        ...tanzaniaProfileIssues(inventory.company, inventory.tanzaniaSource, {
-          purpose: 'COMPANY_SETUP',
-          step: 'G04-01',
-          version: 1,
-          effectiveFrom: cutoverDate,
-          effectiveTo,
-          answers: {},
-          dependencies: [],
-          evidence: legal,
-        }),
+        ...tanzaniaProfileIssues(
+          inventory.company,
+          inventory.tanzaniaSource,
+          {
+            purpose: 'COMPANY_SETUP',
+            step: 'G04-01',
+            version: 1,
+            effectiveFrom: cutoverDate,
+            effectiveTo,
+            answers: {},
+            dependencies: [],
+            evidence: legal,
+          },
+          attached,
+        ),
       );
     const dates = { from: cutoverDate, to: effectiveTo };
     const confirmHash = issues.length
@@ -407,7 +414,7 @@ export class FinanceStandardBookService {
           company: inventory.company,
           reportingEntity: inventory.reportingEntity,
           legalMaster: inventory.tanzaniaSource,
-          documents: [...legal, approval, opening],
+          documents: attached ? [...legal, approval, opening] : [],
           authorization,
           reviewerId: source.reviewer.identityBindingId,
           defaultYearEndMonth: source.defaultYearEndMonth ?? null,
@@ -433,6 +440,7 @@ export class FinanceStandardBookService {
       opening,
       calendar,
       source,
+      attached,
     };
   }
 
@@ -689,12 +697,16 @@ export class FinanceStandardBookService {
     plan: Awaited<ReturnType<FinanceStandardBookService['plan']>>,
     reviewer = actor,
   ) {
-    const { approval, opening, calendar } = plan;
+    const { approval, opening, calendar, confirmHash, attached } = plan;
     const { authorization, inventory } = plan.source;
-    if (!approval || !opening || !authorization)
+    if (!confirmHash || !authorization || (attached && (!approval || !opening)))
       throw new ConflictException(
-        'Supply the approved package and opening balance evidence.',
+        'Review the current accounting book setup before activating.',
       );
+    const openingEvidenceHash = opening?.hash ?? confirmHash;
+    const openingReference = opening
+      ? 'Approved account-by-account opening and source reconciliation'
+      : 'Opening balances recorded and reviewed in Standard Book Setup';
     const { from: effectiveFrom, to: effectiveTo } = plan.dates;
     const ledger = new FinanceLedgerFoundationService(
       m as unknown as DataSource,
@@ -710,8 +722,9 @@ export class FinanceStandardBookService {
     const sourceCompanyId = actor.sourceCompanyId!;
     const ids = [actor.tenantId, scope.legalEntityId, scope.bookId];
     const dependencies: Pin[] = [];
-    const scopeReason =
-      'Manual TZS bookkeeping, with opening balances certified at cutover and no automated source posting.';
+    const scopeReason = opening
+      ? 'Manual TZS bookkeeping, with opening balances certified at cutover and no automated source posting.'
+      : 'Manual TZS bookkeeping, with opening balances recorded at cutover and no automated source posting.';
     const step = async (
       name: FinanceSetupStep,
       answers: Record<string, unknown>,
@@ -736,6 +749,12 @@ export class FinanceStandardBookService {
         },
         standardBookReason,
         standardBookReason,
+        attached
+          ? undefined
+          : {
+              confirmationHash: confirmHash,
+              ...(name === 'G04-01' && { opening: input.opening }),
+            },
       );
       if (saved.state !== 'SUBMITTED')
         throw new ConflictException({
@@ -754,7 +773,8 @@ export class FinanceStandardBookService {
       dependencies.push(pin);
       return pin;
     };
-    const approved = (purpose: string) => [{ ...approval, purpose }];
+    const approved = (purpose: string) =>
+      approval ? [{ ...approval, purpose }] : [];
     const config = async (definition: FinanceConfigurationInput) => {
       const saved = await configuration.createConfiguration(
         actor,
@@ -781,19 +801,6 @@ export class FinanceStandardBookService {
       );
       return pin;
     };
-    const review = async (record: { id: string; subjectHash: string }) => {
-      await ledger.reviewDocument(
-        reviewer,
-        scope,
-        record.id,
-        record.subjectHash,
-        'REVIEWED',
-        approval.hash,
-        standardBookReason,
-      );
-      return record;
-    };
-
     await step(
       'G04-01',
       { productIds: [], productScope: DEFERRED_INSURANCE_PRODUCT_SCOPE },
@@ -824,6 +831,19 @@ export class FinanceStandardBookService {
       currency,
       approved('ACCOUNTING_ASSESSMENT'),
     );
+    const approvalEvidenceHash = approval?.hash ?? assessment.hash;
+    const review = async (record: { id: string; subjectHash: string }) => {
+      await ledger.reviewDocument(
+        reviewer,
+        scope,
+        record.id,
+        record.subjectHash,
+        'REVIEWED',
+        approvalEvidenceHash,
+        standardBookReason,
+      );
+      return record;
+    };
     await step('G04-04', calendar, approved('CALENDAR'));
     const [{ version: mappingVersion }] = await m.query(
       'SELECT COALESCE(max(mapping_version),0)::int+1 AS version FROM finance_legal_entity_source_maps WHERE tenant_id=$1 AND legal_entity_id=$2 AND source_company_id=$3 AND legal_role=$4',
@@ -852,11 +872,12 @@ export class FinanceStandardBookService {
       {
         sourceMapIds: [sourceMap.map.id],
         cutoffDate: effectiveFrom,
-        populationEvidenceHash: opening.hash,
-        reconciliationProcedure:
-          'Use the approved reconciliation and cutover evidence to certify each opening account. Existing source transactions remain in their historical systems.',
+        populationEvidenceHash: openingEvidenceHash,
+        reconciliationProcedure: opening
+          ? 'Use the approved reconciliation and cutover evidence to certify each opening account. Existing source transactions remain in their historical systems.'
+          : 'Review the opening accounts entered for the cutover date. Existing source transactions remain in their historical systems.',
       },
-      [{ ...opening, purpose: 'POPULATION' }],
+      opening ? [{ ...opening, purpose: 'POPULATION' }] : [],
     );
 
     const configInputs = {
@@ -926,16 +947,27 @@ export class FinanceStandardBookService {
       chartReleaseHash: chart.hash,
       roles: standardBookRoles,
       assessmentReference: currency.functionalCurrencyRationale,
-      assessmentEvidenceHash: approval.hash,
+      assessmentEvidenceHash: approvalEvidenceHash,
     });
-    const definitions = standardManualPolicyDefinitions(context, {
-      documentId: approval.documentId,
-      versionId: approval.id,
-      hash: approval.hash,
-    });
+    const definitions = standardManualPolicyDefinitions(
+      context,
+      approval
+        ? {
+            documentId: approval.documentId,
+            versionId: approval.id,
+            hash: approval.hash,
+          }
+        : assessment,
+    );
+    const standardAssessment = approval ? undefined : assessment;
     const reviewedPolicies = new Map<string, Pin & { treatment: string }>();
     for (const definition of definitions) {
-      const policy = await configuration.createPolicy(actor, scope, definition);
+      const policy = await configuration.createPolicy(
+        actor,
+        scope,
+        definition,
+        standardAssessment,
+      );
       for (const action of ['CONFIGURE', 'VALIDATE', 'APPROVE'] as const)
         await configuration.policyDecision(
           action === 'CONFIGURE' ? actor : reviewer,
@@ -943,8 +975,9 @@ export class FinanceStandardBookService {
           policy.id,
           policy.definitionHash,
           action,
-          approval.hash,
+          approvalEvidenceHash,
           standardBookReason,
+          standardAssessment,
         );
       reviewedPolicies.set(definition.policyCode, {
         id: policy.id,
@@ -1007,9 +1040,8 @@ export class FinanceStandardBookService {
               signedBalance: '0',
             }))
           : input.opening.balances,
-      sourceReference:
-        'Approved account-by-account opening and source reconciliation',
-      sourceEvidenceHash: opening.hash,
+      sourceReference: openingReference,
+      sourceEvidenceHash: openingEvidenceHash,
       explicitZeroReason:
         input.opening.mode === 'ZERO' ? input.opening.reason : null,
     };
@@ -1022,7 +1054,7 @@ export class FinanceStandardBookService {
         from: effectiveFrom,
         to: effectiveTo,
       },
-      opening.hash,
+      openingEvidenceHash,
       standardBookReason,
     );
     const rehearsal = await review(
@@ -1046,12 +1078,13 @@ export class FinanceStandardBookService {
           to: effectiveTo,
           checks: FOUNDATION_CHECKS.map((code) => ({
             code,
-            evidenceHash: opening.hash,
-            reference:
-              'Approved manual cutover safeguards and reconciled opening certificate',
+            evidenceHash: openingEvidenceHash,
+            reference: opening
+              ? 'Approved manual cutover safeguards and reconciled opening certificate'
+              : openingReference,
           })),
-          compatibilityEvidenceHash: opening.hash,
-          historicalProtectionHash: opening.hash,
+          compatibilityEvidenceHash: openingEvidenceHash,
+          historicalProtectionHash: openingEvidenceHash,
           scopeReference: scopeReason,
         },
         undefined,
@@ -1070,11 +1103,11 @@ export class FinanceStandardBookService {
         policyActivations: 0,
         bookActivations: 0,
         sourceFinancialWrites: 0,
-        reconciliationEvidenceHash: opening.hash,
+        reconciliationEvidenceHash: openingEvidenceHash,
         reviewedRehearsalId: acceptance.id,
         reviewedRehearsalHash: acceptance.subjectHash,
       },
-      [opening],
+      opening ? [opening] : [],
     );
     const completion = await step(
       'G04-10',
@@ -1084,7 +1117,7 @@ export class FinanceStandardBookService {
         remainingRestrictions:
           'Automatic insurance and cash posting, foreign currency and statutory or IFRS reporting require their own approved setup.',
       },
-      [approval],
+      approval ? [approval] : [],
     );
     const liveOpening = await review(
       await ledger.prepareOpening(
@@ -1104,10 +1137,10 @@ export class FinanceStandardBookService {
         acceptanceHash: acceptance.subjectHash,
         activeFrom: effectiveFrom,
         activeTo: effectiveTo,
-        sourceReconciliationHash: opening.hash,
+        sourceReconciliationHash: openingEvidenceHash,
         openingId: liveOpening.id,
         openingHash: liveOpening.subjectHash,
-        historicalProtectionHash: opening.hash,
+        historicalProtectionHash: openingEvidenceHash,
         authorityReference: authorization.reference,
       },
       undefined,
@@ -1119,7 +1152,7 @@ export class FinanceStandardBookService {
       release.id,
       release.subjectHash,
       'APPROVED',
-      approval.hash,
+      approvalEvidenceHash,
       standardBookReason,
     );
     const active = await setup.activateBook(reviewer, scope, {
@@ -1154,17 +1187,20 @@ export class FinanceStandardBookService {
       {
         action: 'ENABLE',
         releaseId: release.id,
-        evidence: {
-          id: opening.id,
-          documentId: opening.documentId,
-          hash: opening.hash,
-        },
+        evidence: opening
+          ? {
+              id: opening.id,
+              documentId: opening.documentId,
+              hash: opening.hash,
+            }
+          : null,
         excludedSources: standardManualSourceExclusions(
           'Approved manual cutover retains all legacy transactions and excludes native sources from this book.',
         ),
         previousSequence: null,
       },
       standardBookReason,
+      opening ? undefined : completion,
     );
     return { ...active, deployment: 'MANUAL' };
   }

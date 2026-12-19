@@ -142,9 +142,9 @@ export type StandardBookInput = {
   cutoverDate?: string;
   yearEndMonth: number;
   branchId: string;
-  legalDocuments: Record<string, string>;
-  approvalDocument: string;
-  openingDocument: string;
+  legalDocuments?: Record<string, string>;
+  approvalDocument?: string;
+  openingDocument?: string;
   opening:
     | { mode: 'ZERO'; reason: string }
     | {
@@ -155,7 +155,7 @@ export type StandardBookInput = {
 
 export function standardBookInput(value: unknown): StandardBookInput {
   const blank = new BadRequestException(
-    'Choose the year-end month, company branch and supporting documents.',
+    'Choose the year-end month and company branch, and provide valid opening details.',
   );
   if (
     !setupObject(value) ||
@@ -179,16 +179,28 @@ export function standardBookInput(value: unknown): StandardBookInput {
     Number(value.yearEndMonth) < 1 ||
     Number(value.yearEndMonth) > 12 ||
     !setupUuid(value.branchId) ||
-    !setupObject(value.legalDocuments) ||
-    Object.keys(value.legalDocuments).length > 20 ||
-    !Object.entries(value.legalDocuments).every(
-      ([key, id]) => /^[A-Z_]{2,30}$/.test(key) && setupUuid(id),
-    ) ||
-    !setupUuid(value.approvalDocument) ||
-    !setupUuid(value.openingDocument) ||
+    (value.legalDocuments !== undefined &&
+      (!setupObject(value.legalDocuments) ||
+        Object.keys(value.legalDocuments).length > 20 ||
+        !Object.entries(value.legalDocuments).every(
+          ([key, id]) => /^[A-Z_]{2,30}$/.test(key) && setupUuid(id),
+        ))) ||
+    (value.approvalDocument !== undefined &&
+      !setupUuid(value.approvalDocument)) ||
+    (value.openingDocument !== undefined &&
+      !setupUuid(value.openingDocument)) ||
     !setupObject(value.opening)
   )
     throw blank;
+  if (
+    (value.legalDocuments !== undefined ||
+      value.approvalDocument !== undefined ||
+      value.openingDocument !== undefined) &&
+    (!value.legalDocuments || !value.approvalDocument || !value.openingDocument)
+  )
+    throw new BadRequestException(
+      'Use the complete set of documents from the saved package or review the setup without attachments.',
+    );
   const codes = new Set(standardBookAccounts.map(({ code }) => String(code)));
   const opening = value.opening;
   if (

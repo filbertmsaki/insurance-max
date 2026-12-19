@@ -49,9 +49,9 @@ async function releasePreflight(db: DataSource, company: string) {
 }
 
 describe('FIN-01 first company through first live journals', () => {
-  it(
-    'submits one accounting book package and records independent approval',
-    () =>
+  it.each(['with attachments', 'without attachments'])(
+    'submits one accounting book package %s and records independent approval',
+    (mode) =>
       withNewCompany(
         async ({
           db,
@@ -93,14 +93,16 @@ describe('FIN-01 first company through first live journals', () => {
             yearEndMonth: options.defaultYearEndMonth ?? 12,
             cutoverDate: today,
             branchId: branch.id,
-            legalDocuments: Object.fromEntries(
-              options.legalPurposes.map((purpose: string) => [
-                purpose,
-                document.id,
-              ]),
-            ),
-            approvalDocument: document.id,
-            openingDocument: document.id,
+            ...(mode === 'with attachments' && {
+              legalDocuments: Object.fromEntries(
+                options.legalPurposes.map((purpose: string) => [
+                  purpose,
+                  document.id,
+                ]),
+              ),
+              approvalDocument: document.id,
+              openingDocument: document.id,
+            }),
             opening: {
               mode: 'ZERO',
               reason: 'Confirmed empty opening in the rehearsal.',
@@ -120,10 +122,26 @@ describe('FIN-01 first company through first live journals', () => {
           });
           const replaced = {
             ...input,
-            opening: {
-              mode: 'ZERO',
-              reason: 'Reviewed zero balances at the confirmed cutover.',
-            },
+            opening:
+              mode === 'with attachments'
+                ? {
+                    mode: 'ZERO',
+                    reason: 'Reviewed zero balances at the confirmed cutover.',
+                  }
+                : {
+                    mode: 'BALANCES',
+                    balances: options.accounts.map(
+                      ({ code }: { code: string }) => ({
+                        accountCode: code,
+                        signedBalance:
+                          code === '1100'
+                            ? '100'
+                            : code === '3100'
+                              ? '-100'
+                              : '0',
+                      }),
+                    ),
+                  },
           };
           const replacementPreview = await call(maker, path + '/check', {
             scope,
@@ -182,7 +200,7 @@ describe('FIN-01 first company through first live journals', () => {
   );
 
   it(
-    'activates a standard TZS manual book from a single confirmed package',
+    'activates a standard TZS manual book without attachments from a single confirmed package',
     () =>
       withNewCompany(
         async ({
@@ -232,14 +250,6 @@ describe('FIN-01 first company through first live journals', () => {
           const input = {
             yearEndMonth: options.defaultYearEndMonth,
             branchId: branch.id,
-            legalDocuments: Object.fromEntries(
-              options.legalPurposes.map((purpose: string) => [
-                purpose,
-                document.id,
-              ]),
-            ),
-            approvalDocument: document.id,
-            openingDocument: document.id,
             opening: {
               mode: 'ZERO',
               reason:
@@ -307,6 +317,9 @@ describe('FIN-01 first company through first live journals', () => {
           const { readiness } = await call(checker, 'foundation/gl?' + query);
           expect(readiness.blockers).toEqual([]);
           expect(readiness.deployment.action).toBe('ENABLE');
+          expect(readiness.deployment.evidence).toMatchObject({
+            setupReview: { id: expect.any(String), hash: expect.any(String) },
+          });
           expect(readiness.manualOnly).toBe(true);
           expect(readiness.missingNative).toContain('INVOICE');
           expect(

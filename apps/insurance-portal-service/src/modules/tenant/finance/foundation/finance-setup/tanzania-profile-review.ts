@@ -25,6 +25,7 @@ export function tanzaniaProfileIssues(
   c: Record<string, any>,
   source: TanzaniaProfileSource,
   input: FinanceSetupInput,
+  requireDocuments = true,
 ) {
   const p = source.profile ?? {};
   const foreign = p.licensing === 'FOREIGN_ACCREDITATION';
@@ -35,7 +36,7 @@ export function tanzaniaProfileIssues(
   };
   const evidence = (purpose: string) =>
     need(
-      input.evidence.some((e) => e.purpose === purpose),
+      !requireDocuments || input.evidence.some((e) => e.purpose === purpose),
       'Attach ' + purpose + ' evidence.',
     );
   const identifier = (v: unknown, label: string) =>
